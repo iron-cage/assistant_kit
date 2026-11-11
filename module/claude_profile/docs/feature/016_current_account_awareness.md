@@ -19,8 +19,8 @@ Two distinct concepts govern account identity:
 These diverge when an external actor (`claude auth login`, a direct credential write, or automated rotation) changes `~/.claude/.credentials.json` without going through `clp`. The divergence is a normal operational state that the user needs to see clearly.
 
 **Current account detection algorithm (shared):**
-1. Read `accessToken` from `~/.claude/.credentials.json` → live token.
-2. For each saved account, read `accessToken` from `{credential_store}/{name}.credentials.json`.
+1. Read the session's `accessToken` from `~/.claude/.credentials.json` (`claudeAiOauth`'s, or the top-level one for a redirect key; never an MCP entry's) → live token.
+2. For each saved account, read the same token from `{credential_store}/{name}.credentials.json`.
 3. The account whose stored token equals the live token is the current account (`is_current = true`). Normally at most one matches: `.account.save`
    refuses to file a live session another slot already holds ([002](002_account_save.md) AC-21, BUG-582). Two can still match: a store written before
    that guard, a token refresh syncing the live session into the slot the active marker names (002's Known limitation), two redirect slots saved

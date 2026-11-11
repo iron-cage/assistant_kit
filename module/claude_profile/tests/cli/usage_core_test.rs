@@ -635,6 +635,7 @@ fn it020_refresh_enabled_offline_no_retry_triggered()
 /// it273 (IT-88, 016 AC-12, BUG-582): two saved slots matching the live token both get `✓`, and
 /// a warning line names them, since only one of them can own the session; `format::plain` warns
 /// too. One match prints no warning, and `format::json` and `format::tsv` never carry it.
+/// A slot that shares only an MCP server's token with the live file never matches.
 ///
 /// Offline: every token is locally expired and `refresh::0 touch::0` is passed, so no row
 /// reaches HTTP or a subprocess.
@@ -696,6 +697,27 @@ fn it273_shared_session_warning_names_both_slots()
   assert!(
     !tsv.contains( "hold the live session" ),
     "it273: TSV must stay free of the warning, got:\n{tsv}",
+  );
+
+  // Real credentials files list an MCP server's tokens ahead of the session's (BUG-582): i4's
+  // slot shares only that entry with the live file, so only i7's row is current.
+  let mcp_first = | token : &str |
+  {
+    let mcp = r#"{"mcpOAuth":{"srv":{"accessToken":"mcp-at","refreshToken":"mcp-rt"}},"#;
+    format!( r#"{mcp}"claudeAiOauth":{{"accessToken":"{token}","expiresAt":1000}}}}"# )
+  };
+  std::fs::write( store.join( "i4@example.com.credentials.json" ), mcp_first( "tok-i4" ) ).unwrap();
+  std::fs::write( store.join( "i7@example.com.credentials.json" ), mcp_first( "tok-i7" ) ).unwrap();
+  std::fs::write( dir.path().join( ".claude/.credentials.json" ), mcp_first( "tok-i7" ) ).unwrap();
+  let text = usage( &[] );
+  let checked : Vec< &str > = text.lines().filter( | l | l.contains( '\u{2713}' ) ).collect();
+  assert!(
+    checked.len() == 1 && checked[ 0 ].contains( "i7@example.com" ),
+    "it273: only the slot holding the session gets ✓ under an MCP-first layout, got:\n{text}",
+  );
+  assert!(
+    !text.contains( "hold the live session" ),
+    "it273: a shared MCP entry must not count as a shared session, got:\n{text}",
   );
 }
 

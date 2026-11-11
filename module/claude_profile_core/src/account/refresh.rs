@@ -437,11 +437,11 @@ pub fn credentials_usable( creds_json : &str ) -> bool
   && parse_string_field( creds_json, "refreshToken" ).is_some_and( |t| !t.is_empty() )
 }
 
-/// Read the OAuth `accessToken` field from a credential JSON file.
+/// Read the session's own `accessToken` from a credential JSON file (BUG-582: [`super::session_token`]).
 ///
 /// Shared base for both the usage quota fetch path and the credential-read
 /// path in command handlers — avoids duplicating file-read + field-extract
-/// logic across two callers.
+/// logic across two callers. An MCP entry's token never counts.
 ///
 /// Returns `Ok(token)` on success.
 /// Returns `Err(reason)` on I/O failure or missing / empty `accessToken` field.
@@ -451,6 +451,6 @@ pub fn read_access_token_from_file( path : &std::path::Path ) -> Result< String,
 {
   let content = std::fs::read_to_string( path )
     .map_err( |e| format!( "cannot read credentials: {e}" ) )?;
-  parse_string_field( &content, "accessToken" )
+  super::session_token( &content, "accessToken" )
     .ok_or_else( || "missing accessToken".to_string() )
 }

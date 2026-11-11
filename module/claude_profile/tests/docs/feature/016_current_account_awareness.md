@@ -173,10 +173,12 @@ Feature behavioral requirement test cases for `docs/feature/016_current_account_
 - **Given:** Two saved accounts, the live `accessToken` equal to one of them; then the other slot is given the same token, as a store written before
   `.account.save` refused duplicates could hold.
 - **When:** `clp .usage refresh::0 touch::0` and `clp .accounts`, before and after the second slot takes the live token, each also with its other formats.
+  Then once more with every credentials file listing an MCP server's tokens ahead of the session's, the other slot sharing only that entry.
 - **Then:** With one match, neither command warns. With two, `.usage` shows `✓` on both rows, and its text output contains
   `⚠ 2 saved accounts hold the live session: <a>, <b>` with both names in list order (`format::plain` prints `!` for `⚠`); `.accounts` text output
   shows `Current: yes` on the first match only and contains the same `⚠` line, and its `format::table` output names both slots the same way.
   `format::json` (both commands) and `.usage`'s `format::tsv` never carry it, and `.accounts`' JSON still parses.
+  In that MCP-first layout neither command warns: `.usage` marks only the holder's row with `✓` and `.accounts` only the holder `Current: yes`.
 - **Exit:** 0
 - **Source fn:** `it273_shared_session_warning_names_both_slots` (in `tests/cli/usage_core_test.rs`), `acc52_shared_session_warning_names_both_slots`
   (in `tests/cli/accounts_list_test_b.rs`)

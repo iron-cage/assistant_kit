@@ -46,6 +46,7 @@
 //! | `bug_582_guard_allows_own_slot_and_unheld_session` | re-save of the holding slot and save of a fresh login both succeed |
 //! | `bug_582_live_redirect_key_matched_by_access_token` | kimi's redirect key live → helper names kimi, save as alice errs, her slot unchanged |
 //! | `bug_582_resave_keeps_slot_identity_when_claude_json_names_another` | bob re-saved while `~/.claude.json` names alice → bob's identity kept; a fresh login saved over bob's slot takes the live one |
+//! | `bug_582_mcp_entries_never_identify_the_session` | every file lists an MCP server's tokens before `claudeAiOauth` → only the slot with the session's own token holds it; a redirect key is read at the top level; an MCP-only file has none |
 //! | `ad_delete_also_removes_snapshots` | All 3 files exist → all 3 absent after delete |
 //! | `ad_delete_succeeds_when_snapshots_absent` | Only credentials → delete succeeds, no error |
 //! | `mre_bug_219_switch_account_stale_org_name` | switch_account() overrides org fields from {name}.json |

@@ -1054,10 +1054,11 @@ kept in feature test file to avoid duplication with FT-02); it39–it52 covered 
 - **Given:** Saved accounts `i4@example.com` and `i7@example.com`, with the live `accessToken` equal to i7's. Every token is locally expired, so no row
   reaches HTTP.
 - **When:** `clp .usage refresh::0 touch::0`; again after i4's slot is given i7's token too; and that with `format::plain`, `format::json` and
-  `format::tsv`.
+  `format::tsv`. Last, every file lists an MCP server's tokens ahead of the session's, and i4's slot holds its own session again.
 - **Then:** Exit 0 each time. With one match there's no warning. With two, both rows carry `✓` and the text output contains
   `⚠ 2 saved accounts hold the live session: i4@example.com, i7@example.com` (the full line ends `— only one owns it; re-login the rest`).
-  `format::plain` carries the same warning with `!` for `⚠`; the JSON and TSV outputs never carry it.
+  `format::plain` carries the same warning with `!` for `⚠`; the JSON and TSV outputs never carry it. In the MCP-first layout only i7's row carries `✓`
+  and there's no warning.
 - **Exit:** 0
 - **Source fn:** `it273_shared_session_warning_names_both_slots` (in `usage_core_test.rs`)
 - **Source:** [feature/016_current_account_awareness.md AC-12](../../../../docs/feature/016_current_account_awareness.md)

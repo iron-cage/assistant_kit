@@ -675,7 +675,7 @@ fn acc51_accounts_positional_after_key_value()
 /// acc52 (016 AC-12, BUG-582): when two saved slots match the live token, `.accounts` still
 /// marks the first `Current: yes` but adds a warning naming both, since only one can own the
 /// session; `format::table` warns too. One match prints no warning, and `format::json` never
-/// carries it.
+/// carries it. A slot that shares only an MCP server's token with the live file never matches.
 #[ test ]
 fn acc52_shared_session_warning_names_both_slots()
 {
@@ -714,7 +714,7 @@ fn acc52_shared_session_warning_names_both_slots()
     "acc52: two matches must name both slots, got:\n{text}",
   );
   // Rows are in name order, so alice's block is the first match and the one marked current.
-  let current_of = | name : &str | -> Option< String >
+  let current_of = | text : &str, name : &str | -> Option< String >
   {
     text.lines()
       .skip_while( | l | *l != name )
@@ -723,11 +723,11 @@ fn acc52_shared_session_warning_names_both_slots()
       .find_map( | l | l.trim().strip_prefix( "Current: " ).map( String::from ) )
   };
   assert_eq!(
-    current_of( "alice@example.com" ).as_deref(), Some( "yes" ),
+    current_of( &text, "alice@example.com" ).as_deref(), Some( "yes" ),
     "acc52: the first match is marked current, got:\n{text}",
   );
   assert_eq!(
-    current_of( "work@example.com" ).as_deref(), Some( "no" ),
+    current_of( &text, "work@example.com" ).as_deref(), Some( "no" ),
     "acc52: the second match is not, got:\n{text}",
   );
   let table = accounts( &[ "format::table" ] );
@@ -741,4 +741,28 @@ fn acc52_shared_session_warning_names_both_slots()
     "acc52: JSON must stay free of the warning, got:\n{json}",
   );
   serde_json::from_str::< serde_json::Value >( &json ).expect( "acc52: JSON output must still parse" );
+
+  // Real credentials files list an MCP server's tokens ahead of the session's (BUG-582): alice's
+  // slot shares only that entry with the live file, so it holds another session and never matches.
+  let mcp_first = | token : &str |
+  {
+    let mcp = r#"{"mcpOAuth":{"srv":{"accessToken":"mcp-at","refreshToken":"mcp-rt"}},"#;
+    format!( r#"{mcp}"claudeAiOauth":{{"accessToken":"{token}","refreshToken":"rt-{token}"}}}}"# )
+  };
+  std::fs::write( store.join( "alice@example.com.credentials.json" ), mcp_first( "tok-alice" ) ).unwrap();
+  std::fs::write( store.join( "work@example.com.credentials.json" ), mcp_first( "tok-work" ) ).unwrap();
+  std::fs::write( dir.path().join( ".claude/.credentials.json" ), mcp_first( "tok-work" ) ).unwrap();
+  let text = accounts( &[] );
+  assert!(
+    !text.contains( "hold the live session" ),
+    "acc52: a shared MCP entry must not count as a shared session, got:\n{text}",
+  );
+  assert_eq!(
+    current_of( &text, "work@example.com" ).as_deref(), Some( "yes" ),
+    "acc52: the slot holding the session is current under an MCP-first layout, got:\n{text}",
+  );
+  assert_eq!(
+    current_of( &text, "alice@example.com" ).as_deref(), Some( "no" ),
+    "acc52: a slot sharing only the MCP entry is not current, got:\n{text}",
+  );
 }

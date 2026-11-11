@@ -80,7 +80,7 @@ Fallible operations return `std::io::Error`; validation failures use `InvalidInp
 
 | File | Relationship |
 |------|--------------|
-| `../../tests/account_test.rs` | Deletion, snapshot cleanup, quota-cache storage (TSK-500 two-tier), and `save`'s session guard with `slots_holding_session` and the identity a re-save keeps (BUG-582) |
+| `../../tests/account_test.rs` | Deletion, snapshot cleanup, quota-cache storage (TSK-500 two-tier), and `save`'s session guard with `slots_holding_session`, the identity a re-save keeps and `session_token` (BUG-582) |
 | `../../tests/account_refresh_test.rs` | `refresh_account_token` failure paths |
 | `../../tests/account_ownership_test.rs` | Identity/marker helpers incl. `resolve_user`, `active_account`, `credential_store_for_root` (TSK-542) |
 | `../../tests/account_quota_cache_test.rs` | Quota-cache write/read incl. `utilization` key + legacy `left_pct` dual-key read (BUG-540) |
