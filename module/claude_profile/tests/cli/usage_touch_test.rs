@@ -534,8 +534,8 @@ fn it110_lim_it_touch_1_subprocess_spawned_for_idle_account()
   assert_exit( &out, 0 );
   let err = stderr( &out );
   assert!(
-    err.contains( "switch_account" ),
-    "touch::1 with idle account must spawn subprocess — switch_account must appear (FT-02/EC-8), got stderr:\n{err}",
+    err.contains( "run_isolated: invoking claude" ),
+    "touch::1 with idle account must spawn subprocess — run_isolated: invoking claude must appear (FT-02/EC-8), got stderr:\n{err}",
   );
 }
 
@@ -658,7 +658,7 @@ fn it114_structural_touch_failure_non_aborting_guard_exists()
 /// it115 `lim_it` (FT-09 of feature/024): `trace::1` emits timestamped lines for touch subprocess lifecycle.
 ///
 /// With `touch::1 trace::1` and an account with `resets_at` absent (idle), stderr shows
-/// timestamped lines showing the subprocess lifecycle (`switch_account`, `run_isolated`). Skips when active.
+/// timestamped lines showing the subprocess lifecycle (`run_isolated`). Skips when active.
 ///
 /// Spec: [`tests/docs/feature/024_session_touch.md` FT-09]
 #[ test ]
@@ -691,7 +691,7 @@ fn it115_lim_it_trace_1_shows_touch_lifecycle()
 ///
 /// The touch trigger fires when `five_hour.resets_at` is absent (idle account). When the
 /// 5h window is idle (`resets_at` absent, 5h Reset shows `—`), the subprocess IS spawned
-/// and a new 5h session is activated. Observable via `switch_account` in `trace::1` output.
+/// and a new 5h session is activated. Observable via `run_isolated` in `trace::1` output.
 ///
 /// Spec: [`tests/docs/feature/024_session_touch.md` FT-11]
 ///       [`docs/feature/024_session_touch.md` AC-02 trigger guard]
@@ -716,13 +716,13 @@ fn it116_lim_it_account_with_resets_at_absent_is_touched()
   }
 
   // With resets_at absent, touch::1 MUST spawn a subprocess to activate the 5h session.
-  // Verified via trace::1: switch_account line must appear (subprocess triggered).
+  // Verified via trace::1: run_isolated: invoking claude line must appear (subprocess triggered).
   let out = run_cs_with_env( &[ ".usage", "touch::1", "trace::1" ], &[ ( "HOME", home ) ] );
   assert_exit( &out, 0 );
   let err = stderr( &out );
   assert!(
-    err.contains( "switch_account" ),
-    "idle account must be touched — switch_account must appear in stderr (FT-11), got stderr:\n{err}",
+    err.contains( "run_isolated: invoking claude" ),
+    "idle account must be touched — run_isolated: invoking claude must appear in stderr (FT-11), got stderr:\n{err}",
   );
 }
 
@@ -819,7 +819,7 @@ fn it119_touch_2_rejected_exits_1()
 /// it120 `lim_it` (FT-12 of feature/024 — AC-11): Touch trigger fires for idle accounts each cycle.
 ///
 /// Two sequential single-shot `.usage touch::1 trace::1` invocations verify the idle trigger:
-/// - Cycle 1 (idle account, `resets_at` absent): subprocess spawned → `switch_account` in trace.
+/// - Cycle 1 (idle account, `resets_at` absent): subprocess spawned → `run_isolated: invoking claude` in trace.
 /// - Cycle 2 (account now active after cycle 1 activated it): touch skips → `skipped` in trace.
 ///
 /// This verifies that the trigger fires for idle accounts (activating them) and correctly
@@ -847,13 +847,13 @@ fn it120_lim_it_ft12_touch_trigger_fires_per_idle_account_cycle()
     return;
   }
 
-  // Cycle 1: idle account → touch trigger fires → subprocess spawned → switch_account in trace.
+  // Cycle 1: idle account → touch trigger fires → subprocess spawned → run_isolated: invoking claude in trace.
   let out1 = run_cs_with_env( &[ ".usage", "touch::1", "trace::1" ], &[ ( "HOME", home ) ] );
   assert_exit( &out1, 0 );
   let err1 = stderr( &out1 );
   assert!(
-    err1.contains( "switch_account" ),
-    "cycle 1: idle account must trigger touch subprocess; switch_account must appear (FT-12/AC-11), got stderr:\n{err1}",
+    err1.contains( "run_isolated: invoking claude" ),
+    "cycle 1: idle account must trigger touch subprocess; run_isolated: invoking claude must appear (FT-12/AC-11), got stderr:\n{err1}",
   );
 
   // Cycle 2: account now active after cycle 1 activation → touch skips.

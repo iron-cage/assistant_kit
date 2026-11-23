@@ -55,11 +55,13 @@ pub fn reason_label( aq : &AccountQuota, now_secs : u64 ) -> &str
 /// Retry quota fetch for accounts that need token refresh (401/403 auth errors,
 /// or 429 rate-limit with locally-expired credentials).
 ///
-/// Uses the account lifecycle when `claude_paths` is available: `switch_account` copies
-/// the named account's credentials to the live session, the isolated subprocess refreshes
-/// the token via an API call side-effect, then `save` propagates the updated credentials
-/// back to the persistent store and all companion files.  Falls back to direct persistent-
-/// store reads/writes when `claude_paths` is `None`.  Mutates `accounts` in place.
+/// Delegates to `refresh_account_token()`: reads credentials (live-path copy when
+/// `claude_paths` is available, persistent-store file otherwise), runs the isolated
+/// subprocess refresh, and writes the updated credentials back.  Mutates `accounts`
+/// in place.
+///
+/// Fix(BUG-592): corrected stale `switch_account` reference — removed by BUG-175 from
+/// `refresh_account_token()`; this comment was never updated to match.
 ///
 /// Fix(BUG-271) — HTTP 429 removed from unconditional retry guard.
 /// Root cause: HTTP 429 is a rate-limit response, not an authentication failure.

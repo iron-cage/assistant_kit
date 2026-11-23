@@ -75,7 +75,7 @@ Feature behavioral requirement test cases for `docs/feature/031_account_inspect.
 | FT-25 | Name and Email from endpoint 002 with differing full_name/display_name | AC-20 | Identity |
 | FT-26 | Name field omitted when full_name and display_name empty | AC-20 | Identity |
 | FT-27 | Capabilities and Tier from selected membership | AC-21 | Subscription |
-| FT-28 | Usage data (5h/7d/Sonnet) shown when endpoint 001 available | AC-22 | Usage |
+| FT-28 | Usage data (7d required; 5h/Sonnet shown only if present — BUG-594) shown when endpoint 001 available | AC-22 | Usage |
 | FT-29 | Usage section omitted when endpoint 001 unavailable | AC-23 | Usage |
 | FT-30 | JSON includes email, name, capabilities, tier, usage fields | AC-24 | JSON Format |
 | FT-31 | Identity from endpoint 002, not fabricated userinfo (BUG-295) | AC-25 | Identity |
@@ -424,10 +424,10 @@ Feature behavioral requirement test cases for `docs/feature/031_account_inspect.
 
 - **Given:** Account `live@test.com` with a real live access token.
 - **When:** `clp .account.inspect`
-- **Then:** Output contains a `Session (5h):` line containing at least one digit.
+- **Then:** Output contains a `Weekly (7d):` line containing at least one digit. If a `Session (5h):` line is also present, it must contain at least one digit — its absence is not a failure (BUG-594: the live endpoint legitimately returns no 5-hour bucket whenever that window has no current claim).
 - **Exit:** 0
 - **Live:** yes
-- **Note:** The cited test cannot control the live account's real usage figures, so it does not assert the specific `45%`/`33%`/`53%` values this FT case originally claimed, and only checks the `Session (5h):` line — it does not check `Weekly (7d):` or `Sonnet (7d):` at all. Runs in-container against the live API (`~/.claude` is plugin-mounted); nextest puts it in the `live-api-serial` test group with exponential retries, and it fails loudly rather than skipping when the token is missing or the API is unreachable.
+- **Note:** The cited test cannot control the live account's real usage figures, so it does not assert the specific `45%`/`33%`/`53%` values this FT case originally claimed. `Weekly (7d):` is the required check — a 7-day window is reliably active for any live subscription account; `Sonnet (7d):` is not checked at all. `Session (5h):` is checked only when present, per BUG-594 — a 5-hour window can legitimately have no current claim. Runs in-container against the live API (`~/.claude` is plugin-mounted); nextest puts it in the `live-api-serial` test group with exponential retries, and it fails loudly rather than skipping when the token is missing or the API is unreachable.
 - **Source fn:** `lim_it_ai24_usage_data_from_endpoint_001`
 - **Source:** [031_account_inspect.md AC-22](../../../docs/feature/031_account_inspect.md)
 

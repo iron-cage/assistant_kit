@@ -132,10 +132,10 @@ fn sm02_rate_limits_via_loopback_override()
   std::env::remove_var( claude_quota::BASE_URL_ENV );
 
   let data = result.expect( "fetch_rate_limits must succeed against the local server" );
-  assert!( ( data.utilization_5h - 0.25 ).abs() < f64::EPSILON );
-  assert_eq!( data.reset_5h, 1_755_500_000 );
-  assert!( ( data.utilization_7d - 0.6 ).abs() < f64::EPSILON );
-  assert_eq!( data.reset_7d, 1_755_900_000 );
+  assert!( ( data.utilization_5h.expect( "5h-utilization present" ) - 0.25 ).abs() < f64::EPSILON );
+  assert_eq!( data.reset_5h, Some( 1_755_500_000 ) );
+  assert!( ( data.utilization_7d.expect( "7d-utilization present" ) - 0.6 ).abs() < f64::EPSILON );
+  assert_eq!( data.reset_7d, Some( 1_755_900_000 ) );
   assert_eq!( data.status, "allowed" );
 
   let request = String::from_utf8_lossy( &server.join().expect( "server thread" ) ).to_string();

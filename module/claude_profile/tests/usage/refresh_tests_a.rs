@@ -394,13 +394,15 @@ fn test_apply_refresh_trace_does_not_panic()
 
 // ── apply_refresh: lifecycle (Some(paths)) ──────────────────────────────────
 
-/// L1 — `apply_refresh` skips lifecycle path when `switch_account` fails (no cred file).
+/// L1 — `apply_refresh`'s `Some(paths)` lifecycle path skips the account when its
+/// credential-store file is absent.
 ///
 /// # Root Cause
-/// Before BUG-165, `apply_refresh` bypassed `switch_account` entirely, writing credentials
+/// Before BUG-165, `apply_refresh` bypassed the lifecycle entirely, writing credentials
 /// directly to the persistent store while leaving the live session stale. After the fix,
-/// `apply_refresh` calls `switch_account` first when `claude_paths` is `Some`; if it fails
-/// (account not found in store), the account is skipped and its error result is left unchanged.
+/// `apply_refresh` delegates to `refresh_account_token()` when `claude_paths` is `Some`;
+/// if the delegate fails (originally via `switch_account`'s own `NotFound` — see Update
+/// below), the account is skipped and its error result is left unchanged.
 ///
 /// # Why Not Caught
 /// All prior inline tests passed `apply_refresh(..., None, ...)`, exercising only the `None`
@@ -410,6 +412,17 @@ fn test_apply_refresh_trace_does_not_panic()
 /// BUG-165: extracted `refresh_account_token` (full lifecycle: switch → refresh →
 /// save); `apply_refresh` delegates via `claude_profile::account::refresh_account_token`; skips the
 /// account with `continue` if `refresh_account_token` returns `None`.
+///
+/// # Update (BUG-592)
+/// BUG-175 later removed the `switch_account` call from this path entirely — the
+/// `Some(paths)` branch (`refresh_token_with_live_path()`) now reads
+/// `{name}.credentials.json` directly from the credential store and returns `None`
+/// on a plain file-read error, not a `switch_account` `NotFound`. This test's assertion
+/// and behavior are unaffected (missing-file still → skip, unchanged result) — only
+/// the mechanism's name in this historical narrative was stale; left uncorrected
+/// above except for this note, per `claude_profile/bug/completed/592_*.md`'s own
+/// precedent of noting a mechanism change without rewriting history that was
+/// accurate at the time it was written.
 ///
 /// # Prevention
 /// This test guards the `Some(paths)` early-exit: when the credential file is absent,

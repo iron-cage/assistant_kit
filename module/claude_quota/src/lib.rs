@@ -54,18 +54,32 @@ pub const BASE_URL_ENV : &str = "CLAUDE_QUOTA_BASE_URL";
 // ── RateLimitData ─────────────────────────────────────────────────────────────
 
 /// Rate-limit utilization data parsed from Anthropic API response headers.
+///
+/// # Fix(BUG-004)
+///
+/// Root cause: the API only reports per-window detail headers (`5h-*`/`7d-*`)
+/// for whichever window is the current `representative-claim`; the other
+/// window's headers are absent from an otherwise-healthy HTTP 200. The window
+/// fields are therefore `Option`, not unconditionally present.
+/// Pitfall: `status` remains the one field confirmed always present — do not
+/// make it `Option` too; that would hide genuine `MissingHeader` failures.
 #[ derive( Debug ) ]
 pub struct RateLimitData
 {
-  /// 5-hour session window utilization (0.0–1.0).
-  pub utilization_5h : f64,
-  /// 5-hour session window reset time (Unix timestamp, seconds).
-  pub reset_5h       : u64,
-  /// 7-day all-model utilization (0.0–1.0).
-  pub utilization_7d : f64,
-  /// 7-day all-model reset time (Unix timestamp, seconds).
-  pub reset_7d       : u64,
-  /// Rate-limit status: `allowed`, `allowed_warning`, or `rejected`.
+  /// 5-hour session window utilization (0.0–1.0). `None` when the 5-hour
+  /// window is not the current representative claim.
+  pub utilization_5h : Option< f64 >,
+  /// 5-hour session window reset time (Unix timestamp, seconds). `None` when
+  /// the 5-hour window is not the current representative claim.
+  pub reset_5h       : Option< u64 >,
+  /// 7-day all-model utilization (0.0–1.0). `None` when the 7-day window is
+  /// not the current representative claim.
+  pub utilization_7d : Option< f64 >,
+  /// 7-day all-model reset time (Unix timestamp, seconds). `None` when the
+  /// 7-day window is not the current representative claim.
+  pub reset_7d       : Option< u64 >,
+  /// Rate-limit status: `allowed`, `allowed_warning`, or `rejected`. Always
+  /// present regardless of which window is the representative claim.
   pub status         : String,
 }
 
@@ -131,10 +145,26 @@ impl std::error::Error for QuotaError {}
 /// The owned-return design avoids lifetime coupling between the header-accessor
 /// return value and either the header-name input or the live HTTP response object.
 ///
+/// Only `status` is unconditionally required. The four window-specific headers
+/// (`5h-*`/`7d-*`) are each independently optional: the API reports detailed
+/// headers only for whichever window is the current `representative-claim`,
+/// omitting the other window's pair entirely — see `# Fix(BUG-004)` below.
+///
+/// # Fix(BUG-004)
+///
+/// Root cause: every header, including the two window-specific pairs, was
+/// fetched via a hard-failing `require()`, so a real, healthy HTTP 200 whose
+/// representative claim is one window (and therefore omits the other
+/// window's headers) was indistinguishable from a malformed response.
+/// Pitfall: absence and corruption must stay distinct failure modes — a
+/// present-but-unparseable window header still returns `MalformedHeader`;
+/// only a genuinely absent window header returns `None` instead of erroring.
+///
 /// # Errors
 ///
-/// Returns [`QuotaError::MissingHeader`] if a required header is absent, or
-/// [`QuotaError::MalformedHeader`] if a present header cannot be parsed.
+/// Returns [`QuotaError::MissingHeader`] if `status` is absent, or
+/// [`QuotaError::MalformedHeader`] if a present header (required or optional)
+/// cannot be parsed.
 #[ inline ]
 // The rate-limit locals mirror their header names and differ only by window suffix
 // (utilization_5h / utilization_7d); renaming them apart would break that correspondence.
@@ -148,22 +178,21 @@ where
     get( name ).ok_or_else( || QuotaError::MissingHeader( name.to_string() ) )
   };
 
-  let utilization_5h = require( "anthropic-ratelimit-unified-5h-utilization" )?
-    .parse::< f64 >().map_err( |e|
-      QuotaError::MalformedHeader( format!( "5h-utilization: {e}" ) )
-    )?;
-  let reset_5h = require( "anthropic-ratelimit-unified-5h-reset" )?
-    .parse::< u64 >().map_err( |e|
-      QuotaError::MalformedHeader( format!( "5h-reset: {e}" ) )
-    )?;
-  let utilization_7d = require( "anthropic-ratelimit-unified-7d-utilization" )?
-    .parse::< f64 >().map_err( |e|
-      QuotaError::MalformedHeader( format!( "7d-utilization: {e}" ) )
-    )?;
-  let reset_7d = require( "anthropic-ratelimit-unified-7d-reset" )?
-    .parse::< u64 >().map_err( |e|
-      QuotaError::MalformedHeader( format!( "7d-reset: {e}" ) )
-    )?;
+  // Absent → None; present-but-unparseable → Err(MalformedHeader) via the
+  // `.map(...).transpose()?` below. Never hard-errors on absence alone —
+  // that tolerance is this fix's entire point.
+  let utilization_5h = get( "anthropic-ratelimit-unified-5h-utilization" )
+    .map( |v| v.parse::< f64 >().map_err( |e| QuotaError::MalformedHeader( format!( "5h-utilization: {e}" ) ) ) )
+    .transpose()?;
+  let reset_5h = get( "anthropic-ratelimit-unified-5h-reset" )
+    .map( |v| v.parse::< u64 >().map_err( |e| QuotaError::MalformedHeader( format!( "5h-reset: {e}" ) ) ) )
+    .transpose()?;
+  let utilization_7d = get( "anthropic-ratelimit-unified-7d-utilization" )
+    .map( |v| v.parse::< f64 >().map_err( |e| QuotaError::MalformedHeader( format!( "7d-utilization: {e}" ) ) ) )
+    .transpose()?;
+  let reset_7d = get( "anthropic-ratelimit-unified-7d-reset" )
+    .map( |v| v.parse::< u64 >().map_err( |e| QuotaError::MalformedHeader( format!( "7d-reset: {e}" ) ) ) )
+    .transpose()?;
   let status = require( "anthropic-ratelimit-unified-status" )?;
 
   Ok( RateLimitData
@@ -255,9 +284,12 @@ fn http_agent() -> ureq::Agent
 /// Fetch rate-limit utilization data from the Anthropic API.
 ///
 /// Makes a lightweight `POST /v1/messages` (`max_tokens: 1`) using the provided
-/// OAuth access token. Rate-limit headers are returned on **all** responses,
-/// including HTTP error codes — `http_status_as_error(false)` on the agent
-/// ensures 4xx/5xx responses return `Ok(resp)` so headers are always accessible.
+/// OAuth access token. The aggregate `status` header is returned on **all**
+/// responses, including HTTP error codes — `http_status_as_error(false)` on
+/// the agent ensures 4xx/5xx responses return `Ok(resp)` so headers are always
+/// accessible. The two per-window header pairs (`5h-*`/`7d-*`) are each
+/// conditional on that window being the current representative claim — see
+/// [`parse_headers`]'s `# Fix(BUG-004)`.
 ///
 /// # Fix(issue-oauth-beta-stale)
 ///
@@ -270,7 +302,7 @@ fn http_agent() -> ureq::Agent
 /// # Errors
 ///
 /// Returns [`QuotaError::HttpTransport`] on network failure, or parsing errors
-/// from [`parse_headers`] if required headers are absent or malformed.
+/// from [`parse_headers`] if `status` is absent or a present header is malformed.
 #[ cfg( feature = "enabled" ) ]
 #[ inline ]
 pub fn fetch_rate_limits( token : &str ) -> Result< RateLimitData, QuotaError >
@@ -286,9 +318,10 @@ pub fn fetch_rate_limits( token : &str ) -> Result< RateLimitData, QuotaError >
     .send( body )
     .map_err( |e| QuotaError::HttpTransport( e.to_string() ) )?;
 
-  // Rate-limit headers are present on ALL responses, including HTTP error codes.
-  // http_status_as_error(false) on the agent ensures 4xx/5xx responses return
-  // Ok(resp) so headers are always accessible regardless of HTTP status.
+  // The aggregate `status` header is present on ALL responses, including HTTP
+  // error codes; http_status_as_error(false) on the agent ensures 4xx/5xx
+  // responses return Ok(resp) so it's always accessible regardless of HTTP
+  // status. The two per-window pairs are conditional — see parse_headers().
   parse_headers( |name|
     resp.headers().get( name )
       .and_then( |v| v.to_str().ok() )

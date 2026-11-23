@@ -540,6 +540,12 @@ fn lim_it_ai23_capabilities_and_tier_from_membership()
 #[ test ]
 /// AC-22: Usage data (Session/Weekly/Sonnet) shown when endpoint 001 returns utilization.
 ///
+/// `Weekly (7d):` is the required check — a 7-day window is reliably active for any
+/// live subscription account. `Session (5h):` is checked only conditionally: the live
+/// endpoint legitimately returns `null` for `five_hour` whenever the account's 5-hour
+/// window has no current claim (confirmed live, BUG-594) — a correct, expected state,
+/// not an error — so its absence must not fail this test.
+///
 /// Source: `tests/docs/feature/031_account_inspect.md § FT-28`
 fn lim_it_ai24_usage_data_from_endpoint_001()
 {
@@ -552,12 +558,19 @@ fn lim_it_ai24_usage_data_from_endpoint_001()
   assert_exit( &out, 0 );
   let text = stdout( &out );
   assert!(
-    text.contains( "Session (5h):" ),
-    "must show Session (5h): with live usage data, got:\n{text}",
+    text.contains( "Weekly (7d):" ),
+    "must show Weekly (7d): with live usage data, got:\n{text}",
   );
-  let session_line = text.lines().find( | l | l.contains( "Session (5h):" ) ).unwrap();
+  let weekly_line = text.lines().find( | l | l.contains( "Weekly (7d):" ) ).unwrap();
   assert!(
-    session_line.chars().any( | c | c.is_ascii_digit() ),
-    "Session line must contain a percentage digit, got: {session_line}",
+    weekly_line.chars().any( | c | c.is_ascii_digit() ),
+    "Weekly line must contain a percentage digit, got: {weekly_line}",
   );
+  if let Some( session_line ) = text.lines().find( | l | l.contains( "Session (5h):" ) )
+  {
+    assert!(
+      session_line.chars().any( | c | c.is_ascii_digit() ),
+      "Session line must contain a percentage digit, got: {session_line}",
+    );
+  }
 }

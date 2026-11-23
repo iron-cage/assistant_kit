@@ -383,8 +383,8 @@ fn it135_apply_refresh_passes_refresh_label_structural()
 
 /// it136 (TSK-192 AC-09 structural): `refresh_account_token` has per-step `Instant` timing.
 ///
-/// Both `switch_account` and `run_isolated` steps in `refresh_account_token()` must be
-/// wrapped with `std::time::Instant::now()` so elapsed seconds appear in trace output.
+/// The `run_isolated` step in `refresh_account_token()` must be wrapped with
+/// `std::time::Instant::now()` so elapsed seconds appear in trace output.
 ///
 /// Spec: [`tests/docs/feature/024_session_touch.md` FT-09]
 ///       [`docs/feature/024_session_touch.md` AC-09]

@@ -254,28 +254,28 @@ pub( crate ) fn format_inspect_text(
   {
     if let Some( ref p ) = u.five_hour
     {
-      // utilization is a 0.0..=1.0 fraction, so the rounded product is always 0..=100 — neither
-      // truncation nor sign loss is reachable.
+      // Fix(BUG-593): utilization is already 0.0..=100.0 (consumed percent, see
+      // claude_quota::PeriodUsage's own doc comment) — no second ×100 scaling.
       #[ allow( clippy::cast_possible_truncation, clippy::cast_sign_loss ) ]
-      let pct = ( p.utilization * 100.0 ).round() as u64;
+      let pct = p.utilization.round() as u64;
       let reset = format_reset_countdown( p.resets_at.as_ref() );
       out.push_str( &format!( "{:<17}{pct}% consumed{reset}\n", "Session (5h):" ) );
     }
     if let Some( ref p ) = u.seven_day
     {
-      // utilization is a 0.0..=1.0 fraction, so the rounded product is always 0..=100 — neither
-      // truncation nor sign loss is reachable.
+      // Fix(BUG-593): utilization is already 0.0..=100.0 (consumed percent, see
+      // claude_quota::PeriodUsage's own doc comment) — no second ×100 scaling.
       #[ allow( clippy::cast_possible_truncation, clippy::cast_sign_loss ) ]
-      let pct = ( p.utilization * 100.0 ).round() as u64;
+      let pct = p.utilization.round() as u64;
       let reset = format_reset_countdown( p.resets_at.as_ref() );
       out.push_str( &format!( "{:<17}{pct}% consumed{reset}\n", "Weekly (7d):" ) );
     }
     if let Some( ref p ) = u.seven_day_sonnet
     {
-      // utilization is a 0.0..=1.0 fraction, so the rounded product is always 0..=100 — neither
-      // truncation nor sign loss is reachable.
+      // Fix(BUG-593): utilization is already 0.0..=100.0 (consumed percent, see
+      // claude_quota::PeriodUsage's own doc comment) — no second ×100 scaling.
       #[ allow( clippy::cast_possible_truncation, clippy::cast_sign_loss ) ]
-      let pct = ( p.utilization * 100.0 ).round() as u64;
+      let pct = p.utilization.round() as u64;
       let reset = format_reset_countdown( p.resets_at.as_ref() );
       out.push_str( &format!( "{:<17}{pct}% consumed{reset}\n", "Sonnet (7d):" ) );
     }
@@ -382,7 +382,8 @@ pub( crate ) fn format_inspect_json(
   {
     Ok( u ) =>
     {
-      let pct = | p : &claude_quota::PeriodUsage | ( p.utilization * 100.0 ).round() as u64;
+      // Fix(BUG-593): utilization is already 0.0..=100.0 (consumed percent) — no second ×100 scaling.
+      let pct = | p : &claude_quota::PeriodUsage | p.utilization.round() as u64;
       let ts  = | p : &claude_quota::PeriodUsage |
         p.resets_at.as_deref().and_then( claude_quota::iso_to_unix_secs ).unwrap_or( 0 );
       let s5  = u.five_hour.as_ref().map_or( ( 0_u64, 0_u64 ), | p | ( pct( p ), ts( p ) ) );

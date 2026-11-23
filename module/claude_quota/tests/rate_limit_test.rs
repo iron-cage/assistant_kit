@@ -24,11 +24,15 @@
 //! | T15 | `QuotaError::MalformedHeader("ctx")` Display    | string contains "ctx"                 | ✅     |
 //! | T16 | `ANTHROPIC_BETA` constant canary                | equals "oauth-2025-04-20"             | ✅     |
 //! | ET-01 | `QuotaError::HttpStatus(429)` Display         | exactly `"HTTP 429"` (stable contract) | ✅    |
+//! | T17 | `bug_reproducer(BUG-004)`: only 7d headers + status present (`representative-claim: seven_day`) | Ok(RateLimitData) with 5h fields `None`, 7d fields `Some` | ✅ |
+//! | T18 | `bug_reproducer(BUG-004)`: only 5h headers + status present (`representative-claim: five_hour`) | Ok(RateLimitData) with 7d fields `None`, 5h fields `Some` | ✅ |
 //!
 //! ## Corner Cases Covered
 //!
 //! - ✅ All 5 headers present (happy path)
-//! - ✅ Each of the 5 required headers absent individually (T02, T03, T10, T11, T12)
+//! - ✅ `status` absent (T12) — the one unconditionally required header
+//! - ✅ Each window-specific header absent individually, while its sibling pair is present (T02, T03, T10, T11) — now `Ok(None)`, not `Err(MissingHeader)`, per BUG-004
+//! - ✅ An entire window's pair absent together, matching a real `representative-claim` response (T17, T18)
 //! - ✅ Float headers malformed — 5h-utilization (T04), 7d-utilization (T13)
 //! - ✅ u64 headers malformed — 5h-reset (T05), 7d-reset (T14)
 //! - ✅ All 5 `QuotaError` variants: Display (T06, T07, T15, ET-01) and `std::error::Error` bound (T09)
@@ -62,56 +66,58 @@ fn full_map() -> HashMap< &'static str, &'static str >
 
 /// T01: All 5 headers present and valid — parse succeeds with correct field values.
 #[ test ]
+// Locals mirror `RateLimitData`'s own field names (`utilization_5h`/`utilization_7d`),
+// same justification as `parse_headers`'s own `#[allow(clippy::similar_names)]` in lib.rs.
+#[ allow( clippy::similar_names ) ]
 fn t01_all_headers_valid_returns_ok_with_correct_fields()
 {
   let m = full_map();
   let result = parse_headers( |name| get( &m, name ) );
   let data = result.expect( "T01: expected Ok, got Err" );
+  let utilization_5h = data.utilization_5h.expect( "T01: utilization_5h should be Some" );
   assert!(
-    ( data.utilization_5h - 0.42 ).abs() < f64::EPSILON,
-    "T01: utilization_5h should be 0.42, got {}", data.utilization_5h,
+    ( utilization_5h - 0.42 ).abs() < f64::EPSILON,
+    "T01: utilization_5h should be 0.42, got {utilization_5h}",
   );
-  assert_eq!( data.reset_5h,       1_700_000_000_u64, "T01: reset_5h" );
+  assert_eq!( data.reset_5h,       Some( 1_700_000_000_u64 ), "T01: reset_5h" );
+  let utilization_7d = data.utilization_7d.expect( "T01: utilization_7d should be Some" );
   assert!(
-    ( data.utilization_7d - 0.10 ).abs() < f64::EPSILON,
-    "T01: utilization_7d should be 0.10, got {}", data.utilization_7d,
+    ( utilization_7d - 0.10 ).abs() < f64::EPSILON,
+    "T01: utilization_7d should be 0.10, got {utilization_7d}",
   );
-  assert_eq!( data.reset_7d,       1_700_086_400_u64, "T01: reset_7d" );
+  assert_eq!( data.reset_7d,       Some( 1_700_086_400_u64 ), "T01: reset_7d" );
   assert_eq!( data.status,         "allowed",     "T01: status" );
 }
 
 // ── T02 ───────────────────────────────────────────────────────────────────────
 
-/// T02: `5h-utilization` header absent — returns `MissingHeader` naming the header.
+/// T02: `5h-utilization` header absent (sibling 5h-reset still present) —
+/// returns `Ok` with `utilization_5h: None`, per BUG-004: window-specific
+/// headers are independently optional, not jointly required.
 #[ test ]
-fn t02_missing_5h_utilization_returns_missing_header_error()
+fn t02_missing_5h_utilization_returns_none_not_error()
 {
   let mut m = full_map();
   m.remove( "anthropic-ratelimit-unified-5h-utilization" );
   let result = parse_headers( |name| get( &m, name ) );
-  match result
-  {
-    Err( QuotaError::MissingHeader( ref s ) ) =>
-      assert!( s.contains( "5h-utilization" ), "T02: error should name '5h-utilization', got: {s}" ),
-    other => panic!( "T02: expected MissingHeader, got: {other:?}" ),
-  }
+  let data = result.expect( "T02: BUG-004 — absent window header must not error" );
+  assert!( data.utilization_5h.is_none(), "T02: utilization_5h should be None" );
+  assert_eq!( data.reset_5h, Some( 1_700_000_000_u64 ), "T02: sibling header unaffected" );
 }
 
 // ── T03 ───────────────────────────────────────────────────────────────────────
 
-/// T03: `7d-reset` header absent — returns `MissingHeader` naming the header.
+/// T03: `7d-reset` header absent (sibling 7d-utilization still present) —
+/// returns `Ok` with `reset_7d: None`, per BUG-004.
 #[ test ]
-fn t03_missing_7d_reset_returns_missing_header_error()
+fn t03_missing_7d_reset_returns_none_not_error()
 {
   let mut m = full_map();
   m.remove( "anthropic-ratelimit-unified-7d-reset" );
   let result = parse_headers( |name| get( &m, name ) );
-  match result
-  {
-    Err( QuotaError::MissingHeader( ref s ) ) =>
-      assert!( s.contains( "7d-reset" ), "T03: error should name '7d-reset', got: {s}" ),
-    other => panic!( "T03: expected MissingHeader, got: {other:?}" ),
-  }
+  let data = result.expect( "T03: BUG-004 — absent window header must not error" );
+  assert!( data.reset_7d.is_none(), "T03: reset_7d should be None" );
+  assert!( ( data.utilization_7d.expect( "sibling present" ) - 0.10 ).abs() < f64::EPSILON, "T03: sibling header unaffected" );
 }
 
 // ── T04 ───────────────────────────────────────────────────────────────────────
@@ -178,13 +184,13 @@ fn t08_rate_limit_data_fields_accessible()
 {
   let data = RateLimitData
   {
-    utilization_5h : 0.42,
-    reset_5h       : 100,
-    utilization_7d : 0.10,
-    reset_7d       : 200,
+    utilization_5h : Some( 0.42 ),
+    reset_5h       : Some( 100 ),
+    utilization_7d : Some( 0.10 ),
+    reset_7d       : Some( 200 ),
     status         : "allowed".to_string(),
   };
-  assert!( ( data.utilization_5h - 0.42 ).abs() < f64::EPSILON );
+  assert!( ( data.utilization_5h.expect( "Some" ) - 0.42 ).abs() < f64::EPSILON );
   assert_eq!( data.status, "allowed" );
 }
 
@@ -207,41 +213,36 @@ fn t09_quota_error_implements_std_error()
 
 // ── T10 ───────────────────────────────────────────────────────────────────────
 
-/// T10: `5h-reset` header absent — returns `MissingHeader` naming that header.
+/// T10: `5h-reset` header absent (sibling 5h-utilization still present) —
+/// returns `Ok` with `reset_5h: None`, per BUG-004.
 ///
-/// Completes the missing-header matrix: T02 covers 5h-utilization, T03 covers
-/// 7d-reset; this verifies the 5h-reset field is also individually required.
+/// Completes the optional-window matrix: T02 covers 5h-utilization, T03
+/// covers 7d-reset; this verifies the 5h-reset field is independently
+/// optional too.
 #[ test ]
-fn t10_missing_5h_reset_returns_missing_header_error()
+fn t10_missing_5h_reset_returns_none_not_error()
 {
   let mut m = full_map();
   m.remove( "anthropic-ratelimit-unified-5h-reset" );
   let result = parse_headers( |name| get( &m, name ) );
-  match result
-  {
-    Err( QuotaError::MissingHeader( ref s ) ) =>
-      assert!( s.contains( "5h-reset" ), "T10: error should name '5h-reset', got: {s}" ),
-    other => panic!( "T10: expected MissingHeader, got: {other:?}" ),
-  }
+  let data = result.expect( "T10: BUG-004 — absent window header must not error" );
+  assert!( data.reset_5h.is_none(), "T10: reset_5h should be None" );
 }
 
 // ── T11 ───────────────────────────────────────────────────────────────────────
 
-/// T11: `7d-utilization` header absent — returns `MissingHeader` naming that header.
+/// T11: `7d-utilization` header absent (sibling 7d-reset still present) —
+/// returns `Ok` with `utilization_7d: None`, per BUG-004.
 ///
-/// Completes the missing-header matrix for the second 7-day field.
+/// Completes the optional-window matrix for the second 7-day field.
 #[ test ]
-fn t11_missing_7d_utilization_returns_missing_header_error()
+fn t11_missing_7d_utilization_returns_none_not_error()
 {
   let mut m = full_map();
   m.remove( "anthropic-ratelimit-unified-7d-utilization" );
   let result = parse_headers( |name| get( &m, name ) );
-  match result
-  {
-    Err( QuotaError::MissingHeader( ref s ) ) =>
-      assert!( s.contains( "7d-utilization" ), "T11: error should name '7d-utilization', got: {s}" ),
-    other => panic!( "T11: expected MissingHeader, got: {other:?}" ),
-  }
+  let data = result.expect( "T11: BUG-004 — absent window header must not error" );
+  assert!( data.utilization_7d.is_none(), "T11: utilization_7d should be None" );
 }
 
 // ── T12 ───────────────────────────────────────────────────────────────────────
@@ -371,4 +372,87 @@ fn et01_http_status_display_is_stable_contract()
   assert_eq!( QuotaError::HttpStatus( 401 ).to_string(), "HTTP 401" );
   let parse = QuotaError::ResponseParse( "utilization".to_string() ).to_string();
   assert!( parse.contains( "utilization" ), "ResponseParse Display names the field: {parse}" );
+}
+
+// ── T17 ───────────────────────────────────────────────────────────────────────
+
+/// T17: `bug_reproducer(BUG-004)` — only the 7-day window's headers (plus
+/// `status`) are present, matching a real `representative-claim: seven_day`
+/// response. Must return `Ok` with the 5-hour fields `None`, not
+/// `Err(MissingHeader)`.
+///
+/// # Root Cause
+/// `parse_headers()` fetched all 5 headers via a hard-failing `require()`,
+/// treating "absent because this window isn't the representative claim"
+/// identically to "absent because the response is malformed."
+///
+/// # Why Not Caught
+/// Every pre-existing test constructed a header map with all 5 headers
+/// present together; no test modeled the real API's actual behavior of
+/// omitting an entire window's pair when it isn't the representative claim.
+///
+/// # Fix Applied
+/// `utilization_5h`/`reset_5h`/`utilization_7d`/`reset_7d` became `Option`;
+/// `parse_headers()` now reads them via a plain `get(name)` + `.map(...).transpose()?`
+/// instead of `require()`, so absence yields `None` instead of `Err`.
+///
+/// # Prevention
+/// T18 pins the symmetric case (5h present, 7d absent) so the fix cannot be
+/// narrowed to "just handle 5h-absent" and silently regress the 7d direction.
+///
+/// # Pitfall
+/// A present-but-unparseable window header must still error — this test only
+/// covers absence; T04/T05/T13/T14 continue to cover malformed-but-present.
+#[ test ]
+fn t17_representative_claim_seven_day_omits_5h_headers()
+{
+  let mut m = HashMap::new();
+  m.insert( "anthropic-ratelimit-unified-status",         "allowed" );
+  m.insert( "anthropic-ratelimit-unified-7d-utilization", "0.24" );
+  m.insert( "anthropic-ratelimit-unified-7d-reset",       "1795708800" );
+  let result = parse_headers( |name| get( &m, name ) );
+  let data = result.expect( "T17: BUG-004 — representative_claim=seven_day response must parse" );
+  assert!( data.utilization_5h.is_none(), "T17: utilization_5h should be None" );
+  assert!( data.reset_5h.is_none(), "T17: reset_5h should be None" );
+  assert!( ( data.utilization_7d.expect( "T17: utilization_7d should be Some" ) - 0.24 ).abs() < f64::EPSILON );
+  assert_eq!( data.reset_7d, Some( 1_795_708_800_u64 ), "T17: reset_7d" );
+  assert_eq!( data.status, "allowed", "T17: status" );
+}
+
+// ── T18 ───────────────────────────────────────────────────────────────────────
+
+/// T18: `bug_reproducer(BUG-004)` — only the 5-hour window's headers (plus
+/// `status`) are present, matching a real `representative-claim: five_hour`
+/// response. Symmetric counterpart to T17 — must return `Ok` with the 7-day
+/// fields `None`.
+///
+/// # Root Cause
+/// Same as T17 — see that test's `# Root Cause`.
+///
+/// # Why Not Caught
+/// Same as T17 — see that test's `# Why Not Caught`.
+///
+/// # Fix Applied
+/// Same code change as T17 — see that test's `# Fix Applied`.
+///
+/// # Prevention
+/// Exists specifically so T17 alone cannot be satisfied by a fix narrowed to
+/// "5h absent is OK" while leaving 7d-absent still hard-erroring.
+///
+/// # Pitfall
+/// See T17's `# Pitfall`.
+#[ test ]
+fn t18_representative_claim_five_hour_omits_7d_headers()
+{
+  let mut m = HashMap::new();
+  m.insert( "anthropic-ratelimit-unified-status",         "allowed" );
+  m.insert( "anthropic-ratelimit-unified-5h-utilization", "0.08" );
+  m.insert( "anthropic-ratelimit-unified-5h-reset",       "1700003600" );
+  let result = parse_headers( |name| get( &m, name ) );
+  let data = result.expect( "T18: BUG-004 — representative_claim=five_hour response must parse" );
+  assert!( data.utilization_7d.is_none(), "T18: utilization_7d should be None" );
+  assert!( data.reset_7d.is_none(), "T18: reset_7d should be None" );
+  assert!( ( data.utilization_5h.expect( "T18: utilization_5h should be Some" ) - 0.08 ).abs() < f64::EPSILON );
+  assert_eq!( data.reset_5h, Some( 1_700_003_600_u64 ), "T18: reset_5h" );
+  assert_eq!( data.status, "allowed", "T18: status" );
 }

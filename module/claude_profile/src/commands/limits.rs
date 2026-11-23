@@ -44,6 +44,13 @@ fn read_auth_token( creds_path : &std::path::Path ) -> Result< String, ErrorData
 }
 
 /// Format rate-limit data as human-readable text: labelled with reset durations.
+///
+/// # Fix(BUG-004)
+///
+/// Root cause: `utilization_5h`/`reset_5h`/`utilization_7d`/`reset_7d` became
+/// `Option` (the API omits whichever window isn't the representative claim);
+/// this formatter must render `"n/a"` for an absent window instead of
+/// unwrapping/multiplying directly.
 fn format_rate_limits_text( data : &RateLimitData ) -> String
 {
   use std::time::{ SystemTime, UNIX_EPOCH };
@@ -51,21 +58,26 @@ fn format_rate_limits_text( data : &RateLimitData ) -> String
     .duration_since( UNIX_EPOCH )
     .unwrap_or_default()
     .as_secs();
-  let pct_session       = format!( "{:.0}", data.utilization_5h * 100.0 );
-  let pct_weekly        = format!( "{:.0}", data.utilization_7d * 100.0 );
-  let reset_session_str = format_duration_secs( data.reset_5h.saturating_sub( now_secs ) );
-  let reset_weekly_str  = format_duration_secs( data.reset_7d.saturating_sub( now_secs ) );
+  let pct_session       = data.utilization_5h.map_or_else( || "n/a".to_string(), |v| format!( "{:.0}", v * 100.0 ) );
+  let pct_weekly        = data.utilization_7d.map_or_else( || "n/a".to_string(), |v| format!( "{:.0}", v * 100.0 ) );
+  let reset_session_str = data.reset_5h.map_or_else( || "n/a".to_string(), |ts| format_duration_secs( ts.saturating_sub( now_secs ) ) );
+  let reset_weekly_str  = data.reset_7d.map_or_else( || "n/a".to_string(), |ts| format_duration_secs( ts.saturating_sub( now_secs ) ) );
   let status            = &data.status;
   format!( "Session (5h):  {pct_session}% consumed, resets in {reset_session_str}\nWeekly (7d):   {pct_weekly}% consumed, resets in {reset_weekly_str}\nStatus:        {status}\n" )
 }
 
 /// Format rate-limit data as a JSON object.
+///
+/// # Fix(BUG-004)
+///
+/// Root cause: see `format_rate_limits_text`'s `# Fix(BUG-004)` — same
+/// `Option` fields, rendered here as JSON `null` rather than text `"n/a"`.
 fn format_rate_limits_json( data : &RateLimitData ) -> String
 {
-  let pct_session  = format!( "{:.0}", data.utilization_5h * 100.0 );
-  let pct_weekly   = format!( "{:.0}", data.utilization_7d * 100.0 );
-  let ts_session   = data.reset_5h;
-  let ts_weekly    = data.reset_7d;
+  let pct_session  = data.utilization_5h.map_or_else( || "null".to_string(), |v| format!( "{:.0}", v * 100.0 ) );
+  let pct_weekly   = data.utilization_7d.map_or_else( || "null".to_string(), |v| format!( "{:.0}", v * 100.0 ) );
+  let ts_session   = data.reset_5h.map_or_else( || "null".to_string(), |v| v.to_string() );
+  let ts_weekly    = data.reset_7d.map_or_else( || "null".to_string(), |v| v.to_string() );
   let status_esc   = json_escape( &data.status );
   format!( "{{\n  \"session_5h_pct\": {pct_session},\n  \"session_5h_reset_ts\": {ts_session},\n  \"weekly_7d_pct\": {pct_weekly},\n  \"weekly_7d_reset_ts\": {ts_weekly},\n  \"status\": \"{status_esc}\"\n}}\n" )
 }
