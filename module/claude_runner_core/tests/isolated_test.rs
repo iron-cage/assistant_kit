@@ -43,7 +43,7 @@ fn t01_isolated_run_result_field_accessibility()
   };
   assert_eq!( r.exit_code, 0 );
   assert_eq!( r.stdout, "hello" );
-  assert!( r.stderr.is_empty() );
+  assert_eq!( r.stderr, "" );
   assert!( r.credentials.is_none() );
 }
 

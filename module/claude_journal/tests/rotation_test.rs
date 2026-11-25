@@ -72,7 +72,7 @@ fn rt3_list_journal_files_sorted_and_filtered()
 #[ test ]
 fn rt4_list_journal_files_missing_dir_empty()
 {
-  assert!( list_journal_files( Path::new( "/nonexistent/journal/dir" ) ).is_empty() );
+  assert_eq!( list_journal_files( Path::new( "/nonexistent/journal/dir" ) ), [] as [(std::path::PathBuf, (i32, u32, u32)); 0] );
 }
 
 // ── prune_by_age ──────────────────────────────────────────────────────────────
@@ -134,7 +134,7 @@ fn rt7_prune_by_age_skips_non_matching_files()
 #[ test ]
 fn rt8_prune_by_age_missing_dir_reports_nothing()
 {
-  assert!( prune_by_age( Path::new( "/nonexistent/journal/dir" ), 30, ( 2026, 8, 18 ), false ).is_empty() );
+  assert_eq!( prune_by_age( Path::new( "/nonexistent/journal/dir" ), 30, ( 2026, 8, 18 ), false ), [] as [(std::path::PathBuf, claude_journal::rotation::PruneAction); 0] );
 }
 
 /// RT-9: `dry_run` reports `WouldDelete` for qualifying files and touches nothing.
@@ -173,7 +173,7 @@ fn rt11_prune_by_age_giant_keep_window_keeps_all()
   touch_dated( dir.path(), "2020-01-01.jsonl" );
 
   let report = prune_by_age( dir.path(), u32::MAX, ( 2026, 8, 18 ), false );
-  assert!( report.is_empty() );
+  assert_eq!( report, [] as [(std::path::PathBuf, claude_journal::rotation::PruneAction); 0] );
   assert!( dir.path().join( "2020-01-01.jsonl" ).exists() );
 }
 

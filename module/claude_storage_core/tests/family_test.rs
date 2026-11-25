@@ -162,7 +162,7 @@ fn find_family_no_agents()
   write_file( dir, "root-5555.jsonl", &[ &user_line( "root-5555" ) ] );
 
   let family = find_family( dir, "root-5555" ).expect( "family found" );
-  assert!( family.agent_paths.is_empty() );
+  assert_eq!( family.agent_paths, [] as [std::path::PathBuf; 0] );
   assert_eq!( family.root_id, "root-5555" );
 }
 

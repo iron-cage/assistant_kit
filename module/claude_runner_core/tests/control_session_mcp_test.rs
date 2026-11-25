@@ -57,8 +57,8 @@ fn it_24_set_mcp_servers_is_a_real_wire_round_trip()
   let ( session, _dir ) = control_session_common::spawn_session();
   let result = session.set_mcp_servers( serde_json::json!( {} ) )
     .expect( "set_mcp_servers() must succeed against a real session" );
-  assert!( result.added.is_empty() );
-  assert!( result.removed.is_empty() );
+  assert_eq!( result.added, [] as [std::string::String; 0] );
+  assert_eq!( result.removed, [] as [std::string::String; 0] );
   assert!( result.errors.is_empty() );
 }
 

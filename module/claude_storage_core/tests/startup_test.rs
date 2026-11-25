@@ -562,10 +562,10 @@ fn sp14_absent_claude_home_is_empty_not_an_error()
 
   let projection = StartupProjection::resolve_in( &missing_home, cwd.path() );
 
-  assert!( projection.skills.is_empty() );
-  assert!( projection.agents.is_empty() );
-  assert!( projection.commands.is_empty() );
-  assert!( projection.settings_files.is_empty() );
+  assert_eq!( projection.skills, [] as [claude_storage_core::AssetOrigin; 0] );
+  assert_eq!( projection.agents, [] as [claude_storage_core::AssetOrigin; 0] );
+  assert_eq!( projection.commands, [] as [claude_storage_core::AssetOrigin; 0] );
+  assert_eq!( projection.settings_files, [] as [std::path::PathBuf; 0] );
 }
 
 // ============================================================================
