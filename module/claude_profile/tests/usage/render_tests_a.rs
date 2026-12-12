@@ -1,7 +1,6 @@
 // Integration tests for render.rs — Part A (split from src/usage/render_tests.rs).
 // Accesses pub(crate) items through claude_profile::usage::test_bridge (testing feature).
 
-use claude_profile::account::TagFilter;
 use claude_profile::usage::test_bridge::{ render_text, render_tsv, render_json, extract_get_field };
 use claude_profile::usage::test_bridge::types::{ AccountQuota, SortStrategy, PreferStrategy, ColsVisibility, GetField, REDIRECT_NO_QUOTA_REASON };
 use claude_profile::usage::test_bridge::FAR_FUTURE_MS;
@@ -110,7 +109,7 @@ fn mre_bug_220_renews_preserved_for_429_accounts()
 
   // Text renderer: the error reason must appear somewhere in output (in a quota column).
   let text = render_text(
-    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false, &TagFilter::default() );
+    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false );
   assert!(
     text.contains( "(rate limited (429))" ),
     "BUG-220: error reason must appear in render_text output (in a quota column)",
@@ -200,7 +199,7 @@ fn mre_bug_538_redirect_row_compact_note_and_renews_dash()
   let accounts = vec![ redirect_aq, err_aq ];
   let cols     = ColsVisibility::default_set();
   let text     = render_text(
-    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false, &TagFilter::default() );
+    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false );
 
   let kimi_line = text.lines().find( | l | l.contains( "kimi" ) ).expect( "redirect row must render" );
   assert!(
@@ -282,7 +281,7 @@ fn test_ft21_009_occupied_elsewhere_at_flag()
 
   // --- text renderer ---
   let text = render_text(
-    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false, &TagFilter::default() );
+    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false );
   let alice_text = text.lines().find( | l | l.contains( "alice@test.com" ) )
     .expect( "FT-21: alice line missing from render_text" );
   let bob_text   = text.lines().find( | l | l.contains( "bob@test.com" ) )
@@ -372,7 +371,7 @@ fn ft03_033_render_text_cached_shows_tilde_prefix()
   let accounts = vec![ aq ];
   let cols     = ColsVisibility::default_set();
   let text = render_text(
-    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false, &TagFilter::default() );
+    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false );
   assert!(
     text.contains( '~' ),
     "FT-03/033: cached row must show ~ prefix on non-dash quota cells; got:\n{text}",
@@ -488,7 +487,7 @@ fn ft03_033_cached_sonnet_reset_shows_tilde()
   let mut cols = ColsVisibility::default_set();
   cols.d7_son_reset = true;
   let text = render_text(
-    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false, &TagFilter::default() );
+    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false );
   assert!(
     text.contains( "~in " ),
     "cached sonnet reset must show ~in prefix; got:\n{text}",
@@ -566,7 +565,7 @@ fn test_ft23_009_renews_dash_for_cancelled_subscription()
 
   // text renderer: ~Renews must be "—", NOT "~in Nd"
   let text = render_text(
-    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false, &TagFilter::default() );
+    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false );
   assert!(
     text.contains( "\u{2014}" ),
     "FT-23: render_text must contain em-dash for cancelled subscription ~Renews; got:\n{text}",
@@ -673,7 +672,7 @@ fn mre_bug332_renews_shown_for_billing_none_with_ok_result()
   // legitimate em-dash, and `owner` is set because an unowned account's Owner cell is one too
   // (Feature 037 AC-19, BUG-588) — the only em-dash this row could show is a buggy ~Renews.
   let text = render_text(
-    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false, &TagFilter::default() );
+    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false );
   assert!(
     !text.contains( "\u{2014}" ),
     "BUG-332: render_text must NOT show em-dash for ~Renews when result=Ok and billing_type=none; got:\n{text}",
@@ -757,11 +756,11 @@ fn mre_bug588_ok_row_unowned_owner_cell_em_dash()
   {
     status   : false, expires : false, sub    : false, renews   : false, h5_left      : false,
     h5_reset : false, d7_left : false, d7_son : false, d7_reset : false, d7_son_reset : false,
-    host     : false, role    : false, owner  : true,  next     : false, tags         : false,
+    host     : false, role    : false, owner  : true,  next     : false,
   };
   let text = render_text(
     &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols,
-    None, None, None, None, false, &TagFilter::default(),
+    None, None, None, None, false,
   );
   let row = text.lines()
     .find( | l | l.contains( "live@test.com" ) )
@@ -843,7 +842,7 @@ fn mre_bug345_expires_cell_text_table_tilde()
   // Text table — Expires cell must carry ~ only for the cached row.
   let accounts = vec![ mk_aq( "cached@example.com", true ), mk_aq( "fresh@example.com", false ) ];
   let text = render_text(
-    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false, &TagFilter::default() );
+    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false );
   let cached_row     = text.lines().find( |l| l.contains( "cached@example.com" ) )
     .expect( "BUG-345: cached row must be present in text table" );
   let not_cached_row = text.lines().find( |l| l.contains( "fresh@example.com" ) )
@@ -1082,7 +1081,7 @@ fn ft05_non_owned_display_tilde_or_dashes()
   let text_a = render_text(
     &[ aq_cached ],
     SortStrategy::Name, None, PreferStrategy::Any,
-    &cols, None, None, None, None, false, &TagFilter::default() );
+    &cols, None, None, None, None, false );
   assert!(
     text_a.contains( '~' ),
     "FT-05 case A: non-owned cached row must show ~ prefix; got:\n{text_a}",
@@ -1115,7 +1114,7 @@ fn ft05_non_owned_display_tilde_or_dashes()
   let text_b = render_text(
     &[ aq_no_cache ],
     SortStrategy::Name, None, PreferStrategy::Any,
-    &cols, None, None, None, None, false, &TagFilter::default() );
+    &cols, None, None, None, None, false );
   // No tilde prefix when no cache data.
   assert!(
     !text_b.contains( "~🟢" ) && !text_b.contains( "~🟡" ) && !text_b.contains( "~🔴" ),
@@ -1298,7 +1297,7 @@ fn test_render_footer_model_label_at_10pct_no_override()
   };
   let output = render_text(
     &[ aq_cur, aq_a, aq_b ], SortStrategy::Name, None, PreferStrategy::Any,
-    &ColsVisibility::default_set(), None, None, None, None, false, &TagFilter::default() );
+    &ColsVisibility::default_set(), None, None, None, None, false );
   // Footer line 2: `Next (name) · a@x.com · sonnet · {metric}` — 10.0% left is NOT < 10%.
   assert!(
     output.contains( "· sonnet" ),
@@ -1411,7 +1410,7 @@ fn test_render_footer_model_label_below_10pct_opus()
   };
   let output = render_text(
     &[ aq_cur, aq_a, aq_b ], SortStrategy::Name, None, PreferStrategy::Any,
-    &ColsVisibility::default_set(), None, None, None, None, false, &TagFilter::default() );
+    &ColsVisibility::default_set(), None, None, None, None, false );
   // Footer line 2: `Next (name) · a@x.com · opus · {metric}` — 9.0% left IS < 10%.
   assert!(
     output.contains( "· opus" ),
@@ -1491,7 +1490,7 @@ fn mre_bug335_cache_fallback_reason_surfaced_on_all_render_surfaces()
   // T03: text table combines cache_age_label()'s existing suffix (AC-03) with the shortened
   // fallback reason (AC-14) in ONE parenthetical.
   let text = render_text(
-    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false, &TagFilter::default() );
+    &accounts, SortStrategy::Name, None, PreferStrategy::Any, &cols, None, None, None, None, false );
   assert!(
     text.contains( "alice (2h ago, rate limited (429))" ),
     "BUG-335: text table must combine the age suffix and shortened fallback reason in one \

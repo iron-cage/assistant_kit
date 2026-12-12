@@ -5,7 +5,8 @@
 //! observe *which* HTTP calls the usage pipeline actually makes — turning
 //! previously-structural order-of-operations proofs into behavioral ones.
 //! [`QuotaSeamServer::start_rate_limiting`] answers `429` for chosen tokens, so a test
-//! can also drive an account whose quota fetch fails.
+//! can also drive an account whose quota fetch fails; [`QuotaSeamServer::start_with_statuses`]
+//! (task 592) generalizes this to an arbitrary per-token status, e.g. `401`.
 //!
 //! Two consumption modes:
 //! - in-process (`tests/usage/*`): wrap the pipeline call in [`with_seam_env`],
@@ -62,11 +63,17 @@ fn read_request( stream : &mut TcpStream ) -> Vec< u8 >
 }
 
 // BUG-591 — a rate-limited token gets 429 on the usage path, so a seam test can drive a failing fetch
-/// Canned response for a request path: rate-limit headers for `/v1/messages`, and `429` on
-/// `/api/oauth/usage` when the request's token is one the server rate-limits.
-fn canned_response( path : &str, rate_limited : bool ) -> String
+// task 592 — generalized from a bool (429-only) to a per-token status, so a seam test can also
+//   drive a 401-rejected token (T05) alongside a 429-rejected one (T06) in the same server.
+/// Canned response for a request path: rate-limit headers for `/v1/messages`, and `status` on
+/// `/api/oauth/usage` when the request's token is one the server singles out (`None` otherwise).
+fn canned_response( path : &str, status : Option< u16 > ) -> String
 {
-  let ( status, extra_headers, body ) = if path.starts_with( "/api/oauth/usage" ) && rate_limited
+  let ( status_line, extra_headers, body ) = if path.starts_with( "/api/oauth/usage" ) && status == Some( 401 )
+  {
+    ( "401 Unauthorized", "", r#"{"error":{"type":"authentication_error","message":"Unauthorized"}}"# )
+  }
+  else if path.starts_with( "/api/oauth/usage" ) && status == Some( 429 )
   {
     ( "429 Too Many Requests", "", r#"{"error":{"type":"rate_limit_error","message":"Rate limited"}}"# )
   }
@@ -98,7 +105,7 @@ fn canned_response( path : &str, rate_limited : bool ) -> String
     ( "404 Not Found", "", "{}" )
   };
   format!(
-    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nContent-Type: application/json\r\n{extra_headers}Connection: close\r\n\r\n{body}",
+    "HTTP/1.1 {status_line}\r\nContent-Length: {}\r\nContent-Type: application/json\r\n{extra_headers}Connection: close\r\n\r\n{body}",
     body.len()
   )
 }
@@ -126,7 +133,7 @@ impl QuotaSeamServer
   #[ must_use ]
   pub fn start() -> Self
   {
-    Self::start_rate_limiting( &[] )
+    Self::start_with_statuses( &[] )
   }
 
   /// [`Self::start`], except that a usage request whose Bearer token is in `rate_limited`
@@ -139,11 +146,27 @@ impl QuotaSeamServer
   #[ must_use ]
   pub fn start_rate_limiting( rate_limited : &[ &str ] ) -> Self
   {
+    let statuses : Vec< ( &str, u16 ) > = rate_limited.iter().map( | t | ( *t, 429 ) ).collect();
+    Self::start_with_statuses( &statuses )
+  }
+
+  /// [`Self::start`], except a usage request whose Bearer token matches an entry in
+  /// `statuses` gets that HTTP status instead of quota. [`Self::start_rate_limiting`]
+  /// (BUG-591) is the 429-only special case; task 592's T05 also needs 401.
+  ///
+  /// # Panics
+  ///
+  /// Panics on socket setup failure, as [`Self::start`] does.
+  #[ inline ]
+  #[ must_use ]
+  pub fn start_with_statuses( statuses : &[ ( &str, u16 ) ] ) -> Self
+  {
     let listener = TcpListener::bind( "127.0.0.1:0" ).expect( "bind loopback listener" );
     let port     = listener.local_addr().expect( "local_addr" ).port();
     let requests : Arc< Mutex< Vec< SeamRequest > > > = Arc::new( Mutex::new( Vec::new() ) );
     let recorded = requests.clone();
-    let limited : Vec< String > = rate_limited.iter().map( | t | ( *t ).to_string() ).collect();
+    let limited : std::collections::HashMap< String, u16 > =
+      statuses.iter().map( | ( t, s ) | ( ( *t ).to_string(), *s ) ).collect();
     let handle = std::thread::spawn( move ||
     {
       loop
@@ -159,10 +182,10 @@ impl QuotaSeamServer
           low.starts_with( "authorization:" ).then( || l.split( "Bearer " ).nth( 1 ).map( str::trim ) )?
             .map( str::to_string )
         } );
-        let path = line.split( ' ' ).nth( 1 ).unwrap_or( "" ).to_string();
-        let rate_limited = bearer.as_deref().is_some_and( | b | limited.iter().any( | t | t == b ) );
+        let path   = line.split( ' ' ).nth( 1 ).unwrap_or( "" ).to_string();
+        let status = bearer.as_deref().and_then( | b | limited.get( b ).copied() );
         recorded.lock().expect( "requests lock" ).push( SeamRequest { line, bearer } );
-        let _ = stream.write_all( canned_response( &path, rate_limited ).as_bytes() );
+        let _ = stream.write_all( canned_response( &path, status ).as_bytes() );
       }
     } );
     Self

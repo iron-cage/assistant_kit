@@ -11,8 +11,8 @@
 //! | dot01 | `dot01_dot_and_help_byte_identical`     | `.` and `.help` stdout byte-identical         | P   |
 //! | dot02 | `dot02_dot_exits_0`                     | `.` exits 0                                   | P   |
 //! | dot03 | `dot03_dot_hidden_from_listing`         | no bare `.` command row in listing            | P   |
-//! | dot04 | `dot04_all_visible_commands_present`    | 18 commands present; removed commands absent  | P   |
-//! | dot05 | `dot05_exactly_eighteen_command_rows`   | exactly 18 lines starting with `"    ."`      | P   |
+//! | dot04 | `dot04_all_visible_commands_present`    | 14 commands present; removed commands absent  | P   |
+//! | dot05 | `dot05_exactly_fourteen_command_rows`   | exactly 14 lines starting with `"    ."`      | P   |
 //! | dot06 | `dot06_usage_line_present`              | stdout contains `"Usage: clp <command>"`      | P   |
 //! | dot07 | `dot07_unknown_param_ignored`           | `. foo::bar` output identical to bare `.`     | P   |
 //! | dot08 | `dot08_output_stable_across_invocations`| 3 invocations all byte-identical              | P   |
@@ -61,6 +61,13 @@
 //! `.tags`, `.identities`, `.identity.filter` — all four update sites applied together:
 //! dot04's `visible` array +4, dot05's count 14→18 (renamed
 //! `dot05_exactly_eighteen_command_rows`), Test Matrix rows, section comments.
+//!
+//! **2026-12-12 (task 534):** Features 075/076 and their four commands — `.account.tag`,
+//! `.tags`, `.identities`, `.identity.filter` — removed (account reservation standardized
+//! on `claim_lock`, Feature 070). All four update sites applied together: dot04's
+//! `visible` array −4 (the four names moved to the removed-commands absence assertion),
+//! dot05's count 18→14 (renamed back to `dot05_exactly_fourteen_command_rows`), Test
+//! Matrix rows, section comments.
 
 use crate::cli_runner::{ run_cs, stdout, assert_exit };
 

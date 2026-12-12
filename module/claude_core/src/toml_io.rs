@@ -1,33 +1,44 @@
 //! Tiered TOML config I/O: read (project + user) and write (user-tier only)
-//! flat `key = "value"` entries in a `.toml` file.
+//! entries in a `.toml` file.
 //!
 //! Mirrors `settings_io`'s JSON precedent's atomicity and type-rejection
-//! guarantees, but for TOML's flat scalar-assignment syntax. Only
-//! double-quoted basic string values are interpreted; any other value type
-//! (number, bool, array, inline table) or malformed line is preserved
-//! verbatim through read-modify-write but never returned by the
-//! string-typed getter.
+//! guarantees, for TOML's full syntax.
 //!
 //! # Design
 //!
-//! Hand-rolled, stdlib-only line-oriented parsing — this crate has zero
-//! external dependencies. Comments, blank lines, and `[section]` headers are
-//! recognized and skipped during parse but NOT preserved on write (the
-//! `~/.clr/config.toml` files this module targets are flat scalar-only,
-//! with no section headers in practice). Every OTHER key's raw (unparsed)
-//! right-hand-side text is captured verbatim during parse and re-emitted
-//! unchanged on write — this is what prevents `set_user_tier` from silently
-//! deleting sibling settings of a type this module doesn't interpret.
+//! Fix(BUG-593): parses with the `toml` crate — the same grammar `clr run`
+//!   uses (`claude_runner::cli::config::read_toml_table`) — so every reader
+//!   of `config.toml`/`.clr.toml` agrees on the same file's value for the
+//!   same key, or refuses it the same way. This ends this module's prior
+//!   "stdlib only, hand-rolled parser" design (`toml` is already a
+//!   workspace dependency and `clr run`'s own parser, so this extends an
+//!   existing dependency's use rather than adding a new one to the
+//!   ecosystem); see `readme.md` for the crate-level charter note.
+//! Root cause: a hand-rolled line-oriented subset silently diverged from
+//!   real TOML on comments, literal strings, `[section]` headers, and
+//!   duplicate keys.
+//! Pitfall: a value is read only at the document's TOP level — matching
+//!   `clr run`'s own `ConfigDefaults` deserialization, which never descends
+//!   into a `[table]` for a top-level field. Reading inside a table would
+//!   silently reintroduce the same disagreement this fix removes.
+//!
+//! A write re-serializes the whole parsed document, so sibling top-level
+//! keys and every table's own contents survive untouched; comments do not
+//! survive a write (a format-preserving edit would need `toml_edit`, not
+//! adopted here — no concrete need for it yet). A file that fails to parse
+//! as TOML reads as absent (`None`, matching "no value found") and refuses
+//! a write (`Err`) rather than risk discarding content it cannot
+//! understand.
 
 use std::io;
 use std::path::Path;
 
-use crate::file_io::{ atomic_write, upsert_pair };
+use crate::file_io::atomic_write;
 
 /// Get a key's string value, checking `project_path` first (if given) then
 /// `user_path`. Missing files are treated as absent, not an error. Returns
-/// `None` if the key is absent from both tiers, or if its value is present
-/// but not a plain double-quoted string.
+/// `None` if the key is absent from both tiers, if its value is present but
+/// not a plain string, or if the file fails to parse as TOML.
 #[ inline ]
 #[ must_use ]
 pub fn get_tiered( project_path : Option< &Path >, user_path : &Path, key : &str ) -> Option< String >
@@ -43,153 +54,75 @@ pub fn get_tiered( project_path : Option< &Path >, user_path : &Path, key : &str
 }
 
 /// Set a key's value in the user-tier TOML file, creating the file if
-/// absent. All other keys' raw text is preserved unchanged. Uses atomic
-/// write (tmp file + rename).
+/// absent. Every other top-level key and every table's own contents are
+/// preserved unchanged (comments are not). Uses atomic write (tmp file +
+/// rename).
 ///
 /// # Errors
 ///
 /// Returns `Err` if the file cannot be read (except `NotFound`, treated as
-/// empty) or if the write fails.
+/// empty), if its existing content fails to parse as TOML, or if the write
+/// fails.
 #[ inline ]
 pub fn set_user_tier( user_path : &Path, key : &str, value : &str ) -> Result< (), io::Error >
 {
-  let mut pairs = read_or_empty( user_path )?;
-  upsert_pair( &mut pairs, key, &quote_toml_string( value ) );
-  let toml = serialize_flat_table( &pairs );
-  atomic_write( user_path, &toml )
+  let mut table = read_table_or_empty( user_path )?;
+  table.insert( key.to_string(), toml::Value::String( value.to_string() ) );
+  atomic_write( user_path, &serialize_table( user_path, &table )? )
 }
 
-/// Remove a key from the user-tier TOML file. All other keys' raw text is
-/// preserved unchanged. No-op (no write, no file created) if the key or the
-/// file itself is absent — mirrors `settings_io::remove_setting`'s
-/// idempotent-reset semantics.
+/// Remove a key from the user-tier TOML file. Every other top-level key and
+/// every table's own contents are preserved unchanged. No-op (no write, no
+/// file created) if the key or the file itself is absent — mirrors
+/// `settings_io::remove_setting`'s idempotent-reset semantics.
 ///
 /// # Errors
 ///
 /// Returns `Err` if the file cannot be read (except `NotFound`, treated as
-/// empty) or if the write fails.
+/// empty), if its existing content fails to parse as TOML, or if the write
+/// fails.
 #[ inline ]
 pub fn remove_user_tier( user_path : &Path, key : &str ) -> Result< (), io::Error >
 {
-  let mut pairs = read_or_empty( user_path )?;
-  let before = pairs.len();
-  pairs.retain( |( k, _ )| k != key );
-  if pairs.len() == before
+  let mut table = read_table_or_empty( user_path )?;
+  if table.remove( key ).is_none()
   {
     return Ok( () );
   }
-  let toml = serialize_flat_table( &pairs );
-  atomic_write( user_path, &toml )
+  atomic_write( user_path, &serialize_table( user_path, &table )? )
 }
 
 // ─── Private helpers ──────────────────────────────────────────────────────────
 
-// BUG-593 — these helpers parse a TOML subset; `clr run` reads the same file as full TOML.
+// BUG-593 — reads with the same grammar `clr run` uses; a malformed file reads as absent.
 fn read_string_key( path : &Path, key : &str ) -> Option< String >
 {
-  let pairs = read_or_empty( path ).ok()?;
-  let raw   = pairs.into_iter().find( |( k, _ )| k == key )?.1;
-  unquote_toml_string( &raw )
+  let table = read_table( path ).ok().flatten()?;
+  table.get( key )?.as_str().map( str::to_string )
 }
 
-fn read_or_empty( path : &Path ) -> Result< Vec< ( String, String ) >, io::Error >
+/// Read and parse an existing file as a TOML table. `Ok(None)` for a
+/// missing file (caller's absent-is-empty policy); `Err` for any other read
+/// failure, including TOML that fails to parse.
+fn read_table( path : &Path ) -> Result< Option< toml::Table >, io::Error >
 {
   match std::fs::read_to_string( path )
   {
-    Ok( src ) => Ok( parse_flat_table( &src ) ),
-    Err( e ) if e.kind() == io::ErrorKind::NotFound => Ok( vec![] ),
+    Ok( src ) => src.parse::< toml::Table >()
+      .map( Some )
+      .map_err( | e | io::Error::new( io::ErrorKind::InvalidData, format!( "malformed TOML in {}: {e}", path.display() ) ) ),
+    Err( e ) if e.kind() == io::ErrorKind::NotFound => Ok( None ),
     Err( e ) => Err( e ),
   }
 }
 
-/// Parse `key = <raw value text>` lines from a flat TOML file. Comments
-/// (`#...`), blank lines, and `[section]` headers are skipped. The raw
-/// value text (everything after the first `=`, trimmed) is captured
-/// verbatim regardless of type — callers decide how to interpret it.
-fn parse_flat_table( content : &str ) -> Vec< ( String, String ) >
+fn read_table_or_empty( path : &Path ) -> Result< toml::Table, io::Error >
 {
-  let mut pairs = vec![];
-  for line in content.lines()
-  {
-    let trimmed = line.trim();
-    if trimmed.is_empty() || trimmed.starts_with( '#' ) || trimmed.starts_with( '[' )
-    {
-      continue;
-    }
-    let Some( eq_pos ) = trimmed.find( '=' ) else { continue };
-    let key   = trimmed[ ..eq_pos ].trim();
-    let value = trimmed[ eq_pos + 1.. ].trim();
-    if key.is_empty()
-    {
-      continue;
-    }
-    pairs.push( ( key.to_string(), value.to_string() ) );
-  }
-  pairs
+  Ok( read_table( path )?.unwrap_or_default() )
 }
 
-fn serialize_flat_table( pairs : &[ ( String, String ) ] ) -> String
+fn serialize_table( path : &Path, table : &toml::Table ) -> Result< String, io::Error >
 {
-  use core::fmt::Write as _;
-  pairs.iter().fold( String::new(), | mut acc, ( k, v ) |
-  {
-    let _ = writeln!( acc, "{k} = {v}" );
-    acc
-  } )
-}
-
-/// Interpret raw value text as a TOML basic string. Returns `None` if the
-/// text is not a well-formed double-quoted string (bare tokens, numbers,
-/// bools, arrays, and inline tables all return `None` — matching
-/// `settings_io::get_string_setting`'s type-rejection semantics).
-fn unquote_toml_string( raw : &str ) -> Option< String >
-{
-  if raw.len() < 2 || !raw.starts_with( '"' ) || !raw.ends_with( '"' )
-  {
-    return None;
-  }
-  let inner = &raw[ 1..raw.len() - 1 ];
-  let mut out = String::with_capacity( inner.len() );
-  let mut chars = inner.chars();
-  while let Some( c ) = chars.next()
-  {
-    if c == '\\'
-    {
-      match chars.next()
-      {
-        Some( '"' )   => out.push( '"' ),
-        Some( '\\' ) | None => out.push( '\\' ),
-        Some( 'n' )   => out.push( '\n' ),
-        Some( 't' )   => out.push( '\t' ),
-        Some( 'r' )   => out.push( '\r' ),
-        Some( other ) => { out.push( '\\' ); out.push( other ); },
-      }
-    }
-    else
-    {
-      out.push( c );
-    }
-  }
-  Some( out )
-}
-
-/// Quote and escape a string value for writing as a TOML basic string.
-fn quote_toml_string( s : &str ) -> String
-{
-  let mut out = String::with_capacity( s.len() + 2 );
-  out.push( '"' );
-  for ch in s.chars()
-  {
-    match ch
-    {
-      '"'  => out.push_str( "\\\"" ),
-      '\\' => out.push_str( "\\\\" ),
-      '\n' => out.push_str( "\\n"  ),
-      '\r' => out.push_str( "\\r"  ),
-      '\t' => out.push_str( "\\t"  ),
-      c    => out.push( c ),
-    }
-  }
-  out.push( '"' );
-  out
+  toml::to_string( table )
+    .map_err( | e | io::Error::new( io::ErrorKind::InvalidData, format!( "cannot serialize TOML for {}: {e}", path.display() ) ) )
 }

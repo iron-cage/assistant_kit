@@ -94,8 +94,6 @@ pub struct ColsVisibility
   pub owner        : bool,
   /// `→ Next` soonest upcoming event column (default ON).
   pub next         : bool,
-  /// `Tags` account tag set column (default OFF) — see Feature 075.
-  pub tags         : bool,
 }
 
 impl ColsVisibility
@@ -125,7 +123,6 @@ impl ColsVisibility
       role         : false,
       owner        : true,
       next         : true,
-      tags         : false,
     }
   }
 
@@ -159,9 +156,8 @@ impl ColsVisibility
       "role"         => self.role         = show,
       "owner"        => self.owner        = show,
       "next"         => self.next         = show,
-      "tags"         => self.tags         = show,
       _              => return Err( format!(
-        "cols:: unknown column {id:?}: valid IDs are `status`, `expires`, `sub`, `renews`, `5h_left`, `5h_reset`, `7d_left`, `7d_son`, `7d_reset`, `7d_son_reset`, `host`, `role`, `owner`, `next`, `tags`",
+        "cols:: unknown column {id:?}: valid IDs are `status`, `expires`, `sub`, `renews`, `5h_left`, `5h_reset`, `7d_left`, `7d_son`, `7d_reset`, `7d_son_reset`, `host`, `role`, `owner`, `next`",
       ) ),
     }
     Ok( () )

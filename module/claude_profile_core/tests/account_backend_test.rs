@@ -41,6 +41,8 @@
 //! | `ft08_071_switch_to_anthropic_removes_env_keys_and_prunes_empty_env` | Feature 071/T03/AC-07: switch_account() to an anthropic account removes the 3 env keys and prunes `env` when empty |
 //! | `ft09_071_switch_to_anthropic_preserves_unrelated_env_subkey` | Feature 071/T03/AC-07: an unrelated pre-existing env.* sub-key survives a switch-away from redirect |
 //! | `mre_bug_585_anthropic_switch_keeps_user_tier_keys` | BUG-585: an Anthropic → Anthropic switch keeps tier-named env keys the user set (no redirect session to leave) |
+//! | `mre_bug_585_round2_anthropic_to_generic_redirect_keeps_user_tier_keys` | BUG-585 round 2: an Anthropic → generic/untagged-redirect switch keeps tier-named env keys the user set (same root cause, the Redirect branch's own catch-all arm) |
+//! | `mre_bug_585_round3_anthropic_to_deepseek_redirect_keeps_user_fable_key` | BUG-585 round 3: an Anthropic → deepseek-tagged-redirect switch keeps a user-set ANTHROPIC_DEFAULT_FABLE_MODEL (Kimi-exclusive, never rewritten by the DeepSeek write) — same root cause, the Some("deepseek") arm's unconditional Kimi-clear |
 //! | `ft10_071_read_backend_missing_file_defaults_anthropic` | Feature 071/T14: read_backend() on missing {name}.json defaults to Anthropic |
 //! | `ft11_071_read_backend_redirect_value` | Feature 071/T14: read_backend() reads an explicit "backend":"redirect" field |
 //! | `ft12_071_read_backend_corrupt_content_defaults_anthropic` | Feature 071/T14: read_backend() on corrupt content defaults to Anthropic, no panic |
@@ -450,6 +452,144 @@ fn mre_bug_585_anthropic_switch_keeps_user_tier_keys()
   assert_eq!(
     live_json[ "env" ][ "CLAUDE_CODE_AUTO_COMPACT_WINDOW" ].as_str(), Some( "400000" ),
     "BUG-585: a user-set tier-named key must survive an Anthropic → Anthropic switch; got: {live}",
+  );
+}
+
+/// mre585 round 2: an Anthropic → generic/untagged-redirect switch keeps tier-named `env`
+/// keys the user set themselves. With no `ANTHROPIC_BASE_URL` in `env` there's no prior
+/// redirect session to leave, so clp wrote none of these keys — same ownership question as
+/// the Anthropic-target case, but asked from the Redirect branch's own catch-all arm.
+///
+/// # Root Cause
+/// The Redirect branch's generic/untagged-provider arm (`_ =>` in `sync_backend_env_vars()`)
+/// cleared both tier bundles unconditionally, by key name alone — the exact same pattern the
+/// first BUG-585 fix round removed from the Anthropic branch, left unfixed in this sibling
+/// arm despite the bug's own original filing already naming it as sharing one root cause.
+///
+/// # Why Not Caught
+/// The round-1 fix and its own regression tests (`ft05_073`, `ft10_078`) all target switching
+/// *from* a kimi/deepseek-tagged redirect account, where `ANTHROPIC_BASE_URL` is already
+/// present — exactly the case this arm should still clear. None starts from a plain Anthropic
+/// session with a user-set tier-named key switching into a generic redirect account.
+///
+/// # Fix Applied
+/// Hoisted the round-1 `leaving_redirect` check (renamed `had_redirect_session`) to the top
+/// of `sync_backend_env_vars()`, before either branch's first mutation, and gated the
+/// Redirect branch's `_ =>` arm on it too — identical ownership signal, both branches.
+///
+/// # Prevention
+/// This fixture uses a tier-named key and no redirect marker, switching into
+/// `other@foreign.ai` (the same generic-redirect fixture `ft05_073` uses, but `ft05_073`
+/// starts from a kimi session so it still exercises the "must clear" side; this test is the
+/// "must not clear" counterpart).
+///
+/// # Pitfall
+/// A key name shared with the user's own configuration isn't proof of ownership in the
+/// Redirect branch's generic arm either — the same rule the Anthropic branch already follows.
+#[ doc = "bug_reproducer(BUG-585)" ]
+#[ test ]
+fn mre_bug_585_round2_anthropic_to_generic_redirect_keeps_user_tier_keys()
+{
+  let tmp        = TempDir::new().unwrap();
+  let store      = tmp.path().join( "store" );
+  let dot_claude = tmp.path().join( ".claude" );
+  std::fs::create_dir_all( &store ).unwrap();
+  std::fs::create_dir_all( &dot_claude ).unwrap();
+
+  std::fs::write(
+    store.join( "other@foreign.ai.credentials.json" ),
+    r#"{"accessToken":"sk-other-abc123"}"#,
+  ).unwrap();
+  std::fs::write(
+    store.join( "other@foreign.ai.json" ),
+    r#"{"backend":"redirect","base_url":"https://api.other.ai/anthropic","redirect_model":"other-model-1"}"#,
+  ).unwrap();
+  // An Anthropic session the user tuned by hand: tier-named key, no ANTHROPIC_BASE_URL.
+  std::fs::write(
+    dot_claude.join( "settings.json" ),
+    r#"{"env":{"CLAUDE_CODE_EFFORT_LEVEL":"high"}}"#,
+  ).unwrap();
+
+  let paths = ClaudePaths::with_home( tmp.path() );
+  account::switch_account( "other@foreign.ai", &store, &paths ).unwrap();
+
+  let live = std::fs::read_to_string( dot_claude.join( "settings.json" ) ).unwrap();
+  let live_json : serde_json::Value = serde_json::from_str( &live ).unwrap();
+  assert_eq!(
+    live_json[ "env" ][ "CLAUDE_CODE_EFFORT_LEVEL" ].as_str(), Some( "high" ),
+    "BUG-585 round 2: a user-set tier-named key must survive a switch into a generic/untagged redirect account; got: {live}",
+  );
+  assert_eq!(
+    live_json[ "env" ][ "ANTHROPIC_MODEL" ].as_str(), Some( "other-model-1" ),
+    "sanity: the new account's own ANTHROPIC_MODEL must still be written; got: {live}",
+  );
+}
+
+/// mre585 round 3: an Anthropic → deepseek-tagged-redirect switch keeps a user-set
+/// `ANTHROPIC_DEFAULT_FABLE_MODEL`. Fable is Kimi-exclusive (no `DeepSeek` equivalent), so
+/// `write_deepseek_tier_env_vars` never rewrites it — the old unconditional Kimi-clear in
+/// the `Some("deepseek")` arm was the only thing touching it, and nothing restored it.
+///
+/// # Root Cause
+/// The `Some("deepseek")` arm's `clear_kimi_tier_env_vars` call ran unconditionally, by key
+/// name alone, same pattern as rounds 1 and 2 — but this one survived both earlier rounds
+/// because neither targeted the exact-match arms, only the Anthropic branch and the
+/// catch-all arm.
+///
+/// # Why Not Caught
+/// `ft11_078`/`ft12_078` (the only tests exercising this arm) both switch *from* a
+/// kimi-tagged redirect account, where `had_redirect_session` is true either way — neither
+/// starts from a plain Anthropic session with a user-set Fable key.
+///
+/// # Fix Applied
+/// The `Some("deepseek")` arm's Kimi-clear (and, for uniformity, the `Some("kimi")` arm's
+/// `DeepSeek`-clear) is now gated on `had_redirect_session` too, same signal as rounds 1/2.
+///
+/// # Prevention
+/// This fixture uses `ANTHROPIC_DEFAULT_FABLE_MODEL` specifically — the one key with no
+/// `DeepSeek`-side rewrite to mask the loss, unlike the 4 keys `DeepSeek` and Kimi share.
+///
+/// # Pitfall
+/// A bundle's write rewriting most of a cleared bundle's keys hides the loss of the one key
+/// it doesn't share — exactly why this needed its own fixture instead of reusing ft11/ft12's.
+/// (Clippy trap: `DeepSeek` must stay backticked everywhere in this doc comment — `clippy::doc_markdown`,
+/// implied by `-D warnings`, fails the build on the bare word otherwise.)
+#[ doc = "bug_reproducer(BUG-585)" ]
+#[ test ]
+fn mre_bug_585_round3_anthropic_to_deepseek_redirect_keeps_user_fable_key()
+{
+  let tmp        = TempDir::new().unwrap();
+  let store      = tmp.path().join( "store" );
+  let dot_claude = tmp.path().join( ".claude" );
+  std::fs::create_dir_all( &store ).unwrap();
+  std::fs::create_dir_all( &dot_claude ).unwrap();
+
+  std::fs::write(
+    store.join( "deepseek.credentials.json" ),
+    r#"{"accessToken":"sk-deepseek-abc123"}"#,
+  ).unwrap();
+  std::fs::write(
+    store.join( "deepseek.json" ),
+    r#"{"backend":"redirect","base_url":"https://api.deepseek.com/anthropic","redirect_model":"deepseek-v4-pro","inference_provider":"deepseek"}"#,
+  ).unwrap();
+  // An Anthropic session the user tuned by hand: a Kimi-exclusive tier key, no ANTHROPIC_BASE_URL.
+  std::fs::write(
+    dot_claude.join( "settings.json" ),
+    r#"{"env":{"ANTHROPIC_DEFAULT_FABLE_MODEL":"user-fable-pin"}}"#,
+  ).unwrap();
+
+  let paths = ClaudePaths::with_home( tmp.path() );
+  account::switch_account( "deepseek", &store, &paths ).unwrap();
+
+  let live = std::fs::read_to_string( dot_claude.join( "settings.json" ) ).unwrap();
+  let live_json : serde_json::Value = serde_json::from_str( &live ).unwrap();
+  assert_eq!(
+    live_json[ "env" ][ "ANTHROPIC_DEFAULT_FABLE_MODEL" ].as_str(), Some( "user-fable-pin" ),
+    "BUG-585 round 3: a user-set Kimi-exclusive tier key must survive a switch into a deepseek-tagged redirect account; got: {live}",
+  );
+  assert_eq!(
+    live_json[ "env" ][ "ANTHROPIC_MODEL" ].as_str(), Some( "deepseek-v4-pro" ),
+    "sanity: the new account's own ANTHROPIC_MODEL must still be written; got: {live}",
   );
 }
 

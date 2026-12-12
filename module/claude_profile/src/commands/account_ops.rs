@@ -392,12 +392,12 @@ pub fn account_save_routine( cmd : VerifiedCommand, _ctx : ExecutionContext ) ->
     if stored_backend == "redirect"
     {
       // Split the carried mutators by whether one already has a rejection of its own further
-      // down. base_url::/api_key::/redirect_model:: hit the redirect-only check and role:: hits
-      // the Feature 075 removal notice, so those fall through to the precise message the
-      // operator expects. host::/tags::/inference_provider:: are legal on an anthropic-backend
-      // save and have no such guard — falling through would default backend:: to anthropic and
-      // ride AC-15's delete-and-rewrite straight back into BUG-549's destruction.
-      let unguarded : Vec< String > = [ "host", "tags", "inference_provider" ].iter()
+      // down. base_url::/api_key::/redirect_model:: hit the redirect-only check, so those fall
+      // through to the precise message the operator expects. host::/inference_provider:: are
+      // legal on an anthropic-backend save and have no such guard — falling through would
+      // default backend:: to anthropic and ride AC-15's delete-and-rewrite straight back into
+      // BUG-549's destruction.
+      let unguarded : Vec< String > = [ "host", "inference_provider" ].iter()
         .filter( | p | matches!( cmd.arguments.get( **p ), Some( Value::String( s ) ) if !s.is_empty() ) )
         .map( | p | format!( "{p}::" ) )
         .collect();
@@ -413,9 +413,8 @@ pub fn account_save_routine( cmd : VerifiedCommand, _ctx : ExecutionContext ) ->
           ),
         ) );
       }
-      let guarded_elsewhere = cmd.arguments.contains_key( "role" )
-        || [ "base_url", "api_key", "redirect_model" ].iter()
-          .any( | p | matches!( cmd.arguments.get( *p ), Some( Value::String( s ) ) if !s.is_empty() ) );
+      let guarded_elsewhere = [ "base_url", "api_key", "redirect_model" ].iter()
+        .any( | p | matches!( cmd.arguments.get( *p ), Some( Value::String( s ) ) if !s.is_empty() ) );
       if !guarded_elsewhere
       {
         if trace { eprintln!( "{}account.save  skipped (reason: redirect backend — static credentials, nothing to snapshot)", trace_ts() ) }
@@ -493,29 +492,6 @@ pub fn account_save_routine( cmd : VerifiedCommand, _ctx : ExecutionContext ) ->
         format!( "{} redirect-only — requires backend::redirect", unexpected.join( ", " ) ),
       ) );
     }
-  }
-
-  // Feature 075: role:: is REMOVED — a role value is now just a tag. Rejected loudly
-  // (never silently ignored) so scripted callers migrate instead of losing data.
-  if cmd.arguments.contains_key( "role" )
-  {
-    return Err( ErrorData::new(
-      ErrorCode::ArgumentTypeMismatch,
-      "role:: REMOVED — use tags:: instead (a role value is now just a tag, e.g. tags::work)".to_string(),
-    ) );
-  }
-  // Feature 075: tags:: replaces the whole stored tag set (comma-separated). Validated
-  // before the dry-run check, mirroring base_url::'s ordering above — dry-run must not
-  // mask a rejection a real run would hit. save() re-validates internally before writing.
-  let tags_val : Option< Vec< String > > = match cmd.arguments.get( "tags" )
-  {
-    Some( Value::String( s ) ) if !s.is_empty() => Some( s.split( ',' ).map( str::to_string ).collect() ),
-    _                                           => None,
-  };
-  if let Some( ref raw ) = tags_val
-  {
-    crate::account::normalize_tag_set( raw )
-      .map_err( | e | io_err_to_error_data( &e, "account save" ) )?;
   }
 
   if is_dry( &cmd )
@@ -607,7 +583,7 @@ pub fn account_save_routine( cmd : VerifiedCommand, _ctx : ExecutionContext ) ->
   crate::account::save(
     &name, &credential_store, &paths, true, creds_bytes, Some( &host_val ), None, None,
     backend, base_url_val.as_deref(), redirect_model_val.as_deref(), inference_provider_val.as_deref(),
-    tags_val.as_deref(),
+    None,
   )
     .map_err( |e| io_err_to_error_data( &e, "account save" ) )?;
 

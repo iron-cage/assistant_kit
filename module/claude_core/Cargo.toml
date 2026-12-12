@@ -22,6 +22,9 @@ full = [ "enabled" ]
 enabled = []
 
 [dependencies]
+# Fix(BUG-593): toml_io needs the same TOML grammar `clr run` parses config.toml/.clr.toml
+# with — see src/toml_io.rs's module doc. Already a workspace dependency.
+toml = { workspace = true }
 
 [dev-dependencies]
 test_tools = { workspace = true, features = [ "full" ] }
