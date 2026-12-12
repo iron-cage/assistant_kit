@@ -109,7 +109,7 @@ fn dot03_dot_hidden_from_listing()
   );
 }
 
-// ── dot04 — all 18 visible commands present; truly-absent names absent ────────
+// ── dot04 — all 14 visible commands present; truly-absent names absent ────────
 
 #[ test ]
 fn dot04_all_visible_commands_present()
@@ -132,10 +132,6 @@ fn dot04_all_visible_commands_present()
     ".model",
     ".models",
     ".provider.select",
-    ".account.tag",
-    ".tags",
-    ".identities",
-    ".identity.filter",
   ];
   for name in &visible
   {
@@ -146,17 +142,22 @@ fn dot04_all_visible_commands_present()
   assert!( !text.contains( ".account.list"   ), ".account.list must not appear (removed)" );
   assert!( !text.contains( ".account.status" ), ".account.status must not appear (removed)" );
   assert!( !text.contains( ".token.status"   ), ".token.status must not appear (removed)" );
+  // Task 534: Features 075/076's tag-system commands — unregistered, not merely hidden.
+  assert!( !text.contains( ".account.tag"     ), ".account.tag must not appear (removed, task 534)" );
+  assert!( !text.contains( ".tags"            ), ".tags must not appear (removed, task 534)" );
+  assert!( !text.contains( ".identities"      ), ".identities must not appear (removed, task 534)" );
+  assert!( !text.contains( ".identity.filter" ), ".identity.filter must not appear (removed, task 534)" );
 }
 
-// ── dot05 — exactly 18 command rows in listing ────────────────────────────────
+// ── dot05 — exactly 14 command rows in listing ────────────────────────────────
 
 #[ test ]
-fn dot05_exactly_eighteen_command_rows()
+fn dot05_exactly_fourteen_command_rows()
 {
   let out   = run_cs( &[ "." ] );
   let text  = stdout( &out );
   let count = text.lines().filter( |l| l.starts_with( "    ." ) ).count();
-  assert_eq!( count, 18, "expected 18 command rows starting with '    .', got {count}" );
+  assert_eq!( count, 14, "expected 14 command rows starting with '    .', got {count}" );
 }
 
 // ── dot06 — usage line includes `<command>` syntax ───────────────────────────

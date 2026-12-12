@@ -27,7 +27,7 @@
 //! | `t16_accounts_json_includes_inference_provider_regardless_of_cols` | T16 | `format::json` → key present in every row despite `cols::-inference_provider` | P |
 //! | `t17_provider_select_reset_without_config_idempotent` | 533-T1 | `reset::1`, no `config.toml` ever created → exit 0 twice, identical output, no file created | P |
 //! | `t18_provider_select_get_ignores_active_account_provider` | 533-T2 | active account carries `kimi`, no `provider` key → get prints `anthropic` | P |
-//! | `t19_save_host_tags_inference_provider_combined_default_column` | 533-T3 | `host::`+`tags::`+`inference_provider::` in one save → 3 fields written, `Provider` shown by default | P |
+//! | `t19_save_host_inference_provider_combined_default_column` | 533-T3 (task 534) | `host::`+`inference_provider::` in one save → 2 fields written, `Provider` shown by default | P |
 //! | `t20_provider_select_set_and_get_honor_clr_config_dir` | BUG-560 | `HOME` + `CLR_CONFIG_DIR` → set writes the override file, get reads it, nothing under `HOME` | P |
 //! | `t21_provider_select_get_without_home_reads_clr_config_dir` | BUG-560 | `HOME` unset, pin in the override → get prints it | P |
 //! | `t22_usage_rotate_gate10_reads_pin_through_clr_config_dir` | BUG-560 | kimi pin only in the override → offline `rotate::1 dry::1 sort::name` picks the kimi account | P |
@@ -371,20 +371,20 @@ fn t18_provider_select_get_ignores_active_account_provider()
     "T18: get mode must read the config default, never derive from the active account, got:\n{}", stdout( &out ) );
 }
 
-/// T19 (533-T3, param-group 06 CC-5): one `.account.save` combining `host::`,
-/// `tags::`, and `inference_provider::` writes three independent `{name}.json`
-/// fields with no interaction between them; a subsequent default `.accounts`
-/// (no `cols::`) shows the `Provider` column with `kimi` — unlike `host`/`tags`,
-/// `inference_provider` is in the default identity set.
+/// T19 (533-T3, param-group 06 CC-5; reworked task 534 — `tags::` removed):
+/// one `.account.save` combining `host::` and `inference_provider::` writes two
+/// independent `{name}.json` fields with no interaction between them; a
+/// subsequent default `.accounts` (no `cols::`) shows the `Provider` column with
+/// `kimi` — unlike `host`, `inference_provider` is in the default identity set.
 #[ test ]
-fn t19_save_host_tags_inference_provider_combined_default_column()
+fn t19_save_host_inference_provider_combined_default_column()
 {
   let dir  = TempDir::new().unwrap();
   let home = dir.path().to_str().unwrap();
   write_credentials( dir.path(), "pro", "standard", FAR_FUTURE_MS );
 
   let out = run_cs_with_env(
-    &[ ".account.save", "name::test@example.com", "host::workbox", "tags::dev", "inference_provider::kimi" ],
+    &[ ".account.save", "name::test@example.com", "host::workbox", "inference_provider::kimi" ],
     &[ ( "HOME", home ) ],
   );
   assert_exit( &out, 0 );
@@ -392,8 +392,6 @@ fn t19_save_host_tags_inference_provider_combined_default_column()
   let meta = read_account_meta( dir.path(), "test@example.com" );
   assert_eq!( meta[ "host" ], serde_json::json!( "workbox" ),
     "T19: host must be 'workbox', got:\n{meta}" );
-  assert_eq!( meta[ "tags" ], serde_json::json!( [ "dev" ] ),
-    "T19: tags must be [\"dev\"], got:\n{meta}" );
   assert_eq!( meta[ "inference_provider" ], serde_json::json!( "kimi" ),
     "T19: inference_provider must be 'kimi', got:\n{meta}" );
 

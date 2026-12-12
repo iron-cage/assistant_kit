@@ -30,6 +30,7 @@
 //! | CC-05  | `cc05_rotate_sort_name_selects_alphabetical_winner`    | AC-07 | no    |
 //! | CC-06  | `cc06_rotate_format_tsv_executes_switch`               | AC-08 | no    |
 //! | CC-07  | `cc07_rotate_dry_offline_no_credential_change`         | AC-02 | no    |
+//! | T3 (534) | `t534_stray_filter_file_is_inert`                    | —     | no    |
 
 use crate::cli_runner::{
   run_cs_with_env,
@@ -37,6 +38,7 @@ use crate::cli_runner::{
   write_credentials, write_account, write_account_owner,
   write_account_quota_cache,
   require_live_api, write_account_with_token, live_active_token,
+  credential_store_dir,
   FAR_FUTURE_MS,
 };
 use tempfile::TempDir;
@@ -723,5 +725,58 @@ fn cc07_rotate_dry_offline_no_credential_change()
   assert_eq!(
     live_before, live_after,
     "rotate::1 dry::1 must not modify live credentials",
+  );
+}
+
+// ── T3 (task 534): a stray Feature-076 filter file is now fully inert ─────────
+
+/// Build an identical offline two-account pool in the given `HOME`: one active
+/// current account plus one eligible winner, matching `cc05`'s fixture shape.
+fn t534_build_pool( home : &std::path::Path )
+{
+  write_credentials( home, "max", "tier-current", FAR_FUTURE_MS );
+  write_account( home, "current@test.com", "max", "tier-current", FAR_FUTURE_MS, true  );
+  write_account( home, "winner@test.com",  "max", "tier-winner",  FAR_FUTURE_MS, false );
+  write_account_quota_cache( home, "winner@test.com", 20.0, 30.0, None );
+}
+
+/// T3 (task 534, AC-03/C-03/AF-01): a stray `_filter_{host}_{user}` file —
+/// Feature 076's per-identity tag filter, left behind on disk — is read by
+/// nothing in this crate any more. An `include` tag no account can carry
+/// would, under the old Gate 11, have excluded every account and appended a
+/// "excluded by tag filter" note; with Gate 11 removed, plain `.usage`
+/// output is byte-identical whether the file is present or absent.
+#[ test ]
+fn t534_stray_filter_file_is_inert()
+{
+  let dir_a = TempDir::new().unwrap();
+  let dir_b = TempDir::new().unwrap();
+  t534_build_pool( dir_a.path() );
+  t534_build_pool( dir_b.path() );
+
+  // AF-01: create the stray file BEFORE selecting — content that would have
+  // excluded both accounts outright under the removed Gate 11 (neither can
+  // carry "ci"; the CLI's own tags:: write path is gone along with the gate).
+  let store = credential_store_dir( dir_b.path() );
+  std::fs::write(
+    store.join( claude_profile::account::filter_filename() ),
+    r#"{"include":["ci"],"exclude":[]}"#,
+  ).unwrap();
+  assert!( store.join( claude_profile::account::filter_filename() ).exists(), "T3: stray filter file must exist before selecting" );
+
+  let out_a = run_cs_with_env( &[ ".usage" ], &[ ( "HOME", dir_a.path().to_str().unwrap() ) ] );
+  let out_b = run_cs_with_env( &[ ".usage" ], &[ ( "HOME", dir_b.path().to_str().unwrap() ) ] );
+  assert_exit( &out_a, 0 );
+  assert_exit( &out_b, 0 );
+
+  let text_a = stdout( &out_a );
+  let text_b = stdout( &out_b );
+  assert_eq!(
+    text_a, text_b,
+    "T3: a stray filter file must not change .usage output at all, got:\nA:\n{text_a}\nB:\n{text_b}",
+  );
+  assert!(
+    !text_b.to_lowercase().contains( "excluded" ) && !text_b.contains( "tag filter" ),
+    "T3: no 'excluded by tag filter' note may survive Gate 11's removal, got:\n{text_b}",
   );
 }

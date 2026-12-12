@@ -1036,10 +1036,11 @@ fn mre_bug549_bare_save_preserves_redirect_account()
 /// ## Fix Applied
 /// The gate now splits the carried mutators by whether one already has a rejection of its
 /// own further down. `base_url::`/`api_key::`/`redirect_model::` fall through to the
-/// redirect-only check and `role::` to the Feature 075 removal notice, so each still gets
-/// its precise message. `host::`/`tags::`/`inference_provider::` are legal on an anthropic
-/// save and have no such guard, so the gate rejects them itself, naming the conflict. Only a
-/// save carrying none of them still takes the AC-19 skip.
+/// redirect-only check; `role::`/`tags::`/`include::`/`exclude::`/`identity::` are fully
+/// deregistered (task 534 — the tag system they belonged to is gone), so the framework
+/// itself rejects them before this gate ever runs. `host::`/`inference_provider::` are
+/// legal on an anthropic save and have no such guard, so the gate rejects them itself,
+/// naming the conflict. Only a save carrying none of them still takes the AC-19 skip.
 ///
 /// ## Prevention
 /// An early-return gate placed above a command's validation block inherits every parameter
