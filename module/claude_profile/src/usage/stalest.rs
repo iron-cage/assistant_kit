@@ -49,8 +49,7 @@ pub fn reduction_applies( stalest : u32, rotate : bool ) -> bool
 /// - Only accounts the fetch loop's gates pass are ranked at all. `passes_fetch_gates` drops a
 ///   `backend: redirect` account, one another machine owns, any account but the live session
 ///   here under `solo::1`, and one occupied on another machine unless it's the live session
-///   here or its newest attempt is already past `fetch::G1B_STALENESS_BOUND_SECS` (task 592).
-///   A slot spent on any of the rest refreshes nothing, because skipped picks are never
+///   here. A slot spent on any of them refreshes nothing, because skipped picks are never
 ///   backfilled (BUG-583).
 /// - Missing cache, or an unparseable `fetched_at`, ranks infinitely stale
 ///   (`u64::MAX`) — an account without a usable cache should be refreshed first.
@@ -90,7 +89,7 @@ pub fn select_stalest(
     .filter( | ( _, acct ) |
     {
       super::fetch::passes_fetch_gates(
-        acct, credential_store, &occupied_elsewhere, live_token.as_ref(), solo, now_secs,
+        acct, credential_store, &occupied_elsewhere, live_token.as_ref(), solo,
       )
     } )
     .map( |( idx, acct )|
@@ -100,10 +99,17 @@ pub fn select_stalest(
       //   verdict, so an account failing any other way kept its old success as its age.
       // Pitfall: `max` of all three, never "prefer the stamp" — an old stamp read from another
       //   host's file must lose to a newer success, as an old `last_error_at` does (BUG-559).
-      // Fix(task 592): now shared with G1b's own bound check via `newest_attempt_age_secs`,
-      //   rather than a second copy of this same `read_quota_cache` + `parse_iso_utc_secs`
-      //   triad living here — two copies is exactly the drift BUG-583 already fixed once.
-      let age = super::fetch::newest_attempt_age_secs( credential_store, &acct.name, now_secs );
+      let age = claude_profile_core::account::read_quota_cache( credential_store, &acct.name )
+        .and_then( | entry |
+        {
+          use claude_profile_core::account::parse_iso_utc_secs as parse;
+          let ok      = parse( &entry.fetched_at );
+          let fail    = entry.last_error_at.as_deref().and_then( parse );
+          let attempt = entry.last_attempt_at.as_deref().and_then( parse );
+          // Newest of the three instants — each one is an attempt that has already run.
+          ok.max( fail ).max( attempt )
+        } )
+        .map_or( u64::MAX, | then | now_secs.saturating_sub( then ) );
       ( idx, age, acct.name.as_str() )
     } )
     .collect();

@@ -21,7 +21,7 @@
 //! |----|---------------|-----------|-----|
 //! | UA-1 | `onboarding_ua1_save_captures_credentials` | save creates both files | P |
 //! | UA-2 | `onboarding_ua2_name_inference_and_missing_source` | auto-infer (a); exit 1 when absent (b) | P/N |
-//! | UA-3 | `onboarding_ua3_host_role_captured_and_dry_run` | host+role in `.json`; `dry::1` preview | P |
+//! | UA-3 | `onboarding_ua3_host_captured_and_dry_run` | host in `.json`; `dry::1` preview | P |
 //! | UA-4 | `onboarding_ua4_delete_removes_all_account_files` | delete removes `.credentials.json` + `.json` | P |
 //! | UA-5 | `onboarding_ua5_lim_it_relogin_spawns_oauth_tty` | TTY OAuth (`lim_it` — token required; TTY manual-only) | P |
 //! | UA-6 | `onboarding_ua6_renewal_sets_renewal_at` | `_renewal_at` written to `{name}.json` | P |
@@ -165,19 +165,20 @@ fn onboarding_ua2_name_inference_and_missing_source()
   }
 }
 
-// UA-3: host:: and tags:: captured in {name}.json; dry::1 previews without writing (a/b)
-// (`role::` was removed by Feature 075 — a role value is now just a tag.)
+// UA-3: host:: captured in {name}.json; dry::1 previews without writing (a/b)
+// (`role::`/`tags::` were both removed — Feature 075's tag system, including its
+// `tags::` save param, was removed by task 534 in favor of `claim_lock`.)
 #[ test ]
-fn onboarding_ua3_host_tags_captured_and_dry_run()
+fn onboarding_ua3_host_captured_and_dry_run()
 {
-  // (a) host:: and tags:: captured; no legacy role field written
+  // (a) host:: captured; no legacy role field written
   {
     let dir = TempDir::new().unwrap();
     let home = dir.path().to_str().unwrap();
     write_credentials( dir.path(), "max", "default", FAR_FUTURE_MS );
 
     let out = run_cs_with_env(
-      &[ ".account.save", "name::alice@acme.com", "host::laptop", "tags::work" ],
+      &[ ".account.save", "name::alice@acme.com", "host::laptop" ],
       &[ ( "HOME", home ) ],
     );
     assert_exit( &out, 0 );
@@ -191,11 +192,6 @@ fn onboarding_ua3_host_tags_captured_and_dry_run()
     assert_eq!(
       content.get( "host" ).and_then( | v | v.as_str() ), Some( "laptop" ),
       "(a) host field must be captured in {{name}}.json",
-    );
-    assert_eq!(
-      content.get( "tags" ).and_then( | v | v.as_array() ).map( Vec::as_slice ),
-      Some( &[ serde_json::Value::String( "work".to_string() ) ][ .. ] ),
-      "(a) tags field must be captured in {{name}}.json",
     );
     assert!(
       content.get( "role" ).is_none(),

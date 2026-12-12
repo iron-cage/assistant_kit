@@ -22,6 +22,9 @@
 //! | as16 | `as16_save_writes_active_marker` | save writes active marker = name | P |
 //! | as17 | `as17_save_slash_in_email_local_part_exits_1` | `/` in email local part → exit 1 | N |
 //! | as18 | `as18_save_backslash_in_email_local_part_exits_1` | `\` in email local part → exit 1 | N |
+//! | T1 (534) | `t534_removed_tag_commands_exit_nonzero` | `.tags`/`.identities`/`.identity.filter`/`.account.tag` → exit nonzero | N |
+//! | T2 (534) | `t534_save_tags_param_exits_1_unknown_param` | `tags::dev` → exit 1, unknown-param naming `tags` | N |
+//! | T5 (534) | `t534_save_role_param_exits_1_plain_unknown_param` | `role::work` → exit 1, plain unknown param (no migration message) | N |
 //! | aw01 | `aw01_switch_swaps_credentials` | switch replaces .credentials.json | P |
 //! | aw02 | `aw02_switch_dry_run` | `dry::1` → no file changed | P |
 //! | aw03 | `aw03_switch_nonexistent_exits_2` | unknown account → exit 2 | N |
@@ -286,6 +289,79 @@ fn as14_save_file_matches_source()
     dir.path().join( ".persistent" ).join( "claude" ).join( "credential" ).join( "alice@acme.com.credentials.json" )
   ).unwrap();
   assert_eq!( source, saved, "saved file must be byte-identical to source" );
+}
+
+// ── task 534 T1/T2/T5: tag-system CLI surface removal ──────────────────────────
+
+/// T1 (task 534, AC-01/C-01): the four tag-system commands are fully
+/// unregistered — invoking any of them exits nonzero, the same as any other
+/// never-registered command name (`dot_test.rs`'s `dot04` proves the
+/// complementary half: none of the four appear in the `.`/`.help` listing).
+#[ test ]
+fn t534_removed_tag_commands_exit_nonzero()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+
+  for argv in [
+    &[ ".tags" ][ .. ],
+    &[ ".identities" ][ .. ],
+    &[ ".identity.filter" ][ .. ],
+    &[ ".account.tag", "name::x@y.com" ][ .. ],
+  ]
+  {
+    let out  = run_cs_with_env( argv, &[ ( "HOME", home ) ] );
+    let code = out.status.code().unwrap_or( -1 );
+    assert!( code != 0, "{argv:?} must exit non-zero as an unregistered command, got exit {code}" );
+  }
+}
+
+// ── task 534 T2/T5: deregistered tag-system params on .account.save ───────────
+
+/// T2 (task 534, AC-02/C-02): `tags::` was fully deregistered along with the
+/// tag-system commands — `.account.save` now rejects it as a plain unknown
+/// parameter (framework-level, naming the param), not a special case.
+#[ test ]
+fn t534_save_tags_param_exits_1_unknown_param()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  write_credentials( dir.path(), "pro", "standard", FAR_FUTURE_MS );
+
+  let out = run_cs_with_env(
+    &[ ".account.save", "name::alice@acme.com", "tags::dev" ],
+    &[ ( "HOME", home ) ],
+  );
+  assert_exit( &out, 1 );
+
+  let err = stderr( &out );
+  assert!( err.contains( "Unknown parameter" ), "must produce 'Unknown parameter' error, got: {err}" );
+  assert!( err.to_lowercase().contains( "tags" ), "error must name the rejected param 'tags', got: {err}" );
+}
+
+/// T5 (task 534, AC-02/C-07): `role::` keeps the same plain unknown-parameter
+/// rejection as `tags::` — the role→tags migration-specific error message
+/// (`"role:: REMOVED — use tags:: instead"`) is gone along with the tag system
+/// it pointed to; `role::` is now just another unregistered name.
+#[ test ]
+fn t534_save_role_param_exits_1_plain_unknown_param()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  write_credentials( dir.path(), "pro", "standard", FAR_FUTURE_MS );
+
+  let out = run_cs_with_env(
+    &[ ".account.save", "name::alice@acme.com", "role::work" ],
+    &[ ( "HOME", home ) ],
+  );
+  assert_exit( &out, 1 );
+
+  let err = stderr( &out );
+  assert!( err.contains( "Unknown parameter" ), "must produce 'Unknown parameter' error, got: {err}" );
+  assert!(
+    !err.contains( "REMOVED" ) && !err.contains( "instead" ),
+    "must not contain the old role→tags migration message, got: {err}",
+  );
 }
 
 // ── AW: Account Use ───────────────────────────────────────────────────────────

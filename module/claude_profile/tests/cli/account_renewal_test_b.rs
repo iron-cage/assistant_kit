@@ -11,14 +11,16 @@ use crate::cli_runner::{
 use std::process::Command;
 use tempfile::TempDir;
 
-// ── as23: save writes {name}.json with host and tags ──────────────────────────
+// ── as23: save writes {name}.json with host ────────────────────────────────────
 
 #[ test ]
 fn as_save_writes_profile_json()
 {
-  // TSK-225 RED gate (updated for Feature 075): `.account.save host::testbox tags::dev`
-  // must create `{name}.json` containing the host and tags values as JSON.
-  // (`role::` was removed by Feature 075 — a role value is now just a tag.)
+  // TSK-225 RED gate (reworked task 534 — tag system CLI surface removed):
+  // `.account.save host::testbox` must create `{name}.json` containing the host
+  // value as JSON. (`role::`/`tags::` were both removed — Feature 075's tag
+  // system, including its `tags::` save param, was removed by task 534 in favor
+  // of `claim_lock` for account reservation.)
   let dir   = TempDir::new().unwrap();
   let home  = dir.path().to_str().unwrap();
   let store = dir.path().join( ".persistent" ).join( "claude" ).join( "credential" );
@@ -27,7 +29,7 @@ fn as_save_writes_profile_json()
   write_claude_json( dir.path(), "test@example.com" );
 
   let out = run_cs_with_env(
-    &[ ".account.save", "name::test@example.com", "host::testbox", "tags::dev" ],
+    &[ ".account.save", "name::test@example.com", "host::testbox" ],
     &[ ( "HOME", home ) ],
   );
   assert_exit( &out, 0 );
@@ -42,10 +44,6 @@ fn as_save_writes_profile_json()
   assert!(
     content.contains( r#""host": "testbox""# ),
     "{{name}}.json must contain host value, got: {content}",
-  );
-  assert!(
-    content.contains( r#""dev""# ) && content.contains( r#""tags""# ),
-    "{{name}}.json must contain the saved tag, got: {content}",
   );
 }
 
@@ -524,14 +522,17 @@ fn as29_resave_credentials_unchanged()
 
 // ── as31: fresh save writes no legacy role field ─────────────────────────────
 
-/// as31 — A fresh `.account.save` writes no `role` field at all (Feature 075).
+/// as31 — A fresh `.account.save` writes no `role` field at all (Feature 075,
+/// deprecated by task 534).
 ///
-/// `role::` was removed — a role value is now just a tag. The rejection contract
-/// for a passed `role::` is covered by `account_tag_t04_role_param_exits_1_migration`
-/// (`tests/cli/account_tag_test.rs`); this case pins the storage side: a fresh
-/// profile JSON must not contain the legacy field, not even as an empty string.
+/// `role::` was removed by Feature 075 and, as of task 534, is fully
+/// deregistered — passing it now exits 1 as a plain unknown parameter, the
+/// same generic rejection any unregistered name gets (`account_mutations_test.rs`
+/// covers that path; see T5 in task 534). This case pins the storage side: a
+/// fresh profile JSON must not contain the legacy field, not even as an empty
+/// string.
 ///
-/// Spec: [`tests/docs/feature/075_account_tags.md` FT-02]
+/// Spec: [`tests/docs/feature/075_account_tags.md` FT-02] (deprecated)
 #[ test ]
 fn as31_save_omits_role_field()
 {
