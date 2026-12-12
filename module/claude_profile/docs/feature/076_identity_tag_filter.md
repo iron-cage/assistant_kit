@@ -1,5 +1,7 @@
 # Feature: Identity Tag Filter
 
+> **Deprecated (task 534, 2026-12-12):** The per-Identity Tag Filter is removed in full — the `_filter_{hostname}_{user}` store file, `.identity.filter`/`.identities` commands, `include::`/`exclude::`/`identity::` params, and Gate 11 in `find_first_eligible()`. Superseded by `claim_lock` ([Feature 070](070_account_claim_and_reservation_control.md)) for account reservation; `find_first_eligible()` now ends at Gate 10. Companion [Feature 075](075_account_tags.md) (Account Tags) is removed in the same change. Content below is retained for historical reference only — none of it describes current CLI behavior.
+
 ### Scope
 
 - **Purpose**: Let each Identity (`user@host`) declare which slice of the account fleet its automatic selection may draw from — an include/exclude pair of tag sets — so that rotation on a given machine can be pinned to (or steered away from) named pools without touching any account, and without ever blocking an explicit `.account.use`.

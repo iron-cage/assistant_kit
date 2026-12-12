@@ -1,5 +1,7 @@
 # Command Tests :: `.account.tag`
 
+> **SUPERSEDED (task 534, 2026-12-12):** The `.account.tag` command is removed along with the account-tag system. `tests/cli/account_tag_test.rs` is deleted. All IT cases below are **N/A** — the command no longer exists. Content below is retained for historical reference only.
+
 ### Scope
 
 - **Purpose**: Integration test cases for the `.account.tag` per-account tag mutation command.
@@ -23,7 +25,7 @@
 
 ### Notes
 
-- ✅ Implemented — source fns live in `tests/cli/account_tag_test.rs` (fn names carry the `account_tag_` file prefix); IT-10 in `tests/cli/dot_test.rs`.
+- **N/A (task 534)** — formerly ✅ Implemented in `tests/cli/account_tag_test.rs` (now deleted); IT-10's `.help` registration check in `tests/cli/dot_test.rs` was updated to no longer expect `.account.tag`.
 - All IT cases use a temporary isolated credential store; no real user environment.
 - IT-01–IT-06 are the command-level index of `tests/docs/feature/075_account_tags.md` FT-05–FT-10 (same underlying tests, indexed there for AC traceability); per-case Given/When/Then live in that FT spec and are not duplicated here.
 - IT-06 must assert both halves of the ungated doctrine: no ownership gate (writes metadata only), and no credential file is ever touched by any operation.

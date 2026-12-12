@@ -1,18 +1,24 @@
 # Test: `role::` Parameter (Account Metadata Label) — REMOVED
 
 The save-side `role::` free-text metadata parameter on `.account.save` was **removed by
-Feature 075** (a role value is now just a tag — see
-[075_account_tags.md](../../feature/075_account_tags.md)). Passing `role::` exits 1 with a
-migration message naming `tags::`; the rejection contract is pinned by
-`account_tag_t04_role_param_exits_1_migration` in `tests/cli/account_tag_test.rs`, and the
-absence of a legacy `role` field on fresh saves by `as31_save_omits_role_field` in
-`tests/cli/account_renewal_test_b.rs`.
+Feature 075** (a role value was to become just a tag — see
+[075_account_tags.md](../../feature/075_account_tags.md), superseded). Feature 075's tag
+system itself is now **removed in turn (task 534, 2026-12-12)** — account reservation is
+standardized on `claim_lock` instead. Passing `role::` on `.account.save` exits 1 as a
+plain unknown-parameter rejection; there is no migration message and no replacement param
+(the original migration message named `tags::`, which no longer exists). The rejection
+contract was formerly pinned by `account_tag_t04_role_param_exits_1_migration` in
+`tests/cli/account_tag_test.rs`, now deleted along with the rest of the tag system. The
+absence of a legacy `role` field on fresh saves remains pinned by
+`as31_save_omits_role_field` in `tests/cli/account_renewal_test_b.rs`.
 
 Former cases EC-1, EC-2, EC-3, EC-5, EC-6 (write/overwrite/empty-string semantics of the
 stored `role` field) tested the removed behavior and were deleted together with their
 source fns (`as30`, `as31_role_omit_stores_empty`, `as32`, `as33`, `as34`). Stored `role`
-fields in pre-075 profile JSON files remain readable and are migrated to a tag on the
-first tag write (Feature 075 AC-09, `account_tag_t09_first_tag_write_migrates_role`).
+fields in pre-075 profile JSON files remain readable (via `cols::+role`) but are never
+auto-migrated or erased now — the lazy `role`→tag migration (formerly Feature 075 AC-09,
+`account_tag_t09_first_tag_write_migrates_role`) no longer exists; a legacy `role` field
+persists indefinitely.
 
 Note: This is distinct from param 015 `role::` (boolean display toggle for
 `.accounts`/`.credentials.status`), which is unaffected.

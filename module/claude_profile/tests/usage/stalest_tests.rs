@@ -40,7 +40,7 @@
 //! byte-identical for non-selected.
 
 use claude_profile::usage::test_bridge::{
-  select_stalest, selection_trace, reduction_applies, fetch_quota_for_list,
+  select_stalest, selection_trace, reduction_applies, fetch_quota_for_list, FAR_FUTURE_MS,
 };
 use claude_profile::account::{ Account, AccountBackend };
 use std::collections::HashSet;
@@ -605,12 +605,22 @@ fn bug_559_stale_failure_does_not_outrank_a_newer_success()
 ///
 /// **Pitfall**: skipped picks are never backfilled, so eligibility has to be settled before
 /// `take( k )`. Dropping ineligible names after the cut would still leave the slot unused.
+///
+/// Also task 592/T08: a1/a2's ages are pinned inside `G1B_STALENESS_BOUND_SECS`, so this
+/// doubles as the "occupied, inside the bound" case — the slot must still go to a3, not to
+/// an occupied account the bound hasn't yet admitted. `bug592_t07_*` (sibling test below)
+/// covers the complementary "past the bound" case, where the occupied account does win.
 #[ test ]
 fn bug_583_occupied_oldest_pair_leaves_slots_for_free_account()
 {
   let store = tempfile::TempDir::new().unwrap();
-  write_cached_account( store.path(), "a1@test.com", "2026-08-16T07:00:00Z" ); // 5 h
-  write_cached_account( store.path(), "a2@test.com", "2026-08-16T08:00:00Z" ); // 4 h
+  // task 592: a1/a2 (occupied) must stay INSIDE G1B_STALENESS_BOUND_SECS (600s) of
+  // now_secs() — otherwise G1b would admit them past the bound and they would
+  // legitimately win the slots ahead of a3, which is exactly what this guards against
+  // (T08's "inside the bound" case). a3 (free) keeps its own age, governed only by
+  // max_age::7200 — an unrelated, orthogonal staleness threshold.
+  write_cached_account( store.path(), "a1@test.com", "2026-08-16T11:55:00Z" ); // 5 min
+  write_cached_account( store.path(), "a2@test.com", "2026-08-16T11:56:00Z" ); // 4 min
   write_cached_account( store.path(), "a3@test.com", "2026-08-16T09:00:00Z" ); // 3 h
   // a1 and a2 are each the live session on another machine; a3 is free.
   std::fs::write( store.path().join( "_active_hostb_userb" ), "a1@test.com" ).unwrap();
@@ -629,6 +639,66 @@ fn bug_583_occupied_oldest_pair_leaves_slots_for_free_account()
     selected, HashSet::from( [ "a3@test.com".to_string() ] ),
     "BUG-583: occupied accounts must not take a slot; the free stale account must",
   );
+}
+
+// ── task 592 — T07: G1b staleness bound reaches select_stalest too ────────────
+
+/// task 592/T07: of two stale accounts, the stalest is occupied elsewhere and already past
+/// `G1B_STALENESS_BOUND_SECS` — it must win the only `stalest::1` slot and actually get
+/// fetched. Mirrors `bug_583_occupied_oldest_pair_leaves_slots_for_free_account` (T08: the
+/// same shape, but still *inside* the bound, where the occupied account must lose instead).
+///
+/// Runs a real tick through `fetch_quota_for_list` rather than stopping at `select_stalest`,
+/// because the Acceptance Criteria measure this case by the seam's own recorded GET and
+/// bearer token, not by the selected name set alone.
+#[ test ]
+fn bug592_t07_occupied_past_bound_and_stalest_wins_the_slot()
+{
+  let store = tempfile::TempDir::new().unwrap();
+  // Per-host volatile subtree (TSK-502) — not the flat tracked `{name}.json` — is where
+  // `fetched_at` actually lives; a flat top-level write is neither the current per-host
+  // format nor the legacy `cache{}` block, so it reads back as "no cache" (age u64::MAX).
+  let foreign = store.path().join( "cache" ).join( "fixturehost_fixtureuser" );
+  std::fs::create_dir_all( &foreign ).unwrap();
+  // occupied@ is the older (stalest) of the two and 1h past the 600s bound; free@ is newer
+  // but still stale enough to be a nominal candidate, so the bound — not sheer age — is
+  // what decides which one is even eligible to win.
+  for ( name, token, fetched_at ) in
+  [
+    ( "occupied@test.com", "tok-occupied", "2026-08-16T11:00:00Z" ), // 1 h old
+    ( "free@test.com",     "tok-free",     "2026-08-16T11:50:00Z" ), // 10 min old
+  ]
+  {
+    std::fs::write(
+      store.path().join( format!( "{name}.credentials.json" ) ),
+      format!( r#"{{"accessToken":"{token}","subscriptionType":"pro","expiresAt":{FAR_FUTURE_MS}}}"# ),
+    ).unwrap();
+    std::fs::write(
+      foreign.join( format!( "{name}.json" ) ),
+      format!( r#"{{"fetched_at":"{fetched_at}","five_hour":{{"utilization":30.0}}}}"# ),
+    ).unwrap();
+  }
+  // occupied@ is the live session on another machine.
+  std::fs::write( store.path().join( "_active_hostb_userb" ), "occupied@test.com" ).unwrap();
+  let accounts    = claude_profile_core::account::list( store.path() ).unwrap();
+  let absent_live = store.path().join( ".absent_credentials.json" );
+  let server      = crate::quota_seam::QuotaSeamServer::start();
+
+  crate::quota_seam::with_seam_env( server.origin(), ||
+  {
+    let selected = select_stalest( &accounts, store.path(), &absent_live, false, 1, 0, now_secs() );
+    assert_eq!(
+      selected, HashSet::from( [ "occupied@test.com".to_string() ] ),
+      "T07: past the bound, the stalest (occupied) account must win the only slot",
+    );
+    let _ = fetch_quota_for_list(
+      &accounts, store.path(), &absent_live, false, false, false, Some( &selected ),
+    );
+    assert_eq!(
+      server.bearer_tokens(), vec![ "tok-occupied".to_string() ],
+      "T07: the occupied account's own token must be the only one fetched",
+    );
+  } );
 }
 
 /// bug_reproducer(BUG-583): a `backend: redirect` account with an empty `inference_provider`

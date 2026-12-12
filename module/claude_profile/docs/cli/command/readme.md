@@ -6,7 +6,7 @@
 |------|----------------|
 | procedure.md | Steps for adding, updating, or removing command instances |
 | [003_meta.md](003_meta.md) | Meta-commands: `.`, `.help`, `--version` flag |
-| [001_account.md](001_account.md) | Account namespace: `.accounts`, `.account.save`, `.account.use`, `.account.delete`, `.account.limits`, `.account.relogin`, `.account.renewal`, `.account.inspect`, `.account.tag` |
+| [001_account.md](001_account.md) | Account namespace: `.accounts`, `.account.save`, `.account.use`, `.account.delete`, `.account.limits`, `.account.relogin` |
 | [005_token.md](005_token.md) | **DEPRECATED** — Token namespace: `.token.status` (removed; see `.credentials.status`) |
 | [002_credentials.md](002_credentials.md) | Credentials namespace: `.credentials.status` |
 | [006_usage.md](006_usage.md) | Usage namespace: `.usage` |
@@ -14,10 +14,10 @@
 | [007_model.md](007_model.md) | Model namespace: `.model` (unified session + subprocess, `scope::`-routed); `.model.select` (removed, merged into `.model`) |
 | [008_models.md](008_models.md) | Models discovery: `.models` |
 | [009_provider.md](009_provider.md) | Provider namespace: `.provider.select` |
-| [010_tag.md](010_tag.md) | Tag namespace: `.tags` |
-| [011_identity.md](011_identity.md) | Identity namespace: `.identities`, `.identity.filter` |
+| [010_tag.md](010_tag.md) | **REMOVED** (task 534) — Tag namespace: `.tags` |
+| [011_identity.md](011_identity.md) | **REMOVED** (task 534) — Identity namespace: `.identities`, `.identity.filter` |
 
-**Total:** 25 commands (19 visible + 1 hidden: `.` + 1 DEPRECATED: `.account.rotate` (Feature 038) + 4 REMOVED: `.account.assign`, `.account.unclaim`, `.token.status`, `.model.select` (Feature 035))
+**Total:** 25 commands (15 visible + 1 hidden: `.` + 1 DEPRECATED: `.account.rotate` (Feature 038) + 8 REMOVED: `.account.assign`, `.account.unclaim`, `.token.status`, `.model.select` (Feature 035), `.tags`, `.identities`, `.identity.filter`, `.account.tag` (task 534))
 
 ### All Commands
 
@@ -25,7 +25,7 @@
 |---|---------|---------|--------|---------|
 | 1 | `.` | Show help information (hidden dot-shorthand) | 0 | `clp .` |
 | 2 | `.help` | Display command reference and usage examples | 0 | `clp .help` |
-| 3 | `.accounts` | List all saved accounts or show a single named account | 32 | `clp .accounts` |
+| 3 | `.accounts` | List all saved accounts or show a single named account | 31 | `clp .accounts` |
 | 4 | `.account.save` | Save current credentials as a named account profile | 11 | `clp .account.save name::alice@acme.com` |
 | 5 | `.account.use` | Switch active account by name with atomic credential rotation | 9 | `clp .account.use name::alice@home.com` |
 | 6 | `.account.delete` | Delete a saved account from the account store | 4 | `clp .account.delete name::alice@oldco.com` |
@@ -44,33 +44,31 @@
 | 19 | `.models` | List available Claude models via live API or static offline catalog | 3 | `clp .models offline::1` |
 | 20 | `.model.select` | **REMOVED** (Feature 035) — merged into `.model`; use `.model scope::subprocess model::VALUE` | 0 | `clp .model.select id::claude-opus-4-8` |
 | 21 | `.provider.select` | Get/set/reset global inference provider in `~/.clr/config.toml` | 3 | `clp .provider.select id::kimi` |
-| 22 | `.tags` | List every distinct tag with account and filter counts (Feature 075) | 1 | `clp .tags` |
-| 23 | `.identities` | List every Identity with active account, owned count, and filter (Feature 076) | 1 | `clp .identities` |
-| 24 | `.identity.filter` | Get/set/clear an Identity's rotation tag filter (Feature 076) | 5 | `clp .identity.filter include::kimi_pool` |
-| 25 | `.account.tag` | Add/remove/replace an account's tag set (Feature 075) | 5 | `clp .account.tag name::alice@acme.com add::ci` |
+| 22 | `.tags` | **REMOVED** (task 534) — account-tag system removed in favor of `claim_lock` | 0 | `clp .tags` |
+| 23 | `.identities` | **REMOVED** (task 534) — account-tag system removed in favor of `claim_lock` | 0 | `clp .identities` |
+| 24 | `.identity.filter` | **REMOVED** (task 534) — account-tag system removed in favor of `claim_lock` | 0 | `clp .identity.filter include::kimi_pool` |
+| 25 | `.account.tag` | **REMOVED** (task 534) — account-tag system removed in favor of `claim_lock` | 0 | `clp .account.tag name::alice@acme.com add::ci` |
 
 ### Quick Reference
 
 **Required Parameters:**
-- `name::` — required on `.account.use`, `.account.delete`, `.account.renewal`, `.account.tag`; optional on `.account.save` (inferred), `.accounts`, `.account.limits`, `.account.relogin` (defaults to active account), `.account.inspect` (defaults to active account). For ownership release, use `.accounts owner::0 name::X` (Feature 064).
+- `name::` — required on `.account.use`, `.account.delete`, `.account.renewal`; optional on `.account.save` (inferred), `.accounts`, `.account.limits`, `.account.relogin` (defaults to active account), `.account.inspect` (defaults to active account). For ownership release, use `.accounts owner::0 name::X` (Feature 064).
 
 **Most-Used Parameters:**
-- `format::` — 12 commands (`.accounts`, `.paths`, `.usage`, `.credentials.status`, `.account.limits`, `.account.inspect`, `.models`, `.model`, `.provider.select`, `.tags`, `.identities`, `.identity.filter`)
+- `format::` — 9 commands (`.accounts`, `.paths`, `.usage`, `.credentials.status`, `.account.limits`, `.account.inspect`, `.models`, `.model`, `.provider.select`)
 
 **Commands by Parameter Count:**
 
 | Count | Commands |
 |-------|----------|
 | 0 | `.`, `.help` |
-| 1 | `.tags`, `.identities` |
 | 3 | `.paths`, `.account.limits`, `.models`, `.provider.select` |
 | 4 | `.account.inspect`, `.account.delete`, `.account.relogin` |
-| 5 | `.identity.filter`, `.account.tag` |
 | 6 | `.account.renewal`, `.model` |
 | 9 | `.account.use` |
 | 11 | `.account.save` |
 | 20 | `.credentials.status` |
-| 32 | `.accounts` (includes `tags::`) |
+| 31 | `.accounts` |
 | 36 | `.usage` |
 
 ### See Also

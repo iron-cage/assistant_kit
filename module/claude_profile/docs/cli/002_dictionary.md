@@ -51,13 +51,13 @@ Redirect-backend rows (Feature 071) also land in group 4 — they are never cand
 
 **Assignee** — The `USER@MACHINE` identity that holds a specific account as currently active on its machine, recorded in the `_active_{machine}_{user}` marker file. Assignment is managed via `assignee::USER@MACHINE name::X` (set), `assignee::0 name::X` (set for current machine), and `assignee::USER@MACHINE` / `assignee::0` without `name::` (clear). Assignment is marker-only and does not affect the `owner` field. See [feature/065_assignee_param_redesign.md](../feature/065_assignee_param_redesign.md).
 
-### Tagging and Identity
+### Identity
 
-**Identity** — The `user@machine` pair identifying an acting seat: who, on which machine. The value the rest of the system already keys on — active markers, `owner` fields, `assignee::` values, and tag filter files. The current Identity resolves as `$USER@$HOSTNAME` (same resolution chain as the active marker). Listed fleet-wide via `.identities`. See [type/002_identity.md](../type/002_identity.md).
+**Identity** — The `user@machine` pair identifying an acting seat: who, on which machine. The value the rest of the system already keys on — active markers, `owner` fields, and `assignee::` values. The current Identity resolves as `$USER@$HOSTNAME` (same resolution chain as the active marker). See [type/002_identity.md](../type/002_identity.md).
 
-**Tag** — A normalized label (charset `[a-z0-9_-]`, 1–64 chars, lowercased at write) carried in an account's `tags` set for fleet partitioning (e.g. `kimi_pool`, `ci`, `personal`). Written via `.account.save tags::` or `.account.tag`; listed via `.tags`; supersedes the legacy single `role` label. See [type/003_tag.md](../type/003_tag.md), [feature/075_account_tags.md](../feature/075_account_tags.md).
+**Tag** — ⛔ REMOVED (task 534, 2026-12-12). Formerly a normalized label carried in an account's `tags` set for fleet partitioning; written via `.account.save tags::` or `.account.tag`; listed via `.tags`. The commands, params, and `tags` field are all removed — account reservation is standardized on `claim_lock` ([feature/070](../feature/070_account_claim_and_reservation_control.md)) instead. See [feature/075_account_tags.md](../feature/075_account_tags.md) (superseded).
 
-**Tag Filter** — A per-Identity include/exclude pair of tag sets stored in `{credential_store}/_filter_{machine}_{user}`, constraining automatic account selection to accounts satisfying `T ⊇ include ∧ T ∩ exclude = ∅` (Gate 11, unconditional). Absent file = permit-all; explicit `.account.use name::X` is never filtered. Managed via `.identity.filter`. See [type/004_tag_filter.md](../type/004_tag_filter.md), [feature/076_identity_tag_filter.md](../feature/076_identity_tag_filter.md).
+**Tag Filter** — ⛔ REMOVED (task 534, 2026-12-12). Formerly a per-Identity include/exclude pair of tag sets stored in `{credential_store}/_filter_{machine}_{user}`, constraining automatic account selection via the since-removed Gate 11. Managed via the now-removed `.identity.filter`. See [feature/076_identity_tag_filter.md](../feature/076_identity_tag_filter.md) (superseded).
 
 ### Operational Modes
 

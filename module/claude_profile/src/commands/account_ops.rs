@@ -376,7 +376,7 @@ pub fn account_save_routine( cmd : VerifiedCommand, _ctx : ExecutionContext ) ->
   // Fix(BUG-554): the skip covers only a *genuinely bare* save — one carrying no mutation at
   //   all. BUG-549's gate tested backend::/preset:: alone (AC-19's literal two-condition text)
   //   and sat upstream of every other parameter's validation, so any mutation-bearing save on
-  //   a stored-redirect target — `api_key::NEW`, `tags::work`, … — exited 0 with "save skipped"
+  //   a stored-redirect target — `api_key::NEW`, `host::relocated`, … — exited 0 with "save skipped"
   //   and wrote nothing: a deliberate operator mutation discarded under a success exit code.
   // Root cause: the gate encoded "which flags the AC happened to name" rather than "does this
   //   call actually carry a mutation", so every parameter added after BUG-549 inherited the

@@ -1,5 +1,7 @@
 # FT — Feature 075: Account Tags
 
+> **SUPERSEDED (task 534, 2026-12-12):** Feature 075 (Account Tags) is removed — account reservation is standardized on `claim_lock` ([feature/070](../../../docs/feature/070_account_claim_and_reservation_control.md)) instead of tag-based pool partitioning. `tests/cli/account_tag_test.rs`, which implemented every FT case below, is deleted. All FT-01 through FT-16 cases are **N/A** — the behavior they verified no longer exists in the CLI surface (becomes testable again only if a future feature reintroduces tag-based partitioning). Content below is retained for historical reference only.
+
 ### Scope
 
 - **Purpose**: Test cases for the account `tags` set — write paths (`.account.save tags::`, `.account.tag`), the `.tags` listing, `.accounts` integration, `role::` removal, and lazy `role`→tag migration.
@@ -29,7 +31,7 @@
 
 ### Notes
 
-- ✅ Implemented — all FT cases live in `tests/cli/account_tag_test.rs` (fn names carry the `account_tag_` file prefix).
+- **N/A (task 534)** — formerly ✅ Implemented in `tests/cli/account_tag_test.rs`, now deleted along with the feature. Becomes testable again only if a future feature reintroduces tag-based partitioning.
 - All FT cases must use a temporary isolated credential store; no real user environment.
 - FT-01–FT-04 exercise the `.account.save` write path; FT-05–FT-10 exercise `.account.tag`; FT-11–FT-12 the `.tags` listing; FT-13–FT-15 `.accounts`/`.usage` rendering; FT-16 the zero-migration guarantee.
 - FT-09 must cover both trigger paths: a `.account.save tags::` write and a `.account.tag` write (including `remove::`) each fire the migration.

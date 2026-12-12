@@ -1117,8 +1117,11 @@ fn bug592_t02_occupied_past_bound_takes_one_get()
   );
   assert_exit( &out, 0 );
   let err = stderr( &out );
+  // Scoped to the fetch-stage line specifically — G4 (touch) has its own, unrelated,
+  // always-on "skipped (reason: occupied elsewhere)" line (out of scope, never bounded);
+  // a bare substring match on the account name would also catch that one.
   assert!(
-    !err.lines().any( |l| l.contains( acct_name ) && l.contains( "skipped (reason: occupied elsewhere)" ) ),
+    !err.lines().any( |l| l.contains( &format!( "fetch  {acct_name}  skipped (reason: occupied elsewhere)" ) ) ),
     "T02: past the bound, G1b must not skip; got:\n{err}",
   );
 

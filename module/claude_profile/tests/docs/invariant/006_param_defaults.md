@@ -33,6 +33,7 @@ exceptions require an explicit argument.
 - **When:** `grep -rn "require_nonempty_string_arg" src/` is run
 - **Then:** The only call sites are within the handlers listed in the Permitted Exceptions
   table of `docs/invariant/006_param_defaults.md` (`.account.use`, `.account.delete`,
-  `.account.renewal`, `.account.tag`); no other command handler uses
-  `require_nonempty_string_arg` for the `name` argument
+  `.account.renewal`); no other command handler uses
+  `require_nonempty_string_arg` for the `name` argument. (`.account.tag` was a former
+  exception, removed from the table along with the command itself by task 534.)
 - **Source:** [docs/invariant/006_param_defaults.md](../../../docs/invariant/006_param_defaults.md)

@@ -16,7 +16,7 @@ Stale-first fetch reduction — restrict the HTTP fetch set to the K accounts wh
 ### Semantics
 
 Before the HTTP fetch loop, accounts with an empty or `anthropic` `inference_provider` are ranked by quota-cache age. An account the fetch loop skips whatever the selection says is never ranked:
-a `backend: redirect` account, one another machine owns, one occupied on another machine unless it's the live session here, and with `solo::1` any account but the live session here.
+a `backend: redirect` account, one another machine owns, one occupied on another machine unless it's the live session here or its newest attempt is already past the G1b staleness bound (`G1B_STALENESS_BOUND_SECS`, 600s — task 592), and with `solo::1` any account but the live session here.
 
 Ranking:
 
@@ -51,7 +51,8 @@ Validation errors occur at parse time — zero HTTP calls, zero cache mutations.
 | Account with no cache | Ranks oldest; selected before any cached account |
 | All caches equally old | First K ranked accounts in list order selected |
 | Selected account's token locally expired | Fetch path still taken; the expired-skip/refresh machinery applies as in a full run |
-| Oldest account occupied on another machine | Not ranked; its slot goes to the next ranked account |
+| Oldest account occupied on another machine, inside the staleness bound | Not ranked; its slot goes to the next ranked account |
+| Oldest account occupied on another machine, past the staleness bound | Ranked as usual; the bound has lapsed so G1b no longer excludes it (task 592) |
 | Occupied elsewhere, but the live session here | Ranked as usual; the occupied-elsewhere gate exempts the live session |
 | Account another machine owns | Not ranked; the ownership gate renders it from cache |
 | `backend: redirect` account | Not ranked, whatever its `inference_provider`; it has no Anthropic quota |
@@ -113,3 +114,4 @@ clp .usage stalest::2 trace::1              # show which accounts were stale-ski
 | [param/059_rotate.md](059_rotate.md) | `rotate::1` bypasses the reducer |
 | [param/039_only_active.md](039_only_active.md) | Mutually exclusive pre-fetch reducer |
 | [feature/028_usage_row_filtering.md](../../feature/028_usage_row_filtering.md) | Fetch pipeline position relative to row filters |
+| [feature/036_account_ownership.md](../../feature/036_account_ownership.md) | G1b staleness bound (`G1B_STALENESS_BOUND_SECS`) — shared eligibility condition this ranking also applies (task 592, AC-26) |

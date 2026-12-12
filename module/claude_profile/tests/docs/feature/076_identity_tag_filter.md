@@ -1,5 +1,7 @@
 # FT — Feature 076: Identity Tag Filter
 
+> **SUPERSEDED (task 534, 2026-12-12):** Feature 076 (Identity Tag Filter) is removed along with Gate 11 and companion Feature 075 — account reservation is standardized on `claim_lock` ([feature/070](../../../docs/feature/070_account_claim_and_reservation_control.md)) instead of tag-based pool partitioning. `tests/cli/identity_filter_test.rs` is deleted; the Gate 11 cases formerly in `tests/usage/sort_next_tests_b.rs` (`test_cc_gate11_*`) are removed. All FT-01 through FT-16 cases below are **N/A** — the behavior they verified no longer exists in the CLI surface (becomes testable again only if a future feature reintroduces per-Identity tag filtering). Content below is retained for historical reference only.
+
 ### Scope
 
 - **Purpose**: Test cases for the per-Identity Tag Filter — the `_filter_{machine}_{user}` store file, `.identity.filter` get/set/clear, `.identities` listing, Gate 11 rotation exclusion, write-time guards, and loud exclusion reporting.
@@ -29,7 +31,7 @@
 
 ### Notes
 
-- ✅ Implemented — CLI cases live in `tests/cli/identity_filter_test.rs` (fn names carry the `identity_filter_` file prefix); Gate 11 cases in `tests/usage/sort_next_tests_b.rs` (`test_cc_gate11_*`, following the existing `test_cc_gate10_*` pattern).
+- **N/A (task 534)** — formerly ✅ Implemented: CLI cases in `tests/cli/identity_filter_test.rs` (now deleted); Gate 11 cases in `tests/usage/sort_next_tests_b.rs` (`test_cc_gate11_*`, now removed). Becomes testable again only if a future feature reintroduces per-Identity tag filtering.
 - All FT cases must use a temporary isolated credential store and controlled `$USER`/`$HOSTNAME` (or injected Identity) — the filter filename depends on the current Identity.
 - FT-09/FT-11/FT-12 are `find_first_eligible()`-level tests: seed accounts differing only in tags, otherwise fully eligible (no other gate firing), and assert selection outcomes across include-only, exclude-only, and combined filters.
 - FT-09 must assert all three automatic paths are bound: `rotate::1` winner, auto-switch evaluation, and the footer `Next` recommendation.

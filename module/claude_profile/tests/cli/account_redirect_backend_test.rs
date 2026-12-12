@@ -1069,6 +1069,10 @@ fn mre_bug554_mutating_save_on_redirect_target_is_not_swallowed()
     &[ ( "HOME", home ) ],
   );
   assert_exit( &made, 0 );
+  // host:: was not passed above, so this is whatever account_ops.rs auto-captures
+  // ($USER@$HOSTNAME) — captured here so case 2 can prove its rejected host:: write
+  // left this untouched, rather than assuming the field is absent.
+  let original_host = read_account_meta( dir.path(), "kimi" )[ "host" ].clone();
   write_credentials( dir.path(), "max", "default_claude_max_20x", FAR_FUTURE_MS );
 
   // 1. A redirect-only param with no backend:: — the operator's key rotation. Must reach
@@ -1123,9 +1127,10 @@ fn mre_bug554_mutating_save_on_redirect_target_is_not_swallowed()
     meta[ "redirect_model" ], serde_json::json!( "kimi-k3" ),
     "BUG-554: a rejected save must not destroy redirect_model, got:\n{meta}",
   );
-  assert!(
-    meta.get( "host" ).is_none_or( serde_json::Value::is_null ),
-    "BUG-554: the rejected host:: write (case 2) must not have landed, got:\n{meta}",
+  assert_eq!(
+    meta[ "host" ], original_host,
+    "BUG-554: the rejected host::relocated write (case 2) must not have changed the \
+     auto-captured host value, got:\n{meta}",
   );
   let creds_text = std::fs::read_to_string( credentials_path( dir.path(), "kimi" ) ).unwrap();
   assert!(

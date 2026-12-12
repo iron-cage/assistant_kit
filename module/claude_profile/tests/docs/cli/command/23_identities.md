@@ -1,5 +1,7 @@
 # Command Tests :: `.identities`
 
+> **SUPERSEDED (task 534, 2026-12-12):** The `.identities` command is removed along with the per-Identity Tag Filter system. `tests/cli/identity_filter_test.rs` is deleted. All IT cases below are **N/A** — the command no longer exists. Content below is retained for historical reference only.
+
 ### Scope
 
 - **Purpose**: Integration test cases for the `.identities` fleet-seat listing command.
@@ -19,7 +21,7 @@
 
 ### Notes
 
-- ✅ Implemented — source fns live in `tests/cli/identity_filter_test.rs` (fn names carry the `identity_filter_` file prefix); IT-06 in `tests/cli/dot_test.rs`.
+- **N/A (task 534)** — formerly ✅ Implemented in `tests/cli/identity_filter_test.rs` (now deleted); IT-06's `.help` registration check in `tests/cli/dot_test.rs` was updated to no longer expect `.identities`.
 - All IT cases use a temporary isolated credential store with controlled `$USER`/`$HOSTNAME`.
 - IT-01/IT-03 share the FT fixture — see `tests/docs/feature/076_identity_tag_filter.md` FT-14/FT-15 (same underlying tests, indexed there for AC traceability).
 - IT-05 covers the reverse-derivation fallback in `docs/cli/command/011_identity.md`'s Algorithm step 3 (last-`_` split, sanitized display) — the case where a marker/filter file's Identity appears in no `owner` field.

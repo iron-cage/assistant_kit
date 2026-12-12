@@ -29,6 +29,8 @@ Same pattern as BUG-303 in `apply_touch()`. The G4 gate only checked `!aq.is_own
 
 **Fix (G1b gate):** After the solo gate: `if !is_current && occupied_elsewhere.contains(&acct.name) → approximate_quota()`.
 
+**Follow-on pitfall — unconditional skip never re-admits a genuinely idle watchdog (task 592):** the BUG-305 fix above skips G1b unconditionally for the lifetime of the occupancy marker. If the remote machine's own watchdog goes down (crashes, loses network, the user closes the laptop) without clearing its `_active_*` marker, every *other* machine's G1b then skips that account forever — it never gets a fresh fetch, and its quota display silently goes stale with no bound on how stale. The fix is a staleness bound, not a removal of the gate: `G1B_STALENESS_BOUND_SECS` (600s, `fetch.rs`) lets the skip lapse once the account's own `newest_attempt_age_secs()` exceeds it, so a dead remote watchdog's account is rediscovered and refreshed from whichever other machine next runs `.usage`, instead of staying frozen indefinitely. The bound is sized well above the watchdog's own tick cadence (~150-210s) specifically so a *live* remote session is never caught by it between two of its own ticks — only a session that has actually gone quiet for several ticks' worth of time crosses it.
+
 ### Pitfall 4 — `reason_label()` missing occupied-elsewhere trace (BUG-306)
 
 `refresh.rs` trace reason computation had `reason: ok` as the fallback for owned+non-cached+non-401/403 accounts. An occupied-elsewhere account with a valid cached result hit this fallback and logged `reason: ok` — misleading trace output.

@@ -2,9 +2,9 @@
 
 ### Scope
 
-- **Purpose**: Test cases for account ownership enforcement — ownership-neutral `.account.save` and `.accounts assignee::USER@MACHINE name::X`, `.accounts owner::0 name::X` with G8 gate (Feature 064/065; formerly `assign::1`/`unclaim::1`), nine enforcement gates (G1, G1b, G2–G8), backward compatibility, and `is_owned` JSON field.
+- **Purpose**: Test cases for account ownership enforcement — ownership-neutral `.account.save` and `.accounts assignee::USER@MACHINE name::X`, `.accounts owner::0 name::X` with G8 gate (Feature 064/065; formerly `assign::1`/`unclaim::1`), nine enforcement gates (G1, G1b, G2–G8), backward compatibility, `is_owned` JSON field, and G1b's staleness bound (task 592).
 - **Source**: `docs/feature/036_account_ownership.md`
-- **Covers**: AC-01 through AC-24
+- **Covers**: AC-01 through AC-26
 
 ### Test Cases
 
@@ -35,6 +35,13 @@
 | FT-23 | AC-04 | G1 non-owned path applies polynomial approximation when history available (BUG-304) | ✅ `ft23_g1_non_owned_applies_approximation` |
 | FT-24 | AC-23 | Owned + occupied-elsewhere + non-current account: `fetch_quota_for_list` skips token read + HTTP; calls `approximate_quota()`; emits `... · fetch  <name>  skipped (reason: occupied elsewhere)` when `trace::1` — Fix(BUG-305) | ✅ `mre_bug305_fetch_skips_occupied_elsewhere_with_trace` |
 | FT-25 | AC-24 | `reason_label(aq, now_secs)` returns `"occupied elsewhere"` for owned + non-cached + occupied-elsewhere + Ok-result account — Fix(BUG-306); `apply_refresh()` trace emits correct reason | ✅ `mre_bug306_refresh_trace_reason_occupied_elsewhere` |
+| FT-26 | AC-26 | Past the G1b staleness bound: exactly one usage GET fires, carrying the occupied account's own token; row renders live (task 592, T02) | ✅ `bug592_t02_occupied_past_bound_takes_one_get` |
+| FT-27 | AC-26 | Past the bound: no refresh, no touch; credential and cache files byte-identical before/after (task 592, T03) | ✅ `bug592_t03_occupied_past_bound_leaves_files_byte_identical` |
+| FT-28 | AC-26 | Past the bound with a locally expired token: BUG-233 pre-flight still applies — no GET, cache-rendered (task 592, T04; pure regression guard) | ✅ `bug592_t04_occupied_past_bound_locally_expired_no_get` |
+| FT-29 | AC-26 | Past the bound, a 401 or 429 response is not retried; the next invocation skips again (task 592, T05/T06) | ✅ `bug592_t05_occupied_past_bound_401_then_skips_again`; ✅ `bug592_t06_occupied_past_bound_429_then_skips_again` |
+| FT-30 | AC-26 | Boundary pair: bound−60s skips (0 GETs), bound+60s fetches (1 GET) (task 592, T09) | ✅ `bug592_t09_boundary_pair_minus_and_plus_60s` |
+| FT-31 | AC-26 | The bound is G1b-specific — doesn't affect G1 (not-owned) or solo preemption (task 592, T10/T11; pure regression guards) | ✅ `bug592_t10_not_owned_any_age_no_get`; ✅ `bug592_t11_solo_preempts_g1b_past_the_bound` |
+| FT-32 | AC-26 | `select_stalest()` shares the identical bound via `passes_fetch_gates()` — occupied account wins its slot past the bound (T07), loses it inside the bound (T08, BUG-583 regression guard) | ✅ `bug592_t07_occupied_past_bound_and_stalest_wins_the_slot`; ✅ `bug_583_occupied_oldest_pair_leaves_slots_for_free_account` |
 
 ### Notes
 
@@ -341,13 +348,103 @@
 
 ### FT-24: Owned + occupied-elsewhere + non-current account skips HTTP; calls `approximate_quota()`; emits occupied-elsewhere trace (BUG-305)
 
-- **Given:** Account `alice` has `alice.json` with `"owner": "testuser@testmachine"` (current identity = `"testuser@testmachine"`, so `is_owned = true`). A `_active_{remote_host}_{remote_user}` marker file exists naming `alice` (so `is_occupied_elsewhere = true`). `alice` is NOT the live session on this machine (`is_current = false`). Quota cache present with valid data. `trace::1` enabled.
-- **When:** `fetch_quota_for_list()` processes `alice` (G1 passes — owned; G1b fires — occupied elsewhere and not current).
-- **Then:** No `read_token()` call for credential reading; no HTTP GET to `fetch_oauth_usage`. `approximate_quota()` is called and returns `AccountQuota` with `cached: true` and quota values from cache/approximation. Stderr contains a timestamped diagnostic line `... · fetch  alice  skipped (reason: occupied elsewhere)`. `is_owned: true`, `is_occupied_elsewhere: true`.
+- **Given:** Account `alice` has `alice.json` with `"owner": "testuser@testmachine"` (current identity = `"testuser@testmachine"`, so `is_owned = true`). A `_active_{remote_host}_{remote_user}` marker file exists naming `alice` (so `is_occupied_elsewhere = true`). `alice` is NOT the live session on this machine (`is_current = false`). Quota cache present with valid data, `fetched_at` stamped 30s before real "now" (task 592 — inside `G1B_STALENESS_BOUND_SECS`, so the bound does not lapse). `trace::1` enabled.
+- **When:** `fetch_quota_for_list()` processes `alice` (G1 passes — owned; G1b fires — occupied elsewhere, not current, and inside the bound).
+- **Then:** No `read_token()` call for credential reading; no HTTP GET to `fetch_oauth_usage`. `approximate_quota()` is called and returns `AccountQuota` with `cached: true` and quota values from cache/approximation. Stderr contains a timestamped diagnostic line `... · fetch  alice  skipped (reason: occupied elsewhere) (age: Ns)` — the `(age: Ns)` suffix is new with task 592. `is_owned: true`, `is_occupied_elsewhere: true`.
 - **Exit:** Ok(cached/approximated data); trace line emitted; no HTTP call
 - **Source fn:** `mre_bug305_fetch_skips_occupied_elsewhere_with_trace`
-- **Note:** Reproduces BUG-305. Before fix: `occupied_elsewhere` computed at line 74 but only stamped on result at line 337 — no gate fires; full HTTP pipeline executes. After fix: G1b gate fires for `is_owned && is_occupied_elsewhere && !is_current`; `approximate_quota()` returns cached/approximated data without HTTP. Sister test to BUG-302 (touch) and BUG-303 (refresh) MRE tests.
+- **Note:** Reproduces BUG-305. Before fix: `occupied_elsewhere` computed at line 74 but only stamped on result at line 337 — no gate fires; full HTTP pipeline executes. After fix: G1b gate fires for `is_owned && is_occupied_elsewhere && !is_current`; `approximate_quota()` returns cached/approximated data without HTTP. Sister test to BUG-302 (touch) and BUG-303 (refresh) MRE tests. Task 592 extended the fixture to a real-time-relative `fetched_at` (previously a fixed future date) and added an assertion on the new `(age: Ns)` trace suffix, so this test now also guards the bound's inside-the-bound side.
 - **Source:** [036_account_ownership.md AC-23](../../../docs/feature/036_account_ownership.md)
+
+---
+
+### FT-26: G1b staleness bound — past the bound, the occupied account takes the live fetch path once (task 592)
+
+- **Given:** Account `stale_occ@work.pro` is owned by current identity, occupied on another machine (`is_occupied_elsewhere = true`), not current (`is_current = false`). Its quota cache's `fetched_at` is stamped older than `G1B_STALENESS_BOUND_SECS` (600s) before real "now". Its stored `accessToken` is unexpired.
+- **When:** `clp .usage` runs against this fixture.
+- **Then:** Exactly one usage GET fires, carrying `stale_occ@work.pro`'s own stored token (`QuotaSeamServer::bearer_tokens()`). The row renders live (not cache-rendered). The fetch result is written to this host's `cache/{host}_{user}/{name}.json` (Feature 033, TSK-502).
+- **Exit:** 0; exactly 1 usage GET; live row rendered
+- **Source fn:** `bug592_t02_occupied_past_bound_takes_one_get`
+- **Note:** T02 of task 592's Test Matrix. Complements FT-24 (same shape, but inside the bound, where the GET must NOT happen).
+- **Source:** [036_account_ownership.md AC-26](../../../docs/feature/036_account_ownership.md)
+
+---
+
+### FT-27: G1b staleness bound — past the bound, no refresh and byte-identical credential/cache files (task 592)
+
+- **Given:** Same fixture as FT-26 (`stale_occ@work.pro`, occupied, past the bound, stored token unexpired). `{name}.credentials.json` and `{name}.json` snapshotted before the run.
+- **When:** `clp .usage` runs twice in a row against this fixture.
+- **Then:** Both files are byte-identical before and after both runs — no refresh request fires, no touch subprocess spawns. Only the per-host volatile cache file (a separate path) receives the live fetch result.
+- **Exit:** 0; `{name}.credentials.json` / `{name}.json` unchanged
+- **Source fn:** `bug592_t03_occupied_past_bound_leaves_files_byte_identical`
+- **Note:** T03. Proves the G1b bound admits the fetch itself without opening G2 (refresh) or G4 (touch) — both stay closed regardless of the bound, per AC-26.
+- **Source:** [036_account_ownership.md AC-26](../../../docs/feature/036_account_ownership.md)
+
+---
+
+### FT-28: G1b staleness bound — past the bound, a locally expired token still hits the BUG-233 pre-flight (task 592)
+
+- **Given:** Account `stale_occ_expired@work.pro`, occupied, past the bound (same shape as FT-26), but its stored `accessToken` is already locally expired.
+- **When:** `clp .usage trace::1` runs against this fixture.
+- **Then:** No HTTP GET fires, no refresh fires. The row is cache-rendered. This is the pre-existing BUG-233 locally-expired-token pre-flight, reached because the bound let the account past G1b — not a new skip path of its own.
+- **Exit:** 0; no GET; cache-rendered row
+- **Source fn:** `bug592_t04_occupied_past_bound_locally_expired_no_get`
+- **Note:** T04 — a pure regression guard (no red-first required): confirms BUG-233 is unaffected by the bound, not new behavior. Exempted from red-first per the task's Test Matrix precisely because, under the old unconditional G1b skip, this scenario was unreachable at all (G1b intercepted first) rather than reachable-and-passing-for-the-wrong-reason.
+- **Source:** [036_account_ownership.md AC-26](../../../docs/feature/036_account_ownership.md)
+
+---
+
+### FT-29: G1b staleness bound — past the bound, a 401 or 429 response is not retried and the next invocation skips again (task 592)
+
+- **Given (case A):** Account `stale_occ_401@work.pro`, occupied, past the bound, stored token unexpired. The seam answers `401` on `/api/oauth/usage` for this account's token.
+- **Given (case B):** Account `stale_occ_429@work.pro`, same shape, seam answers `429` instead.
+- **When:** `clp .usage` runs twice in a row, in each case.
+- **Then (both cases):** First invocation: exactly one usage GET, no refresh fires (BUG-296 excludes 401/403 from cache fallback; 429 is a transient error and falls back to cache per Feature 033 AC-02), the row is rendered with the fallback/error state. The failed attempt stamps `last_attempt_at` (BUG-591's `write_quota_cache_attempt()`), which is now inside the bound. Second invocation: no usage GET — G1b skips again.
+- **Exit:** 0 (both invocations, both cases); 1 GET then 0 GETs
+- **Source fn:** `bug592_t05_occupied_past_bound_401_then_skips_again` (case A); `bug592_t06_occupied_past_bound_429_then_skips_again` (case B)
+- **Note:** T05/T06. `QuotaSeamServer::start_with_statuses()` (task 592) generalizes the pre-existing 429-only `start_rate_limiting()` to also answer 401, needed for case A. GET counts are read from `QuotaSeamServer::bearer_tokens()` filtered to the `/api/oauth/usage` path — never a trace-line count — since `fetch_oauth_account()` fires an unrelated second request on every successful live fetch.
+- **Source:** [036_account_ownership.md AC-26](../../../docs/feature/036_account_ownership.md)
+
+---
+
+### FT-30: G1b staleness bound — exact boundary, 60s on each side (task 592)
+
+- **Given:** Account `boundary@work.pro`, occupied, owned, not current, stored token unexpired. Its newest attempt is first stamped at `G1B_STALENESS_BOUND_SECS - 60` seconds before now, then (second phase) at `G1B_STALENESS_BOUND_SECS + 60` seconds before now.
+- **When:** `clp .usage` runs once against each phase.
+- **Then:** Bound minus 60s: 0 usage GETs (still inside the bound — G1b skips). Bound plus 60s: exactly 1 usage GET (past the bound — G1b admits the fetch).
+- **Exit:** 0 (both phases); 0 GETs then 1 GET
+- **Source fn:** `bug592_t09_boundary_pair_minus_and_plus_60s`
+- **Note:** T09 — the anti-faking check (AF3) requiring this exact boundary pair to be present as one test, not two independently-plausible-but-unpaired cases.
+- **Source:** [036_account_ownership.md AC-26](../../../docs/feature/036_account_ownership.md)
+
+---
+
+### FT-31: G1b staleness bound does not affect G1 (not-owned) or solo preemption (task 592)
+
+- **Given (case A):** Account `anyage@work.pro` is NOT owned by current identity (G1 territory), with a 6-hour-old cache — far past the bound, but the bound is G1b-specific and must not matter here.
+- **Given (case B):** Account `occ_solo@work.pro`, occupied, owned, not current, past the bound, stored token unexpired.
+- **When (case A):** `clp .usage` runs against the case-A fixture.
+- **When (case B):** `clp .usage solo::1` runs against the case-B fixture.
+- **Then (case A):** No usage GET — G1 renders from cache exactly as it did before task 592; the account's age relative to the G1b bound is irrelevant because G1 fires first and G1b is never reached.
+- **Then (case B):** No usage GET — `solo::1`'s own `!is_current` check fires before G1b is ever evaluated, so the bound having lapsed changes nothing.
+- **Exit:** 0 (both cases); 0 GETs (both cases)
+- **Source fn:** `bug592_t10_not_owned_any_age_no_get` (case A); `bug592_t11_solo_preempts_g1b_past_the_bound` (case B)
+- **Note:** T10/T11 — pure regression guards (no red-first required): both pass identically under the pre-task-592 code, confirmed directly by running them against the reverted implementation before this task's change was restored.
+- **Source:** [036_account_ownership.md AC-26](../../../docs/feature/036_account_ownership.md)
+
+---
+
+### FT-32: `select_stalest()` applies the identical G1b bound (task 592)
+
+- **Given (case A — T07):** Two stale accounts; the stalest of the two is occupied elsewhere and its newest attempt is already past `G1B_STALENESS_BOUND_SECS`.
+- **Given (case B — T08):** Two accounts occupied elsewhere with newest attempts still inside the bound, plus one free stale account; `stalest::2`.
+- **When:** `select_stalest()` ranks each fixture, followed by a real `fetch_quota_for_list()` tick for case A.
+- **Then (case A):** The occupied account wins the only `stalest::1` slot and its single usage GET fires, carrying its own token.
+- **Then (case B):** Both occupied accounts are excluded from ranking; the free account wins both nominal slots (one actually used, since only one free account exists) — the slot is never spent on an occupied account still inside the bound.
+- **Exit:** case A — 1 GET carrying the occupied account's token; case B — only the free account selected
+- **Source fn:** `bug592_t07_occupied_past_bound_and_stalest_wins_the_slot` (case A, `tests/usage/stalest_tests.rs`); `bug_583_occupied_oldest_pair_leaves_slots_for_free_account` (case B, same file — pre-existing BUG-583 regression guard, now also covering T08's inside-the-bound requirement)
+- **Note:** T07/T08. `select_stalest()` shares `newest_attempt_age_secs()` with G1b via `passes_fetch_gates()` (`stalest.rs`), rather than keeping a second, independently-drifting age computation — the same single-condition design BUG-583 established for ownership/occupancy/solo.
+- **Source:** [036_account_ownership.md AC-26](../../../docs/feature/036_account_ownership.md)
 
 ---
 

@@ -436,6 +436,9 @@ fn mre_bug_587_trace_names_every_account_in_fetch_stage()
   }
   write_account_owner( dir.path(), "notowned@example.com", "other@remote" );
   std::fs::write( store.join( "_active_laptop_bob" ), "occupied@example.com" ).unwrap();
+  // task 592: occupied@example.com's newest attempt must stay inside G1B_STALENESS_BOUND_SECS
+  // (600s) of real "now", or G1b falls through to the live path instead of skipping it.
+  seed_quota_cache( dir.path(), "occupied@example.com", Some( 5.0 ), Some( 5.0 ) );
   seed_quota_cache( dir.path(), "fresh@example.com", Some( 10.0 ), Some( 20.0 ) );
 
   // max_age::3600 leaves only cacheless accounts eligible, so fresh@ is never selected and
@@ -527,12 +530,15 @@ fn mre_bug_583_stalest_slot_goes_to_fetchable_account()
   // a1 and a2 are each the live session on another machine; a3 is free.
   std::fs::write( store.join( "_active_hostb_userb" ), "a1@example.com" ).unwrap();
   std::fs::write( store.join( "_active_hostc_userc" ), "a2@example.com" ).unwrap();
-  // Every cache is long past max_age::7200, and a1 and a2 are the oldest.
+  // a3's cache is long past max_age::7200 (its own, unrelated staleness threshold). a1 and
+  // a2 must instead stay INSIDE G1B_STALENESS_BOUND_SECS (600s) of real "now" (task 592,
+  // T08) — otherwise G1b would admit them past the bound and they would legitimately win
+  // the stalest slots ahead of a3, which is exactly BUG-583's fix this regression guards.
   for ( name, fetched_at ) in
   [
-    ( "a1@example.com", "2026-01-01T00:00:00Z" ),
-    ( "a2@example.com", "2026-01-01T01:00:00Z" ),
-    ( "a3@example.com", "2026-01-01T02:00:00Z" ),
+    ( "a1@example.com", crate::cli_runner::iso_utc_seconds_ago( 30 ) ),
+    ( "a2@example.com", crate::cli_runner::iso_utc_seconds_ago( 40 ) ),
+    ( "a3@example.com", "2026-01-01T02:00:00Z".to_string() ),
   ]
   {
     let cache = serde_json::json!(

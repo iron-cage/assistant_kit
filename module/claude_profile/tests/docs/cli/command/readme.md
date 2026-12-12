@@ -34,7 +34,7 @@
 | 19_models.md | Test cases for `.models` command |
 | 20_model_select.md | DEPRECATED — `.model.select` reduced to a migration-error stub, replaced by `.model scope::subprocess` (Feature 035/Task 465); historical test cases retained |
 | 21_provider_select.md | Test cases for `.provider.select` command |
-| 22_tags.md | Test cases for `.tags` command |
-| 23_identities.md | Test cases for `.identities` command |
-| 24_identity_filter.md | Test cases for `.identity.filter` command |
-| 25_account_tag.md | Test cases for `.account.tag` command |
+| 22_tags.md | Removed — `.tags` command fully removed (task 534); historical test cases retained |
+| 23_identities.md | Removed — `.identities` command fully removed (task 534); historical test cases retained |
+| 24_identity_filter.md | Removed — `.identity.filter` command fully removed (task 534); historical test cases retained |
+| 25_account_tag.md | Removed — `.account.tag` command fully removed (task 534); historical test cases retained |

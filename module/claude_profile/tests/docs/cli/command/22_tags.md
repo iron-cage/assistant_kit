@@ -1,5 +1,7 @@
 # Command Tests :: `.tags`
 
+> **SUPERSEDED (task 534, 2026-12-12):** The `.tags` command is removed along with the account-tag system. `tests/cli/account_tag_test.rs` is deleted. All IT cases below are **N/A** — the command no longer exists. Content below is retained for historical reference only.
+
 ### Scope
 
 - **Purpose**: Integration test cases for the `.tags` distinct-tag listing command.
@@ -19,7 +21,7 @@
 
 ### Notes
 
-- ✅ Implemented — source fns live in `tests/cli/account_tag_test.rs` (fn names carry the `account_tag_` file prefix); IT-06 in `tests/cli/dot_test.rs`.
+- **N/A (task 534)** — formerly ✅ Implemented in `tests/cli/account_tag_test.rs` (now deleted); IT-06's `.help` registration check in `tests/cli/dot_test.rs` was updated to no longer expect `.tags`.
 - All IT cases use a temporary isolated credential store.
 - IT-01/IT-03/IT-04 share the FT fixture: accounts carrying `ci` (×2) and `kimi_pool` (×1); a `_filter_*` file referencing `kimi_pool` and `typo_tag` — see `tests/docs/feature/075_account_tags.md` FT-11/FT-12 (same underlying tests, indexed there for AC traceability).
 - Read-only command: every case must assert no store file changed.

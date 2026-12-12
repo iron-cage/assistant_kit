@@ -12,7 +12,7 @@ case maps to one Acceptance Criterion from
 |----|-----------|---------------------|
 | UA-1 | `.account.save` captures credentials to the credential store | AC-1 |
 | UA-2 | Name auto-inferred (slot holding the live session, then `oauthAccount.emailAddress`, then marker); exits 1 if none gives a name | AC-2 |
-| UA-3 | `host::` and `tags::` captured in `{name}.json`; `dry::1` previews without writing | AC-3 |
+| UA-3 | `host::` captured in `{name}.json`; `dry::1` previews without writing | AC-3 |
 | UA-4 | `.account.delete` removes all account files from store | AC-4 |
 | UA-5 | `.account.relogin` spawns `claude` with TTY; propagates fresh credentials | AC-5 |
 | UA-6 | `.account.renewal` sets `_renewal_at` in `{name}.json` | AC-6 |
@@ -53,14 +53,15 @@ case maps to one Acceptance Criterion from
 
 ---
 
-### UA-3: `host::` and `tags::` captured in `{name}.json`; `dry::1` previews without writing
+### UA-3: `host::` captured in `{name}.json`; `dry::1` previews without writing
 
 - **Given:** `~/.claude/.credentials.json` exists with valid credentials.
-- **When (a):** `clp .account.save name::alice@acme.com host::laptop tags::work`
+- **When (a):** `clp .account.save name::alice@acme.com host::laptop`
 - **When (b):** `clp .account.save name::alice@acme.com dry::1`
-- **Then (a):** Exit 0. `{credential_store}/alice@acme.com.json` contains `host = "laptop"` and a `tags` array carrying `"work"`; no legacy `role` field is written (Feature 075 — `role::` removed, a role value is now just a tag).
+- **Then (a):** Exit 0. `{credential_store}/alice@acme.com.json` contains `host = "laptop"`; no legacy `role` field is written (Feature 075 — `role::` removed). (`tags::` was dropped from this case by task 534 — the account-tag system it belonged to is removed.)
 - **Then (b):** Exit 0. stdout: `[dry-run] would save current credentials as 'alice@acme.com'`. No files created.
 - **Exit:** 0
+- **Source fn:** `onboarding_ua3_host_captured_and_dry_run` (in `tests/cli/user_story_test.rs`)
 - **Source:** [002_onboarding.md — AC-3](../../../../docs/cli/user_story/002_onboarding.md)
 
 ---

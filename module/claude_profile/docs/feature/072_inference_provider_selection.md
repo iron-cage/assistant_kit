@@ -66,7 +66,7 @@
 | [035_model_command.md](035_model_command.md) | `.model scope::subprocess` — current `~/.clr/config.toml`-backed get/set/reset sibling that `.provider.select` mirrors (absorbed `.model.select`'s role) |
 | [070_account_claim_and_reservation_control.md](070_account_claim_and_reservation_control.md) | Gate 9 (`claim_lock`, unconditional) — the precedent Gate 10 mirrors |
 | [071_redirect_backend_accounts.md](071_redirect_backend_accounts.md) | `backend` field — independent of and orthogonal to `inference_provider` |
-| [076_identity_tag_filter.md](076_identity_tag_filter.md) | Gate 11 — sibling unconditional "which pool" gate mirroring Gate 10's doctrine; runs after Gate 10 |
+| ~~[076_identity_tag_filter.md](076_identity_tag_filter.md)~~ | ⛔ REMOVED (task 534) — formerly Gate 11, a sibling unconditional "which pool" gate mirroring Gate 10's doctrine; `find_first_eligible()` now ends at Gate 10 |
 
 ### Parameters
 
@@ -117,7 +117,7 @@
 
 | File | Relationship |
 |------|--------------|
-| `tests/cli/account_provider_test.rs` | AC-01–AC-13, AC-16 — `inference_provider::` write/omit/empty-reject, default `Provider` column + `cols::-inference_provider` opt-out + JSON always-includes, `.provider.select` get/set/reset/mutual-exclusion/JSON format, no-config `reset::1` idempotence (`t17`), get-mode never derives from the active account (`t18`), combined `host::`/`tags::`/`inference_provider::` save (`t19`) |
+| `tests/cli/account_provider_test.rs` | AC-01–AC-13, AC-16 — `inference_provider::` write/omit/empty-reject, default `Provider` column + `cols::-inference_provider` opt-out + JSON always-includes, `.provider.select` get/set/reset/mutual-exclusion/JSON format, no-config `reset::1` idempotence (`t17`), get-mode never derives from the active account (`t18`), combined `host::`/`inference_provider::` save (`t19`; `tags::` dropped from this combined-save case by task 534) |
 | `tests/cli/account_provider_test.rs` | AC-17–AC-18 — `CLR_CONFIG_DIR` location rule: set/get through the override with and without `HOME` (`t20`, `t21`), Gate 10 reading the pin through it (`t22`), exit 2 naming both variables when neither is set (`t23`) |
 | `tests/usage/sort_next_tests_b.rs` | AC-14–AC-15 — Gate 10 (`test_cc_gate10_*`): provider-mismatch exclusion, no force-equivalent bypass, empty ≡ explicit `anthropic` default |
 | `tests/usage/fetch_tests.rs` | `ft06_072` — `AccountQuota.inference_provider` threaded from `{name}.json` at fetch time, empty default when absent |

@@ -14,6 +14,7 @@ is in place and prevents the described ownership gate failure mode.
 | PP-2 | Touch G4 gate: `!is_owned OR is_occupied_elsewhere` (not just `!is_owned`) | BUG-302 | `ft_touch_skips_occupied_elsewhere_with_trace` |
 | PP-3 | Fetch G1b gate: occupied-elsewhere → approximate, not live fetch | BUG-305 | `mre_bug305_fetch_skips_occupied_elsewhere_with_trace` in usage_solo_test.rs |
 | PP-4 | `reason_label()` covers occupied-elsewhere trace path | BUG-306 | `mre_bug306_refresh_trace_reason_occupied_elsewhere` |
+| PP-5 | Fetch G1b gate's occupied-elsewhere skip lapses past a staleness bound — a dead remote watchdog does not freeze the account forever | task 592 | `bug592_t02_occupied_past_bound_takes_one_get`, `bug592_t09_boundary_pair_minus_and_plus_60s` in usage_solo_test.rs |
 
 ---
 
@@ -83,3 +84,25 @@ is in place and prevents the described ownership gate failure mode.
 - **Source fn:** `mre_bug306_refresh_trace_reason_occupied_elsewhere`,
   `reason_label_not_owned` in `tests/usage/refresh_tests_b.rs`
 - **Source:** [pitfall/005_ownership_gate_pitfalls.md §P4](../../../docs/pitfall/005_ownership_gate_pitfalls.md)
+
+---
+
+### PP-5: Fetch gate (G1b) skip must lapse past a staleness bound, not persist forever
+
+- **Given:** An account with `is_owned = true`, `is_occupied_elsewhere = true`, `is_current =
+  false`, whose newest recorded attempt (`fetched_at`/`last_error_at`/`last_attempt_at`, the
+  newest of the three) is older than `G1B_STALENESS_BOUND_SECS` (600s).
+- **When:** `fetch_quota_for_list()` evaluates G1b for this account.
+- **Then:** G1b does NOT skip — the account takes the ordinary read-only live-fetch path once,
+  using its stored, unexpired access token. A boundary-pair test confirms the exact threshold:
+  60s before the bound still skips (0 GETs); 60s past it fetches (exactly 1 GET).
+- **Rule:** An occupancy-based skip that never re-evaluates its own precondition is
+  indistinguishable, from the skipped account's perspective, from a permanently broken gate —
+  if the occupying machine's watchdog has genuinely gone quiet, every *other* machine's G1b
+  must eventually try again rather than skip on the strength of a marker file that may no
+  longer reflect a live session. The follow-on pitfall BUG-305's own fix did not anticipate:
+  an unconditional skip has no expiry, so a dead remote watchdog freezes the account's quota
+  display indefinitely on every other machine.
+- **Source fn:** `bug592_t02_occupied_past_bound_takes_one_get`,
+  `bug592_t09_boundary_pair_minus_and_plus_60s` in `tests/cli/usage_solo_test.rs`
+- **Source:** [pitfall/005_ownership_gate_pitfalls.md §P3 follow-on](../../../docs/pitfall/005_ownership_gate_pitfalls.md)

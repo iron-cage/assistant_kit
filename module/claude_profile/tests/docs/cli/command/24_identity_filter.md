@@ -1,5 +1,7 @@
 # Command Tests :: `.identity.filter`
 
+> **SUPERSEDED (task 534, 2026-12-12):** The `.identity.filter` command is removed along with the per-Identity Tag Filter system and Gate 11. `tests/cli/identity_filter_test.rs` is deleted. All IT cases below are **N/A** — the command no longer exists. Content below is retained for historical reference only.
+
 ### Scope
 
 - **Purpose**: Integration test cases for the `.identity.filter` get/set/clear command over the per-Identity Tag Filter file.
@@ -23,7 +25,7 @@
 
 ### Notes
 
-- ✅ Implemented — source fns live in `tests/cli/identity_filter_test.rs` (fn names carry the `identity_filter_` file prefix); IT-10 in `tests/cli/dot_test.rs`.
+- **N/A (task 534)** — formerly ✅ Implemented in `tests/cli/identity_filter_test.rs` (now deleted); IT-10's `.help` registration check in `tests/cli/dot_test.rs` was updated to no longer expect `.identity.filter`.
 - All IT cases use a temporary isolated credential store with controlled `$USER`/`$HOSTNAME` — the default filter filename depends on the current Identity.
 - IT-01–IT-08 are the command-level index of `tests/docs/feature/076_identity_tag_filter.md` FT-01–FT-08 (same underlying tests, indexed there for AC traceability); per-case Given/When/Then live in that FT spec and are not duplicated here.
 - Gate 11 selection behavior (`rotate::1`, auto-switch, footer `Next`) is out of this command's IT scope — covered by FT-09/FT-11/FT-12/FT-13 in the FT spec, implemented in `tests/usage/sort_next_tests_b.rs` (`test_cc_gate11_*`) and `identity_filter_t13_usage_reports_excluded_count`.

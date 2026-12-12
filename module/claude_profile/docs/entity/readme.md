@@ -105,8 +105,8 @@ Those generic retirements were previously excluded from both tables, which made 
 | feature | 072 | Inference Provider Selection | [feature/072_inference_provider_selection.md](../feature/072_inference_provider_selection.md) |
 | feature | 073 | Kimi Provider Preset | [feature/073_kimi_provider_preset.md](../feature/073_kimi_provider_preset.md) |
 | feature | 074 | CLI Invocation Telemetry | [feature/074_cli_invocation_telemetry.md](../feature/074_cli_invocation_telemetry.md) |
-| feature | 075 | Account Tags | [feature/075_account_tags.md](../feature/075_account_tags.md) |
-| feature | 076 | Identity Tag Filter | [feature/076_identity_tag_filter.md](../feature/076_identity_tag_filter.md) |
+| feature | 075 | Account Tags — **REMOVED** (task 534); superseded by `claim_lock` (Feature 070) | [feature/075_account_tags.md](../feature/075_account_tags.md) |
+| feature | 076 | Identity Tag Filter — **REMOVED** (task 534); superseded by `claim_lock` (Feature 070) | [feature/076_identity_tag_filter.md](../feature/076_identity_tag_filter.md) |
 | feature | 077 | Burn-Rate Alert (Time-to-Exhaustion) | [feature/077_burn_rate_alert.md](../feature/077_burn_rate_alert.md) |
 | feature | 078 | DeepSeek Provider Preset | [feature/078_deepseek_provider_preset.md](../feature/078_deepseek_provider_preset.md) |
 | cli | 001 | Config Parameters | [cli/001_config_param.md](../cli/001_config_param.md) |
@@ -122,8 +122,8 @@ Those generic retirements were previously excluded from both tables, which made 
 | command | 007 | Model Command | [cli/command/007_model.md](../cli/command/007_model.md) |
 | command | 008 | Models Command | [cli/command/008_models.md](../cli/command/008_models.md) |
 | command | 009 | Provider Command | [cli/command/009_provider.md](../cli/command/009_provider.md) |
-| command | 010 | Tag Commands | [cli/command/010_tag.md](../cli/command/010_tag.md) |
-| command | 011 | Identity Commands | [cli/command/011_identity.md](../cli/command/011_identity.md) |
+| command | 010 | Tag Commands — **REMOVED** (task 534); superseded by `claim_lock` (Feature 070) | [cli/command/010_tag.md](../cli/command/010_tag.md) |
+| command | 011 | Identity Commands — **REMOVED** (task 534); superseded by `claim_lock` (Feature 070) | [cli/command/011_identity.md](../cli/command/011_identity.md) |
 | param | 001 | `name::` | [cli/param/001_name.md](../cli/param/001_name.md) |
 | param | 002 | `format::` | [cli/param/002_format.md](../cli/param/002_format.md) |
 | param | 003 | `threshold::` | [cli/param/003_threshold.md](../cli/param/003_threshold.md) |
@@ -175,7 +175,7 @@ Those generic retirements were previously excluded from both tables, which made 
 | param | 049 | `at::` | [cli/param/049_at.md](../cli/param/049_at.md) |
 | param | 050 | `from_now::` | [cli/param/050_from_now.md](../cli/param/050_from_now.md) |
 | param | 051 | `clear::` | [cli/param/051_clear.md](../cli/param/051_clear.md) |
-| param | 052 | `role::` (metadata label) — **REMOVED** (Feature 075); use `tags::` | [cli/param/052_role.md](../cli/param/052_role.md) |
+| param | 052 | `role::` (metadata label) — **REMOVED** (Feature 075); its `tags::` successor REMOVED in turn (task 534) — plain unknown-parameter rejection, no replacement | [cli/param/052_role.md](../cli/param/052_role.md) |
 | param | 053 | `for::` | [cli/param/053_for.md](../cli/param/053_for.md) |
 | param | 054 | `set_model::` | [cli/param/054_set_model.md](../cli/param/054_set_model.md) |
 | param | 055 | `set::` | [cli/param/055_set.md](../cli/param/055_set.md) |
@@ -205,12 +205,12 @@ Those generic retirements were previously excluded from both tables, which made 
 | param | 079 | `reset_effort_level::` (per-scope reset on `.model`) | [cli/param/079_reset_effort_level.md](../cli/param/079_reset_effort_level.md) |
 | param | 080 | `stalest::` (K oldest-cache fetch restriction) | [cli/param/080_stalest.md](../cli/param/080_stalest.md) |
 | param | 081 | `max_age::` (staleness threshold for `stalest::`) | [cli/param/081_max_age.md](../cli/param/081_max_age.md) |
-| param | 082 | `tags::` (tag set write / subset filter) | [cli/param/082_tags.md](../cli/param/082_tags.md) |
-| param | 083 | `add::` (tag union on `.account.tag`) | [cli/param/083_add.md](../cli/param/083_add.md) |
-| param | 084 | `remove::` (tag removal on `.account.tag`) | [cli/param/084_remove.md](../cli/param/084_remove.md) |
-| param | 085 | `include::` (filter include side) | [cli/param/085_include.md](../cli/param/085_include.md) |
-| param | 086 | `exclude::` (filter exclude side) | [cli/param/086_exclude.md](../cli/param/086_exclude.md) |
-| param | 087 | `identity::` (filter seat targeting) | [cli/param/087_identity.md](../cli/param/087_identity.md) |
+| param | 082 | `tags::` — **REMOVED** (task 534); account-tag system removed | [cli/param/082_tags.md](../cli/param/082_tags.md) |
+| param | 083 | `add::` — **REMOVED** (task 534); `.account.tag` removed | [cli/param/083_add.md](../cli/param/083_add.md) |
+| param | 084 | `remove::` — **REMOVED** (task 534); `.account.tag` removed | [cli/param/084_remove.md](../cli/param/084_remove.md) |
+| param | 085 | `include::` — **REMOVED** (task 534); `.identity.filter` removed | [cli/param/085_include.md](../cli/param/085_include.md) |
+| param | 086 | `exclude::` — **REMOVED** (task 534); `.identity.filter` removed | [cli/param/086_exclude.md](../cli/param/086_exclude.md) |
+| param | 087 | `identity::` — **REMOVED** (task 534); `.identity.filter` removed | [cli/param/087_identity.md](../cli/param/087_identity.md) |
 | param | 088 | `alert::` (burn-rate alert horizon) | [cli/param/088_alert.md](../cli/param/088_alert.md) |
 | param_group | 001 | Output Control | [cli/param_group/001_output_control.md](../cli/param_group/001_output_control.md) |
 | param_group | 002 | Field Presence | [cli/param_group/002_field_presence.md](../cli/param_group/002_field_presence.md) |

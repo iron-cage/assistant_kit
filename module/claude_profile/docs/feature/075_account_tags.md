@@ -1,5 +1,7 @@
 # Feature: Account Tags
 
+> **Deprecated (task 534, 2026-12-12):** The account-tag system is removed in full — `tags` field, `tags::`/`add::`/`remove::` params, `.account.tag` and `.tags` commands, and `.accounts`/`.usage` tag integration (subset filter, `Tags:` line, `cols::+tags`, JSON `tags` field). Superseded by `claim_lock` ([Feature 070](070_account_claim_and_reservation_control.md)) for account reservation. Companion [Feature 076](076_identity_tag_filter.md) (Identity Tag Filter) is removed in the same change. Content below is retained for historical reference only — none of it describes current CLI behavior.
+
 ### Scope
 
 - **Purpose**: Let each saved account carry a *set* of normalized tags for fleet partitioning (e.g. `kimi_pool`, `ci`, `personal`) — so that operators can group accounts into overlapping operational pools, superseding the single free-form `role` label — and give tags first-class CLI surfaces for writing, listing, and filtering.

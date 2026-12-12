@@ -12,7 +12,7 @@ Feature behavioral requirement test cases for `docs/feature/029_account_host_met
 
 | FT | Criterion | AC | Notes |
 |----|-----------|-----|-------|
-| FT-01 | `host::` and `role::` params write `{name}.json` | AC-01 | Integration |
+| FT-01 | `host::` param writes `{name}.json` | AC-01 | Integration |
 | FT-02 | Omitting `host::` auto-captures `$USER@<hostname>` via fallback chain | AC-02 | Integration |
 | FT-03 | Missing `$USER`: save succeeds with `@<hostname>` host | AC-03 | Edge case |
 | FT-04 | Re-save with new `host::` overwrites `{name}.json` | AC-04 | Integration |
@@ -27,7 +27,7 @@ Feature behavioral requirement test cases for `docs/feature/029_account_host_met
 
 | ID | Test Name | AC | Category |
 |----|-----------|-----|----------|
-| FT-01 | host:: and role:: write `{name}.json` | AC-01 | Profile Write |
+| FT-01 | host:: writes `{name}.json` | AC-01 | Profile Write |
 | FT-02 | Auto-capture $USER@<hostname> via resolve_hostname() when host:: omitted | AC-02 | Auto-Capture |
 | FT-03 | Missing $USER: save stores @<hostname>, succeeds | AC-03 | Resilience |
 | FT-04 | Re-save overwrites `{name}.json` | AC-04 | Idempotency |
@@ -42,13 +42,13 @@ Feature behavioral requirement test cases for `docs/feature/029_account_host_met
 
 ---
 
-### FT-01: `host::` (and `tags::`) params write `{name}.json`
+### FT-01: `host::` param writes `{name}.json`
 
 - **Given:** No pre-existing account for `test@example.com`.
-- **When:** `clp .account.save name::test@example.com host::testbox tags::dev`
-- **Then:** Exits 0. `{credential_store}/test@example.com.json` contains `"host": "testbox"` and a `"tags"` array carrying `"dev"`.
+- **When:** `clp .account.save name::test@example.com host::testbox`
+- **Then:** Exits 0. `{credential_store}/test@example.com.json` contains `"host": "testbox"`.
 - **Exit:** 0
-- **Note:** Originally exercised `role::` alongside `host::`; `role::` was removed by Feature 075 (a role value is now just a tag), so the metadata companion in this case is `tags::`.
+- **Note:** Originally exercised `role::` alongside `host::`, then `tags::` after `role::` was removed by Feature 075 (a role value became a tag). Feature 075's tag system is itself removed in turn (task 534, 2026-12-12) — `host::` is now the sole param this case exercises; there is no metadata companion.
 - **Source fn:** `as_save_writes_profile_json` (in `account_renewal_test_b.rs`)
 - **Source:** [feature/029_account_host_metadata.md AC-01](../../../docs/feature/029_account_host_metadata.md)
 
@@ -82,7 +82,7 @@ Feature behavioral requirement test cases for `docs/feature/029_account_host_met
 - **When:** `clp .account.save name::test@example.com host::newbox` (host re-save)
 - **Then:** Exits 0. `{credential_store}/test@example.com.json` contains `"host": "newbox"` with `oldbox` gone (verified by `as26`).
 - **Exit:** 0
-- **Note:** Originally also covered role-only re-save via `as33_role_resave_overwrites`; `role::` was removed by Feature 075, so overwrite semantics for the tag-based replacement are covered by `account_tag_t07_tag_replace_and_mutual_exclusion` (`tests/cli/account_tag_test.rs`).
+- **Note:** Originally also covered role-only re-save via `as33_role_resave_overwrites`; `role::` was removed by Feature 075. Overwrite semantics for the tag-based replacement that superseded it were covered by `account_tag_t07_tag_replace_and_mutual_exclusion` in `tests/cli/account_tag_test.rs`, which is deleted now that the tag system itself is removed (task 534) — there is no replacement coverage for a metadata-label overwrite case.
 - **Source fn:** `as26_host_resave_overwrites` (host overwrite, in `account_renewal_test_b.rs`)
 - **Source:** [feature/029_account_host_metadata.md AC-04](../../../docs/feature/029_account_host_metadata.md)
 
