@@ -86,8 +86,8 @@ fn main() -> claude_storage_core::Result< () >
 
 ## testing
 
-**302 tests** — 77 unit tests inline in `src/` (covering the private parsing and encoding
-internals that integration tests cannot reach through the public API) plus 225 integration
+**327 tests** — 77 unit tests inline in `src/` (covering the private parsing and encoding
+internals that integration tests cannot reach through the public API) plus 250 integration
 tests in `tests/`, 14 of whose files are bug reproducers. Doc examples add ~26 more.
 
 ```bash

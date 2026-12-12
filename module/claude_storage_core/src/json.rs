@@ -12,6 +12,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use core::fmt::Write as _;
 
 /// JSON value types
 #[derive( Debug, Clone, PartialEq )]
@@ -676,11 +677,84 @@ impl JsonValue
   }
 
   /// Get field as array
-  #[must_use] 
+  #[must_use]
   #[inline]
   pub fn get_array( &self, key : &str ) -> Option< &Vec< JsonValue > >
   {
     self.get( key )?.as_array()
+  }
+
+  /// Serialize this value back to a compact JSON string.
+  ///
+  /// Round-trips through [`parse_json`]: parsing this output reproduces an
+  /// equal `JsonValue` tree. Object key order follows `HashMap` iteration
+  /// order (unspecified) — callers needing stable byte output should compare
+  /// by re-parsing, not by exact string equality.
+  #[must_use]
+  #[inline]
+  pub fn to_json_string( &self ) -> String
+  {
+    let mut out = String::new();
+    self.write_json( &mut out );
+    out
+  }
+
+  fn write_json( &self, out : &mut String )
+  {
+    match self
+    {
+      JsonValue::Null => out.push_str( "null" ),
+      JsonValue::Bool( b ) => out.push_str( if *b { "true" } else { "false" } ),
+      JsonValue::Number( n ) => out.push_str( &n.to_string() ),
+      JsonValue::String( s ) =>
+      {
+        out.push( '"' );
+        write_escaped_json_string( s, out );
+        out.push( '"' );
+      }
+      JsonValue::Array( items ) =>
+      {
+        out.push( '[' );
+        for ( i, item ) in items.iter().enumerate()
+        {
+          if i > 0 { out.push( ',' ); }
+          item.write_json( out );
+        }
+        out.push( ']' );
+      }
+      JsonValue::Object( map ) =>
+      {
+        out.push( '{' );
+        for ( i, ( key, value ) ) in map.iter().enumerate()
+        {
+          if i > 0 { out.push( ',' ); }
+          out.push( '"' );
+          write_escaped_json_string( key, out );
+          out.push_str( "\":" );
+          value.write_json( out );
+        }
+        out.push( '}' );
+      }
+    }
+  }
+}
+
+/// Escape a string's contents for embedding between JSON double quotes
+/// (the caller writes the surrounding `"` characters itself).
+fn write_escaped_json_string( s : &str, out : &mut String )
+{
+  for c in s.chars()
+  {
+    match c
+    {
+      '"' => out.push_str( "\\\"" ),
+      '\\' => out.push_str( "\\\\" ),
+      '\n' => out.push_str( "\\n" ),
+      '\r' => out.push_str( "\\r" ),
+      '\t' => out.push_str( "\\t" ),
+      c if ( c as u32 ) < 0x20 => { let _ = write!( out, "\\u{:04x}", c as u32 ); }
+      c => out.push( c ),
+    }
   }
 }
 

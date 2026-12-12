@@ -36,6 +36,7 @@
 //! | rnd14 | Parameters running past the cap | Sequence abandoned, not swallowed forever |
 //! | rnd15 | A truncated sequence at the very end | Dropped, no panic |
 //! | rnd16 | Multi-byte characters around an escape | Preserved whole |
+//! | rnd17 | `ESC [ 1K` mid-line | Start-of-line through cursor blanked; tail survives |
 
 use claude_terminal_core::{ to_plain_text, MAX_ESCAPE_PARAM_CHARS };
 
@@ -177,4 +178,18 @@ fn rnd15_truncated_sequence_at_the_end()
 fn rnd16_multibyte_characters_survive()
 {
   assert_eq!( to_plain_text( "héllo \u{1b}[32m→\u{1b}[0m wörld" ), "héllo → wörld" );
+}
+
+/// rnd17: `ESC [ 1K` blanks from the start of the line through the cursor,
+/// inclusive, and leaves everything after the cursor untouched.
+///
+/// The cursor must be mid-line, not at the end, for this case to mean anything:
+/// at the end of the line, mode 1 and mode 2 (rnd06) blank the same cells and the
+/// case would not distinguish them. `\r` followed by a shorter overwrite puts the
+/// cursor back at column 3 with "ef" still sitting past it, which mode 1 must
+/// leave alone.
+#[ test ]
+fn rnd17_erase_start_of_line_to_cursor_blanks_inclusive()
+{
+  assert_eq!( to_plain_text( "abcdef\r123\u{1b}[1K" ), "    ef" );
 }

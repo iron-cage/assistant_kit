@@ -45,7 +45,7 @@ The hierarchy mirrors the `~/.claude/` directory layout exactly. Each level is a
 - **Enumerate projects**: `Storage::list_projects()`, `list_projects_filtered(&ProjectFilter)`.
 - **Load sessions**: `Project::sessions()`, `sessions_filtered(&SessionFilter)`.
 - **Read entries**: `Session::entries()` (full parse), `count_entries()` (fast byte-level count).
-- **Append entry**: `Session::append_entry(&Entry)` — atomic via temp-file rename.
+- **Append entry**: `Session::append_entry(&Entry)` — opens the file in append mode, writes, flushes; never overwrites existing bytes. No temp-file-rename step (that pattern isn't used by this path — see `../invariant/001_safety_guarantees.md`).
 - **Statistics**: `Session::stats()`, `Project::stats()`, `Storage::global_stats()`.
 
 ### Cross-References

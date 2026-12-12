@@ -2,6 +2,7 @@
 //!
 //! An entry represents a single message in a conversation (user or assistant).
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use crate::{ json::{ JsonValue, parse_json }, Error, Result };
 
@@ -528,19 +529,133 @@ impl Entry
     self.entry_type
   }
 
-  /// Serialize entry to JSON line (not implemented yet)
+  /// Serialize this entry back to a single JSONL line, in the schema
+  /// [`Entry::from_json_line`] reads — the pair round-trips field-for-field.
   ///
   /// # Errors
   ///
-  /// Always returns error as JSON serialization is not yet implemented.
+  /// Never actually fails for a well-formed `Entry`; kept fallible to match
+  /// [`Session::append_entry`](crate::session::Session::append_entry)'s
+  /// error-propagating call site.
   #[inline]
   pub fn to_json_line( &self ) -> Result< String >
   {
-    Err( Error::write_failed
-    (
-      "entry",
-      "JSON serialization not yet implemented"
-    ))
+    let mut fields : Vec< ( &str, JsonValue ) > = vec!
+    [
+      ( "uuid", JsonValue::String( self.uuid.clone() ) ),
+      ( "parentUuid", opt_str_field( self.parent_uuid.as_deref() ) ),
+      ( "timestamp", JsonValue::String( self.timestamp.clone() ) ),
+      ( "type", JsonValue::String( match self.entry_type
+        {
+          EntryType::User => "user",
+          EntryType::Assistant => "assistant",
+        }.to_string() ) ),
+      ( "cwd", JsonValue::String( self.cwd.to_string_lossy().into_owned() ) ),
+      ( "sessionId", JsonValue::String( self.session_id.clone() ) ),
+      ( "version", JsonValue::String( self.version.clone() ) ),
+      ( "gitBranch", opt_str_field( self.git_branch.as_deref() ) ),
+      ( "userType", JsonValue::String( self.user_type.clone() ) ),
+      ( "isSidechain", JsonValue::Bool( self.is_sidechain ) ),
+    ];
+
+    match &self.message
+    {
+      MessageContent::User( user_msg ) =>
+      {
+        let content = JsonValue::Array( user_msg.content.iter().map( content_block_to_json ).collect() );
+        fields.push( ( "message", json_object( vec!
+        [
+          ( "role", JsonValue::String( "user".to_string() ) ),
+          ( "content", content ),
+        ] ) ) );
+
+        if let Some( tm ) = &user_msg.thinking_metadata
+        {
+          fields.push( ( "thinkingMetadata", json_object( vec!
+          [
+            ( "level", JsonValue::String( tm.level.clone() ) ),
+            ( "disabled", JsonValue::Bool( tm.disabled ) ),
+          ] ) ) );
+        }
+      }
+      MessageContent::Assistant( asst_msg ) =>
+      {
+        let content = JsonValue::Array( asst_msg.content.iter().map( content_block_to_json ).collect() );
+        fields.push( ( "message", json_object( vec!
+        [
+          ( "model", JsonValue::String( asst_msg.model.clone() ) ),
+          ( "id", JsonValue::String( asst_msg.message_id.clone() ) ),
+          ( "type", JsonValue::String( "message".to_string() ) ),
+          ( "role", JsonValue::String( "assistant".to_string() ) ),
+          ( "content", content ),
+          ( "stop_reason", opt_str_field( asst_msg.stop_reason.as_deref() ) ),
+          ( "stop_sequence", opt_str_field( asst_msg.stop_sequence.as_deref() ) ),
+        ] ) ) );
+        fields.push( ( "requestId", JsonValue::String( asst_msg.request_id.clone() ) ) );
+      }
+    }
+
+    Ok( json_object( fields ).to_json_string() )
+  }
+}
+
+/// Build a `JsonValue::Object` from `(key, value)` pairs.
+fn json_object( fields : Vec< ( &str, JsonValue ) > ) -> JsonValue
+{
+  JsonValue::Object( fields.into_iter().map( | ( k, v ) | ( k.to_string(), v ) ).collect::< HashMap< _, _ > >() )
+}
+
+/// An optional string field: `Some` becomes a JSON string, `None` becomes `null`
+/// — matching every optional-field reader in [`Entry::from_json_line`], which
+/// treats a missing key the same as a present `null` (`Option::and_then`).
+fn opt_str_field( value : Option< &str > ) -> JsonValue
+{
+  match value
+  {
+    Some( s ) => JsonValue::String( s.to_string() ),
+    None => JsonValue::Null,
+  }
+}
+
+/// Serialize one content block, matching the shape [`Entry::parse_content_block`] reads.
+///
+/// `Other`'s reconstructed object carries only `type` — the only field that
+/// block's own reader (`parse_content_block`'s fallback arm) ever extracts, so
+/// this is a complete round-trip of what `ContentBlock::Other` actually models,
+/// not a partial one.
+fn content_block_to_json( block : &ContentBlock ) -> JsonValue
+{
+  match block
+  {
+    ContentBlock::Text { text } => json_object( vec!
+    [
+      ( "type", JsonValue::String( "text".to_string() ) ),
+      ( "text", JsonValue::String( text.clone() ) ),
+    ] ),
+    ContentBlock::Thinking { thinking, signature } => json_object( vec!
+    [
+      ( "type", JsonValue::String( "thinking".to_string() ) ),
+      ( "thinking", JsonValue::String( thinking.clone() ) ),
+      ( "signature", JsonValue::String( signature.clone() ) ),
+    ] ),
+    ContentBlock::ToolUse { id, name, input } => json_object( vec!
+    [
+      ( "type", JsonValue::String( "tool_use".to_string() ) ),
+      ( "id", JsonValue::String( id.clone() ) ),
+      ( "name", JsonValue::String( name.clone() ) ),
+      ( "input", input.clone() ),
+    ] ),
+    ContentBlock::ToolResult { tool_use_id, content, is_error } => json_object( vec!
+    [
+      ( "type", JsonValue::String( "tool_result".to_string() ) ),
+      ( "tool_use_id", JsonValue::String( tool_use_id.clone() ) ),
+      ( "content", JsonValue::String( content.clone() ) ),
+      ( "is_error", JsonValue::Bool( *is_error ) ),
+    ] ),
+    ContentBlock::Other { kind } => json_object( vec!
+    [
+      ( "type", JsonValue::String( kind.clone() ) ),
+    ] ),
   }
 }
 

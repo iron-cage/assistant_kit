@@ -206,12 +206,13 @@ impl Session
     Ok( () )
   }
 
-  /// Append an entry to the session (append-only operation)
+  /// Append an entry to the session (append-only operation): open the
+  /// session file in append mode, write the serialized entry, flush.
   ///
   /// # Errors
   ///
   /// Returns error if the entry cannot be serialized to JSON, if the session
-  /// file cannot be opened for appending, or if writing to the file fails.
+  /// file cannot be opened for appending, or if writing or flushing fails.
   #[inline]
   pub fn append_entry( &mut self, entry : &Entry ) -> Result< ()>
   {
@@ -234,6 +235,13 @@ impl Session
       (
         e,
         format!( "appending to session file: {}", self.storage_path.display() )
+      ))?;
+
+    file.flush()
+      .map_err( | e | Error::io
+      (
+        e,
+        format!( "flushing session file: {}", self.storage_path.display() )
       ))?;
 
     // Invalidate cache to force reload

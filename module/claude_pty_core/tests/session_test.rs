@@ -397,7 +397,11 @@ fn sess17_spawn_of_missing_program_fails()
 {
   let config = SessionConfig::new( "claude_pty_core_no_such_program_exists" );
 
-  assert!( PtySession::spawn( &config ).is_err(), "spawning a nonexistent program succeeded" );
+  match PtySession::spawn( &config )
+  {
+    Err( claude_pty_core::Error::Spawn( _ ) ) => {}
+    other => panic!( "expected Error::Spawn, got {other:?}" ),
+  }
 }
 
 /// sess18: resizing a live session reaches the child.

@@ -21,6 +21,10 @@
 //! - `remove_user_tier` removes the key; `get_tiered` then returns `None`
 //! - `remove_user_tier` preserves sibling keys
 //! - `remove_user_tier` on an absent file is a no-op (no file created)
+//! - BUG-593: a trailing comment, a literal string, a `[table]` header, and a
+//!   duplicate key each read the same value `clr run`'s real TOML parser would
+//!   (or `None`/refuse, never a silently-wrong value); a write never flattens
+//!   a sibling `[table]`'s keys to the top level
 //!
 //! ## Test Matrix
 //!
@@ -36,10 +40,14 @@
 //! | `remove_user_tier_removes_key` | pre-existing `model` key → removed, `get_tiered` returns `None` |
 //! | `remove_user_tier_preserves_sibling_keys` | pre-existing sibling keys untouched after removing `model` |
 //! | `remove_user_tier_missing_file_is_noop` | absent file → `Ok(())`, no file created |
+//! | `get_tiered_reads_value_with_trailing_comment` | BUG-593: `model = "x" # pinned` → `Some("x")`, not `None` |
+//! | `get_tiered_reads_literal_string` | BUG-593: `model = 'x'` (single-quoted) → `Some("x")`, not `None` |
+//! | `get_tiered_ignores_key_nested_in_table` | BUG-593: `model` only under `[profile]` → `None` at top level, not the table's value |
+//! | `get_tiered_rejects_duplicate_key` | BUG-593: duplicate top-level `model =` lines → `None`, never the first value |
+//! | `set_user_tier_does_not_flatten_sibling_table` | BUG-593: a sibling `[notes]` table's keys stay nested, never promoted to top level |
 
 use claude_core::toml_io::{ get_tiered, set_user_tier, remove_user_tier };
 
-// BUG-593 — no fixture has a trailing comment, a literal string, a table or a duplicate key.
 fn write_toml( dir : &std::path::Path, name : &str, raw : &str ) -> std::path::PathBuf
 {
   let path = dir.join( name );
@@ -153,4 +161,66 @@ fn remove_user_tier_missing_file_is_noop()
   let user_path = dir.path().join( "config.toml" );
   remove_user_tier( &user_path, "model" ).expect( "remove_user_tier must succeed on absent file" );
   assert!( !user_path.exists(), "remove_user_tier must not create the file when it was absent" );
+}
+
+// test_kind: bug_reproducer(BUG-593)
+#[test]
+fn get_tiered_reads_value_with_trailing_comment()
+{
+  let dir       = tempfile::TempDir::new().expect( "temp dir" );
+  let user_path = write_toml( dir.path(), "config.toml", "model = \"x\" # pinned\n" );
+  assert_eq!( get_tiered( None, &user_path, "model" ), Some( "x".to_string() ) );
+}
+
+// test_kind: bug_reproducer(BUG-593)
+#[test]
+fn get_tiered_reads_literal_string()
+{
+  let dir       = tempfile::TempDir::new().expect( "temp dir" );
+  let user_path = write_toml( dir.path(), "config.toml", "model = 'x'\n" );
+  assert_eq!( get_tiered( None, &user_path, "model" ), Some( "x".to_string() ) );
+}
+
+// test_kind: bug_reproducer(BUG-593)
+#[test]
+fn get_tiered_ignores_key_nested_in_table()
+{
+  let dir       = tempfile::TempDir::new().expect( "temp dir" );
+  let user_path = write_toml( dir.path(), "config.toml", "[profile]\nmodel = \"x\"\n" );
+  assert_eq!(
+    get_tiered( None, &user_path, "model" ), None,
+    "a key nested under [profile] must not be read as a top-level key"
+  );
+}
+
+// test_kind: bug_reproducer(BUG-593)
+#[test]
+fn get_tiered_rejects_duplicate_key()
+{
+  let dir       = tempfile::TempDir::new().expect( "temp dir" );
+  let user_path = write_toml( dir.path(), "config.toml", "model = \"x\"\nmodel = \"y\"\n" );
+  assert_eq!(
+    get_tiered( None, &user_path, "model" ), None,
+    "a duplicate key makes the file invalid TOML; the first value must never be silently returned"
+  );
+}
+
+// test_kind: bug_reproducer(BUG-593)
+#[test]
+fn set_user_tier_does_not_flatten_sibling_table()
+{
+  let dir       = tempfile::TempDir::new().expect( "temp dir" );
+  let user_path = write_toml( dir.path(), "config.toml", "[notes]\nowner = \"ci\"\n" );
+  assert_eq!(
+    get_tiered( None, &user_path, "owner" ), None,
+    "owner starts nested under [notes], not readable as a top-level key"
+  );
+
+  set_user_tier( &user_path, "model", "claude-opus-4-8" ).expect( "set_user_tier must succeed" );
+
+  assert_eq!(
+    get_tiered( None, &user_path, "owner" ), None,
+    "writing model must not promote notes.owner to a top-level key"
+  );
+  assert_eq!( get_tiered( None, &user_path, "model" ), Some( "claude-opus-4-8".to_string() ) );
 }
