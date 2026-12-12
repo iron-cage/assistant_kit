@@ -26,6 +26,7 @@
 //! | reg13 | Missing `cwd` | Empty path, not a parse failure |
 //! | reg14 | `scan` pointed at a regular file | `Err( ReadDir )` |
 //! | reg15 | `is_alive` for this test process | `true` |
+//! | reg16 | Out-of-range numeric fields (negative, `> 2^53`) | Rejected; the `2^53` boundary itself is accepted |
 
 use std::fs;
 use std::path::Path;
@@ -280,4 +281,43 @@ fn reg15_is_alive_for_this_process()
     !wrong_incarnation.is_alive(),
     "a mismatched start time was accepted as the same incarnation",
   );
+}
+
+/// reg16: numeric fields outside `json_u64`'s accepted range are rejected, not
+/// silently wrapped or truncated.
+///
+/// `pid` is a required field, so an out-of-range value fails the whole record —
+/// the same outcome a missing `pid` produces, which is why this needs its own
+/// case rather than relying on reg03 to imply it. `updatedAt` is optional, so an
+/// out-of-range value there is directly observable as `None` without losing the
+/// rest of the record, which is the clearer signal for the boundary itself.
+#[ test ]
+fn reg16_out_of_range_numbers_are_rejected()
+{
+  assert!(
+    SessionRecord::parse( r#"{ "pid": -5, "sessionId": "s" }"# ).is_none(),
+    "a negative pid was accepted",
+  );
+
+  let negative_updated = SessionRecord::parse( r#"{ "pid": 7, "sessionId": "s", "updatedAt": -1 }"# )
+    .expect( "record with a bad updatedAt should still parse" );
+  assert_eq!( negative_updated.updated_at, None, "a negative updatedAt was accepted" );
+
+  // `2^53 + 1` would be the obvious choice but is not exact in `f64` — the JSON
+  // parser's own float conversion rounds it back down to exactly `2^53`, which
+  // would pass the cap check instead of testing it. A value far enough past the
+  // cap to round nowhere near it is what actually exercises the rejection.
+  let over_cap = SessionRecord::parse(
+    r#"{ "pid": 7, "sessionId": "s", "updatedAt": 20000000000000000 }"#,
+  )
+  .expect( "record with an over-cap updatedAt should still parse" );
+  assert_eq!( over_cap.updated_at, None, "an updatedAt past 2^53 was accepted" );
+
+  // The boundary itself — exactly 2^53 — is the largest value still exact in an
+  // f64 and must be accepted, not off-by-one rejected.
+  let at_cap = SessionRecord::parse(
+    r#"{ "pid": 7, "sessionId": "s", "updatedAt": 9007199254740992 }"#,
+  )
+  .expect( "record with an at-cap updatedAt should parse" );
+  assert_eq!( at_cap.updated_at, Some( 9_007_199_254_740_992 ), "the 2^53 boundary itself was rejected" );
 }
