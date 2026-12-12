@@ -4,7 +4,7 @@
 
 - **Purpose**: Document the clg command-line interface for Claude Code conversation storage exploration.
 - **Responsibility**: Reference documentation for commands, parameters, types, workflows, and test planning.
-- **In Scope**: commands, params, types, parameter groups, command groups, dictionary, workflows, format/, user_story/.
+- **In Scope**: commands, params, types, parameter groups, command groups, dictionary, workflows, format/, user_story/, schema/.
 - **Out of Scope**: CLI tool design (→ `../feature/001_cli_tool.md`), quality constraints (→ `invariant/`).
 
 Reference documentation for the `claude_storage` CLI binary — a tool for exploring Claude Code conversation storage. All commands are read-only except `.session.ensure`, which creates the session working directory on disk.
@@ -24,6 +24,7 @@ Reference documentation for the `claude_storage` CLI binary — a tool for explo
 | [002_env_param.md](002_env_param.md) | Environment variable catalog with precedence rules |
 | `user_story/` | User story index covering persona goals and acceptance criteria |
 | `pitfall/` | CLI implementation pitfalls and anti-patterns |
+| `schema/` | Per-schema field reference for commands' structured output rows |
 
 ### Completion Matrix
 
@@ -48,6 +49,8 @@ Reference documentation for the `claude_storage` CLI binary — a tool for explo
 | `user_story/*.md` (6 files) | ✅ | ✅ | ✅ | ✅ | ✅ | L5 |
 | `pitfall/readme.md` | ➖ | ✅ | ✅ | ➖ | ➖ | L3 |
 | `pitfall/*.md` (4 files) | ➖ | ➖ | ✅ | ➖ | ➖ | L3 |
+| `schema/readme.md` | ➖ | ➖ | ✅ | ➖ | ➖ | L3 |
+| `schema/*.md` (1 file) | ➖ | ➖ | ✅ | ➖ | ➖ | L3 |
 **Current Level:** L5 (Test Detail Complete)
 **Design Completeness:** 100%
 **Implementation Status:** 100% (16/16 commands implemented)
@@ -65,6 +68,7 @@ Reference documentation for the `claude_storage` CLI binary — a tool for explo
 - [Environment Parameters](002_env_param.md) — Environment variables and precedence rules
 - [User Stories](user_story/readme.md) — Persona goals, acceptance criteria, and workflows
 - [Pitfalls](pitfall/readme.md) — CLI implementation pitfalls and anti-patterns
+- [Schemas](schema/readme.md) — Field-level reference for commands' structured output rows
 
 ### Related Documentation
 

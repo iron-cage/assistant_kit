@@ -162,6 +162,8 @@ Column semantics:
 
 The `⚠ gone` marker exists because path encoding is lossy: `/`, `_`, and `.` all collapse to `-`, so a decoded path is only trustworthy while the directory it names still exists to disambiguate it. Once deleted — typically a `-commit` scratch directory — the rendered path is a reconstruction, and is labelled as one rather than presented as fact. The path is still shown; it is the only identifier the storage key carries.
 
+The field-level shape of this row (name, `unilang::data::Kind`, optionality, and whether each is stored on `OverviewRow` or computed at render time) is documented once, not here — see [`schema/01_overview_row.md`](../schema/01_overview_row.md) (§ Referenced Schema below). It is documentation only today: `.projects` always returns `OutputData::new(output, "text")`, with no structured output mode for any of its four shapes.
+
 ### Session Liveness
 
 `LAST` answers "when was this last written"; `STATUS` answers the orthogonal question "is anything running against it right now". They are genuinely different facts, not two views of one — an attached session sitting at an idle prompt routinely goes quiet for the better part of an hour, while a session that exited thirty seconds ago still sorts to the top. Full inference rules and their measured basis: [`../../algorithm/002_session_liveness.md`](../../algorithm/002_session_liveness.md).
@@ -263,6 +265,12 @@ e5f6a7b8-1234-5678-90ab-cdef12345678
 | 2 | [Project Scope](../param_group/02_project_scope.md) | Partial | `path::` (this command's `path::` is the Scope Configuration anchor role, not the Project Scope group's `project::`-pairing role) |
 | 4 | [Session Filter](../param_group/04_session_filter.md) | Full | — |
 | 5 | [Scope Configuration](../param_group/05_scope_configuration.md) | Full | — |
+
+### Referenced Schema
+
+| # | Schema | View | Status |
+|---|--------|------|--------|
+| 1 | [`OverviewRow`](../schema/01_overview_row.md) | `detail::projects` (default) | Documentation only — no structured output mode exists yet |
 
 ### Referenced Parameters
 

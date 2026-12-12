@@ -1,8 +1,8 @@
 meta:
   description: Cross-reference graph for all NNN-identified doc instances in claude_storage
-  node_count: 100
+  node_count: 101
   edge_count: 126
-  component_count: 25
+  component_count: 26
   generated: 2026-08-23
   derivation: "Nodes are every NNN-identified instance under feature/, operation/, algorithm/,
     invariant/ and cli/*/ (readme.md and procedure.md excluded). An edge a->b exists when a's
@@ -423,6 +423,11 @@ nodes:
     file: cli/pitfall/04_vacuous_assertions_mask_stubs.md
     label: Vacuous Assertions Mask Stubs
     entity: pitfall
+  # cli/schema/ entity (1)
+  - id: schema/01
+    file: cli/schema/01_overview_row.md
+    label: Overview Row
+    entity: schema
 
 edges:
   # from feature/
@@ -1037,5 +1042,11 @@ components:
     isolated: true
     nodes:
       - type/14
+  - id: 26
+    label: "CLI Schema: Overview Row (no inter-entity cross-references yet)"
+    size: 1
+    isolated: true
+    nodes:
+      - schema/01
 
 dangling_refs: []
