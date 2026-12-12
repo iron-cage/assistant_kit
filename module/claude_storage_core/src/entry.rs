@@ -3,7 +3,7 @@
 //! An entry represents a single message in a conversation (user or assistant).
 
 use std::path::PathBuf;
-use crate::{ json::{ JsonValue, parse_json }, Error, Result };
+use crate::{ json::{ JsonValue, json_string, parse_json }, Error, Result };
 
 /// A single conversation entry (one line in a JSONL file)
 #[derive( Debug, Clone )]
@@ -528,19 +528,207 @@ impl Entry
     self.entry_type
   }
 
-  /// Serialize entry to JSON line (not implemented yet)
+  /// Serialize entry to a single JSONL line
+  ///
+  /// Produces the same field shape [`Self::from_json_line`] parses, so writing an
+  /// entry via [`crate::Session::append_entry`] and reading it back reproduces the
+  /// original entry's fields exactly.
   ///
   /// # Errors
   ///
-  /// Always returns error as JSON serialization is not yet implemented.
+  /// Serializing an already-constructed `Entry` cannot fail; the `Result` matches
+  /// [`Self::from_json_line`]'s signature so both directions compose through
+  /// `?` uniformly.
   #[inline]
   pub fn to_json_line( &self ) -> Result< String >
   {
-    Err( Error::write_failed
-    (
-      "entry",
-      "JSON serialization not yet implemented"
-    ))
+    let mut out = String::new();
+
+    out.push( '{' );
+    Self::push_field( &mut out, "uuid", &json_string( &self.uuid ) );
+    out.push( ',' );
+    Self::push_field( &mut out, "parentUuid", &Self::json_opt_string( &self.parent_uuid ) );
+    out.push( ',' );
+    Self::push_field( &mut out, "timestamp", &json_string( &self.timestamp ) );
+    out.push( ',' );
+    Self::push_field( &mut out, "type", match self.entry_type
+    {
+      EntryType::User => "\"user\"",
+      EntryType::Assistant => "\"assistant\"",
+    });
+    out.push( ',' );
+    Self::push_field( &mut out, "cwd", &json_string( &self.cwd.to_string_lossy() ) );
+    out.push( ',' );
+    Self::push_field( &mut out, "sessionId", &json_string( &self.session_id ) );
+    out.push( ',' );
+    Self::push_field( &mut out, "version", &json_string( &self.version ) );
+    out.push( ',' );
+    Self::push_field( &mut out, "gitBranch", &Self::json_opt_string( &self.git_branch ) );
+    out.push( ',' );
+    Self::push_field( &mut out, "userType", &json_string( &self.user_type ) );
+    out.push( ',' );
+    Self::push_field( &mut out, "isSidechain", if self.is_sidechain { "true" } else { "false" } );
+    out.push( ',' );
+
+    match &self.message
+    {
+      MessageContent::User( user_msg ) =>
+      {
+        Self::push_field( &mut out, "message", &Self::user_message_to_json( user_msg ) );
+
+        if let Some( tm ) = &user_msg.thinking_metadata
+        {
+          out.push( ',' );
+          Self::push_field( &mut out, "thinkingMetadata", &Self::thinking_metadata_to_json( tm ) );
+        }
+      }
+      MessageContent::Assistant( asst_msg ) =>
+      {
+        Self::push_field( &mut out, "message", &Self::assistant_message_to_json( asst_msg ) );
+        out.push( ',' );
+        Self::push_field( &mut out, "requestId", &json_string( &asst_msg.request_id ) );
+      }
+    }
+
+    out.push( '}' );
+
+    Ok( out )
+  }
+
+  /// Write `"key":value_json` onto `out` — `value_json` must already be valid JSON text
+  fn push_field( out : &mut String, key : &str, value_json : &str )
+  {
+    out.push( '"' );
+    out.push_str( key );
+    out.push_str( "\":" );
+    out.push_str( value_json );
+  }
+
+  /// Render an `Option<String>` field as a JSON string or `null`
+  fn json_opt_string( value : &Option< String > ) -> String
+  {
+    match value
+    {
+      Some( s ) => json_string( s ),
+      None => "null".to_string(),
+    }
+  }
+
+  /// Render a user message's `message` object
+  fn user_message_to_json( msg : &UserMessage ) -> String
+  {
+    let mut out = String::new();
+    out.push( '{' );
+    Self::push_field( &mut out, "role", "\"user\"" );
+    out.push( ',' );
+    Self::push_field( &mut out, "content", &Self::content_blocks_to_json( &msg.content ) );
+    out.push( '}' );
+    out
+  }
+
+  /// Render an assistant message's `message` object
+  fn assistant_message_to_json( msg : &AssistantMessage ) -> String
+  {
+    let mut out = String::new();
+    out.push( '{' );
+    Self::push_field( &mut out, "model", &json_string( &msg.model ) );
+    out.push( ',' );
+    Self::push_field( &mut out, "id", &json_string( &msg.message_id ) );
+    out.push( ',' );
+    Self::push_field( &mut out, "type", "\"message\"" );
+    out.push( ',' );
+    Self::push_field( &mut out, "role", "\"assistant\"" );
+    out.push( ',' );
+    Self::push_field( &mut out, "content", &Self::content_blocks_to_json( &msg.content ) );
+    out.push( ',' );
+    Self::push_field( &mut out, "stop_reason", &Self::json_opt_string( &msg.stop_reason ) );
+    out.push( ',' );
+    Self::push_field( &mut out, "stop_sequence", &Self::json_opt_string( &msg.stop_sequence ) );
+    out.push( '}' );
+    out
+  }
+
+  /// Render thinking metadata as its `thinkingMetadata` object
+  fn thinking_metadata_to_json( tm : &ThinkingMetadata ) -> String
+  {
+    let mut out = String::new();
+    out.push( '{' );
+    Self::push_field( &mut out, "level", &json_string( &tm.level ) );
+    out.push( ',' );
+    Self::push_field( &mut out, "disabled", if tm.disabled { "true" } else { "false" } );
+    out.push( '}' );
+    out
+  }
+
+  /// Render a content-block sequence as a JSON array
+  fn content_blocks_to_json( blocks : &[ ContentBlock ] ) -> String
+  {
+    let mut out = String::new();
+    out.push( '[' );
+
+    for ( i, block ) in blocks.iter().enumerate()
+    {
+      if i > 0
+      {
+        out.push( ',' );
+      }
+      out.push_str( &Self::content_block_to_json( block ) );
+    }
+
+    out.push( ']' );
+    out
+  }
+
+  /// Render a single content block — the inverse of [`Self::parse_content_block`]
+  fn content_block_to_json( block : &ContentBlock ) -> String
+  {
+    let mut out = String::new();
+    out.push( '{' );
+
+    match block
+    {
+      ContentBlock::Text { text } =>
+      {
+        Self::push_field( &mut out, "type", "\"text\"" );
+        out.push( ',' );
+        Self::push_field( &mut out, "text", &json_string( text ) );
+      }
+      ContentBlock::Thinking { thinking, signature } =>
+      {
+        Self::push_field( &mut out, "type", "\"thinking\"" );
+        out.push( ',' );
+        Self::push_field( &mut out, "thinking", &json_string( thinking ) );
+        out.push( ',' );
+        Self::push_field( &mut out, "signature", &json_string( signature ) );
+      }
+      ContentBlock::ToolUse { id, name, input } =>
+      {
+        Self::push_field( &mut out, "type", "\"tool_use\"" );
+        out.push( ',' );
+        Self::push_field( &mut out, "id", &json_string( id ) );
+        out.push( ',' );
+        Self::push_field( &mut out, "name", &json_string( name ) );
+        out.push( ',' );
+        Self::push_field( &mut out, "input", &input.to_json_string() );
+      }
+      ContentBlock::ToolResult { tool_use_id, content, is_error } =>
+      {
+        Self::push_field( &mut out, "type", "\"tool_result\"" );
+        out.push( ',' );
+        Self::push_field( &mut out, "tool_use_id", &json_string( tool_use_id ) );
+        out.push( ',' );
+        Self::push_field( &mut out, "content", &json_string( content ) );
+        out.push( ',' );
+        Self::push_field( &mut out, "is_error", if *is_error { "true" } else { "false" } );
+      }
+      ContentBlock::Other { kind } =>
+      {
+        Self::push_field( &mut out, "type", &json_string( kind ) );
+      }
+    }
+
+    out.push( '}' );
+    out
   }
 }
 
