@@ -676,11 +676,106 @@ impl JsonValue
   }
 
   /// Get field as array
-  #[must_use] 
+  #[must_use]
   #[inline]
   pub fn get_array( &self, key : &str ) -> Option< &Vec< JsonValue > >
   {
     self.get( key )?.as_array()
+  }
+
+  /// Serialize this value back to JSON text — the inverse of [`parse_json`]
+  ///
+  /// Object key order follows the underlying `HashMap`'s iteration order, which is
+  /// unspecified — callers that need a byte-stable encoding must not rely on this
+  /// for objects with more than one key.
+  #[must_use]
+  #[inline]
+  pub fn to_json_string( &self ) -> String
+  {
+    match self
+    {
+      JsonValue::Null => "null".to_string(),
+      JsonValue::Bool( b ) => if *b { "true".to_string() } else { "false".to_string() },
+      JsonValue::Number( n ) => format_json_number( *n ),
+      JsonValue::String( s ) => json_string( s ),
+      JsonValue::Array( items ) =>
+      {
+        let mut out = String::new();
+        out.push( '[' );
+
+        for ( i, item ) in items.iter().enumerate()
+        {
+          if i > 0
+          {
+            out.push( ',' );
+          }
+          out.push_str( &item.to_json_string() );
+        }
+
+        out.push( ']' );
+        out
+      }
+      JsonValue::Object( map ) =>
+      {
+        let mut out = String::new();
+        out.push( '{' );
+
+        for ( i, ( key, val ) ) in map.iter().enumerate()
+        {
+          if i > 0
+          {
+            out.push( ',' );
+          }
+          out.push_str( &json_string( key ) );
+          out.push( ':' );
+          out.push_str( &val.to_json_string() );
+        }
+
+        out.push( '}' );
+        out
+      }
+    }
+  }
+}
+
+/// Append `s`'s JSON-escaped form (without surrounding quotes) onto `out`
+pub( crate ) fn escape_json_string_into( s : &str, out : &mut String )
+{
+  for ch in s.chars()
+  {
+    match ch
+    {
+      '"' => out.push_str( "\\\"" ),
+      '\\' => out.push_str( "\\\\" ),
+      '\n' => out.push_str( "\\n" ),
+      '\r' => out.push_str( "\\r" ),
+      '\t' => out.push_str( "\\t" ),
+      c if u32::from( c ) < 0x20 => out.push_str( &format!( "\\u{:04x}", u32::from( c ) ) ),
+      c => out.push( c ),
+    }
+  }
+}
+
+/// Render `s` as a quoted, escaped JSON string literal
+pub( crate ) fn json_string( s : &str ) -> String
+{
+  let mut out = String::with_capacity( s.len() + 2 );
+  out.push( '"' );
+  escape_json_string_into( s, &mut out );
+  out.push( '"' );
+  out
+}
+
+/// Render a JSON number, preferring integer form when `n` has no fractional part
+fn format_json_number( n : f64 ) -> String
+{
+  if n.is_finite() && n.fract() == 0.0 && n.abs() < 1e15
+  {
+    format!( "{n:.0}" )
+  }
+  else
+  {
+    format!( "{n}" )
   }
 }
 

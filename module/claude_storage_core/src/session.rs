@@ -236,6 +236,13 @@ impl Session
         format!( "appending to session file: {}", self.storage_path.display() )
       ))?;
 
+    file.flush()
+      .map_err( | e | Error::io
+      (
+        e,
+        format!( "flushing session file: {}", self.storage_path.display() )
+      ))?;
+
     // Invalidate cache to force reload
     self.entries = None;
 

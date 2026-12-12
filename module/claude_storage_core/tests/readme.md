@@ -13,7 +13,7 @@ session exists. Every test is
 hermetic: storage-facing tests build their own `TempDir` tree — shared builders live in
 `storage_fixture/` — and environment-facing tests override `HOME`/`CLAUDE_HOME` to a temp
 directory, so no test reads the developer's real `~/.claude/`.
-Fourteen of the thirty files are bug reproducers — each documents a parse,
+Fourteen of the thirty-one files are bug reproducers — each documents a parse,
 encoding, or storage defect found in production data with 5-section root-cause documentation.
 `status_global_stats_fast_bug.rs` covers both issue-015 (performance) and issue-018 (agent
 session discovery for Claude Code v2.x format) with corner case tests for subagents/ traversal.
@@ -37,6 +37,7 @@ tests/
 ├── transcript_answer_test.rs              # Reading one turn's assistant answer out of a live transcript
 ├── startup_test.rs                        # StartupProjection — skills/agents/commands/settings/MCP read from disk
 ├── canonical_tests.rs                     # Unit tests for physical_abs canonical path resolution
+├── append_entry_round_trip_test.rs        # Task 563: append_entry()/to_json_line() round-trip, Other block, append-only order
 ├── count_entries_bug.rs                   # Bug Reproducer (issue-016): count_entries vs stats mismatch
 ├── entries_count_stats_line_read_failure_bug.rs # Bug Reproducer (BUG-508): entries()/count_entries()/stats() hard-failed whole file on one non-UTF-8 line
 ├── event_test.rs                          # Unit tests for SessionEvent — every JSONL line kind and attachment subtype
@@ -78,6 +79,7 @@ tests/
 | `transcript_answer_test.rs` | Unit tests (CA-1–CA-8) for `transcript_path()`/`transcript_mark()`/`transcript_answer_since()`: assistant text blocks past the mark, thinking/tool blocks excluded, non-conversation lines neither counted nor printed, and the grace period for a transcript still being flushed |
 | `startup_test.rs` | Unit tests (SP-1–SP-15) for `StartupProjection::resolve_in()`/`resolve()`: skills/agents/commands per scope, symlinked skill directories, marker-gated skill detection, settings-file existence and ordering, MCP config gating, project-root ancestor walk, cross-scope clash reporting, deterministic roster sort, and a fresh install with no `claude_home` at all |
 | `canonical_tests.rs` | Unit tests for `physical_abs()` canonical path resolution |
+| `append_entry_round_trip_test.rs` | Task 563: `Entry::to_json_line()`/`Session::append_entry()` round-trip, `ContentBlock::Other`, append-only ordering |
 | `count_entries_bug.rs` | Reproduce and verify fix for count_entries() vs stats() mismatch |
 | `entries_count_stats_line_read_failure_bug.rs` | Lock in per-line skip for `entries()`/`count_entries()`/`stats()` on a non-UTF-8 line; regression guard for BUG-508 |
 | `event_test.rs` | Unit tests for `SessionEvent`: envelope fields, all 9 line kinds, all 14 attachment subtypes, forward compatibility |

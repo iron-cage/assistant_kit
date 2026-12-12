@@ -45,7 +45,7 @@ The hierarchy mirrors the `~/.claude/` directory layout exactly. Each level is a
 - **Enumerate projects**: `Storage::list_projects()`, `list_projects_filtered(&ProjectFilter)`.
 - **Load sessions**: `Project::sessions()`, `sessions_filtered(&SessionFilter)`.
 - **Read entries**: `Session::entries()` (full parse), `count_entries()` (fast byte-level count).
-- **Append entry**: `Session::append_entry(&Entry)` — atomic via temp-file rename.
+- **Append entry**: `Session::append_entry(&Entry)` — appends to the live file (open-append-write-flush); no temp-file rename.
 - **Statistics**: `Session::stats()`, `Project::stats()`, `Storage::global_stats()`.
 
 ### Cross-References
@@ -58,7 +58,7 @@ The hierarchy mirrors the `~/.claude/` directory layout exactly. Each level is a
 | source | `../../src/entry.rs` | Entry type, content block variants |
 | source | `../../src/stats.rs` | SessionStats, ProjectStats, GlobalStats |
 | doc | `../algorithm/001_path_encoding.md` | Path encoding for path-based project names |
-| doc | `../invariant/001_safety_guarantees.md` | Append-only and atomic write invariants |
+| doc | `../invariant/001_safety_guarantees.md` | Append-only write and format-validation invariants |
 | doc | `../../../claude_storage/docs/invariant/003_entry_type_format.md` | Non-conversation `type` value contract and evidence tiers |
 | doc | `../../../../contract/claude_code/docs/taxonomy/readme.md` | User-facing four-level taxonomy (Project/Conversation/Session/Entry) that maps onto this storage model |
 

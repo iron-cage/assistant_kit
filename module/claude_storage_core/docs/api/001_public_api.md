@@ -17,7 +17,7 @@ The public API exposes the storage hierarchy (Storage, Project, Session, Entry),
 - Construct `Storage` from a path — provides `list_projects()` and `list_projects_filtered()`.
 - Load sessions from a `Project` — `sessions()` and `sessions_filtered()`.
 - Read entries from a `Session` — `entries()` (full parse) or `count_entries()` (fast byte-level count).
-- Append a new entry — `Session::append_entry()` (atomic, append-only).
+- Append a new entry — `Session::append_entry()` (append-only: opens in append mode, writes, flushes; no temp-file rename).
 - Statistics — `stats()` on Session, Project, or Storage.
 
 **Token-usage rollup:**
