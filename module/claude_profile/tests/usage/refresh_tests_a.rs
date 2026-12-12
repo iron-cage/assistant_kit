@@ -438,7 +438,8 @@ fn test_apply_refresh_lifecycle_switch_fails_result_unchanged()
 {
   let store     = TempDir::new().unwrap();
   let fake_home = TempDir::new().unwrap();
-  // No alice@example.com.credentials.json in store — switch_account returns NotFound.
+  // No alice@example.com.credentials.json in store — the direct credential-store read
+  // in refresh_token_with_live_path returns Err (NotFound), so refresh_account_token returns None.
   let paths = claude_profile::ClaudePaths::with_home( fake_home.path() );
   let mut accounts = vec![
     AccountQuota
@@ -468,11 +469,11 @@ fn test_apply_refresh_lifecycle_switch_fails_result_unchanged()
 
   apply_refresh( &mut accounts, store.path(), Some( &paths ), false, SubprocessModel::Auto, SubprocessEffort::Auto, false );
 
-  // Fix(BUG-297): switch_account fails (no cred file) → refresh_account_token returns None
+  // Fix(BUG-297): credential-store read fails (no cred file) → refresh_account_token returns None
   //   → result is now Err("token refresh failed"), not the original 401 error.
   assert!(
     matches!( accounts[ 0 ].result, Err( ref e ) if e.contains( "token refresh failed" ) ),
-    "lifecycle: 401 + switch fails → refresh_account_token None → \
+    "lifecycle: 401 + cred-store read fails → refresh_account_token None → \
      result must be Err(\"token refresh failed\"); result: {:?}",
     accounts[ 0 ].result,
   );
@@ -480,7 +481,10 @@ fn test_apply_refresh_lifecycle_switch_fails_result_unchanged()
 
 /// L2 — `apply_refresh` restores the original active account after the refresh cycle.
 ///
-/// FT-13 / BUG-211 MRE — `apply_refresh` does NOT call `switch_account` after per-account cycling.
+/// FT-13 / BUG-211 MRE — `apply_refresh` performs no post-loop restore step at all; BUG-211
+/// removed the snapshot+restore pattern, and BUG-175 separately removed `switch_account`
+/// from the per-account refresh step too, so no `switch_account` call exists anywhere in
+/// this path today.
 ///
 /// Fix(BUG-211): the snapshot+restore pattern was removed from `apply_refresh`.
 /// `refresh_account_token` passes `update_marker=false` to `save()`, so `_active` is
@@ -490,7 +494,10 @@ fn test_apply_refresh_lifecycle_switch_fails_result_unchanged()
 /// The original `apply_refresh` snapshotted the active marker before the loop and called
 /// `switch_account(snapshot, ...)` after the loop. This created a TOCTOU race:
 /// a concurrent `.account.use` switch during the ~35s subprocess window was silently
-/// overwritten by the post-loop restore.
+/// overwritten by the post-loop restore. (That `switch_account` call — like every other
+/// `switch_account` call in this path — no longer exists: BUG-211 removed this specific
+/// post-loop restore call, and BUG-175 later removed `switch_account` from the per-account
+/// refresh step as well.)
 ///
 /// # Why Not Caught
 /// All prior tests verified that the restore SUCCEEDED (live creds file written, marker
@@ -502,14 +509,20 @@ fn test_apply_refresh_lifecycle_switch_fails_result_unchanged()
 /// passes `update_marker=false` to `save()` so background refresh never writes `_active`.
 ///
 /// # Prevention
-/// This test guards absence of `switch_account` in `apply_refresh`: after a full refresh
-/// cycle, the live credentials file must NOT exist (no `switch_account` wrote it) and the
-/// active marker must be unchanged from its pre-call value.
+/// This test guards that `apply_refresh` never writes the live credentials file for an
+/// account whose own credential-store file is missing: `refresh_token_with_live_path`
+/// returns `None` at its very first step (the direct credential-store read fails) for
+/// such an account, before reaching any code that could touch `p.credentials_file()` —
+/// after a full refresh cycle, the live credentials file must NOT exist, and the active
+/// marker must be unchanged from its pre-call value.
 ///
 /// # Pitfall
-/// If snapshot+restore is re-introduced into `apply_refresh`, this test fails because
-/// `switch_account` writes the live credentials file — the `!credentials_file().exists()`
-/// assertion is the critical guard for regression.
+/// If a post-loop restore step were re-introduced into `apply_refresh`, this test would
+/// catch it: any such step would have to write to `p.credentials_file()` to restore the
+/// live session, and the `!credentials_file().exists()` assertion is the guard that would
+/// fail. (The historical restore step used `switch_account`; that call no longer exists
+/// anywhere in this path, but the assertion itself guards the live file's existence
+/// regardless of which mechanism would write it.)
 #[ doc = "bug_reproducer(BUG-211)" ]
 #[ test ]
 fn test_apply_refresh_lifecycle_active_marker_unchanged()
@@ -558,10 +571,11 @@ fn test_apply_refresh_lifecycle_active_marker_unchanged()
 
   apply_refresh( &mut accounts, store.path(), Some( &paths ), false, SubprocessModel::Auto, SubprocessEffort::Auto, false );
 
-  // Fix(BUG-211): no switch_account in apply_refresh → live credentials file must NOT exist.
+  // Fix(BUG-211): apply_refresh has no post-loop restore step, and refresh_token_with_live_path
+  // never calls switch_account (removed by BUG-175) → live credentials file must NOT exist.
   assert!(
     !paths.credentials_file().exists(),
-    "BUG-211: apply_refresh must not call switch_account; live credentials file must not exist",
+    "BUG-211: apply_refresh must not restore the live session after the per-account loop; live credentials file must not exist",
   );
 
   // Active marker is unchanged (set to "alice@example.com" before call, never touched).
@@ -574,8 +588,9 @@ fn test_apply_refresh_lifecycle_active_marker_unchanged()
 
 /// L3 — `apply_refresh` lifecycle: 429+expired + `Some(paths)` + no cred file → skipped.
 ///
-/// 429 with an expired local token meets `should_refresh` but `switch_account` fails
-/// (no cred file in the persistent store), so the account is skipped and the result
+/// 429 with an expired local token meets `should_refresh`, but the direct credential-store
+/// read inside `refresh_token_with_live_path` fails (no cred file in the persistent store),
+/// so `refresh_account_token` returns `None`, the account is skipped, and the result
 /// is left unchanged — same guarantee as L1 but for the 429+expired trigger path.
 #[ test ]
 fn test_apply_refresh_lifecycle_429_expired_switch_fails_unchanged()
@@ -609,11 +624,11 @@ fn test_apply_refresh_lifecycle_429_expired_switch_fails_unchanged()
     },
   ];
   apply_refresh( &mut accounts, store.path(), Some( &paths ), false, SubprocessModel::Auto, SubprocessEffort::Auto, false );
-  // Fix(BUG-297): switch_account fails (no cred file) → refresh_account_token returns None
+  // Fix(BUG-297): credential-store read fails (no cred file) → refresh_account_token returns None
   //   → result is now Err("token refresh failed"), not the original 429 error.
   assert!(
     matches!( accounts[ 0 ].result, Err( ref e ) if e.contains( "token refresh failed" ) ),
-    "lifecycle: 429+expired + switch fails → refresh_account_token None → \
+    "lifecycle: 429+expired + cred-store read fails → refresh_account_token None → \
      result must be Err(\"token refresh failed\"); result: {:?}",
     accounts[ 0 ].result,
   );
@@ -621,17 +636,17 @@ fn test_apply_refresh_lifecycle_429_expired_switch_fails_unchanged()
 
 /// FT-03 — `apply_refresh` lifecycle: 403 + `Some(paths)` + no cred file → result unchanged.
 ///
-/// 403 meets `should_refresh` (authentication failure, identical to 401) but
-/// `switch_account` fails (no credential file in store), so `refresh_account_token`
-/// returns `None` and `apply_refresh` skips the account via `continue`.  The 403
-/// result is left unchanged — confirms 403 enters the refresh path, not the
-/// non-trigger `continue` guard.
+/// 403 meets `should_refresh` (authentication failure, identical to 401), but the direct
+/// credential-store read inside `refresh_token_with_live_path` fails (no credential file
+/// in store), so `refresh_account_token` returns `None` and `apply_refresh` skips the
+/// account via `continue`.  The 403 result is left unchanged — confirms 403 enters the
+/// refresh path, not the non-trigger `continue` guard.
 #[ test ]
 fn test_apply_refresh_lifecycle_ft3_403_no_cred_result_unchanged()
 {
   let store     = TempDir::new().unwrap();
   let fake_home = TempDir::new().unwrap();
-  // No alice@example.com.credentials.json — switch_account returns NotFound.
+  // No alice@example.com.credentials.json — the credential-store read fails with NotFound.
   let paths = claude_profile::ClaudePaths::with_home( fake_home.path() );
   let mut accounts = vec![
     AccountQuota
@@ -661,33 +676,47 @@ fn test_apply_refresh_lifecycle_ft3_403_no_cred_result_unchanged()
 
   apply_refresh( &mut accounts, store.path(), Some( &paths ), false, SubprocessModel::Auto, SubprocessEffort::Auto, false );
 
-  // Fix(BUG-297): switch_account fails (no cred file) → refresh_account_token returns None
+  // Fix(BUG-297): credential-store read fails (no cred file) → refresh_account_token returns None
   //   → result is now Err("token refresh failed"), not the original 403 error.
   assert!(
     matches!( accounts[ 0 ].result, Err( ref e ) if e.contains( "token refresh failed" ) ),
-    "lifecycle: 403 + switch fails → refresh_account_token None → \
+    "lifecycle: 403 + cred-store read fails → refresh_account_token None → \
      result must be Err(\"token refresh failed\"); result: {:?}",
     accounts[ 0 ].result,
   );
 }
 
-/// L4 — `apply_refresh` lifecycle: cred file exists but `{home}/.claude/` dir missing
-/// → `fs::copy` fails inside `switch_account` → account is skipped, result unchanged.
+/// L4 — `apply_refresh` lifecycle: cred file exists in the store, but the subprocess
+/// refresh fails for the incomplete fake credential → account is skipped, result unchanged.
 ///
-/// `switch_account` copies the credential to a temp file inside `{home}/.claude/`.
-/// If that directory does not exist, `fs::copy` returns an `Err`, causing `apply_refresh`
-/// to `continue` without modifying the account result.
+/// The credential-store read succeeds (cred file present); no active marker is set, so the
+/// AC-33 live-session pre-sync check is skipped (same gating as L10 — see its doc comment's
+/// BUG-595 H2 Finding). `run_isolated` is invoked with the stored `{"accessToken":"tok"}`
+/// payload (no `refreshToken`) and fails, so `refresh_account_token` returns `None` and
+/// `apply_refresh` `continue`s without modifying the account result.
+///
+/// # BUG-595 Note — Stale `fs::copy` / `.claude/`-Dir Premise
+/// This test's name and original doc comment described a pre-BUG-175 mechanism:
+/// `switch_account` copying the credential into `{fake_home}/.claude/` and failing when that
+/// directory was absent. `switch_account` is no longer called from this path, there is no
+/// `fs::copy` call anywhere in `refresh_token_with_live_path`, and — by the same tracing as
+/// L10's H2 Finding — nothing in the current code reads or writes under `fake_home/.claude/`
+/// unless this account's name matches the active marker, which this test never sets. The
+/// deliberately-absent `.claude/` dir is therefore not what causes this account to be
+/// skipped today; the real cause is `run_isolated` rejecting the incomplete fake credential.
+/// Left as-is (not renamed) since renaming is outside this bug's comment-accuracy scope.
 #[ test ]
 fn test_apply_refresh_lifecycle_copy_fails_no_dot_claude_dir()
 {
   let store     = TempDir::new().unwrap();
   let fake_home = TempDir::new().unwrap();
-  // Cred file exists — check_switch_preconditions passes.
+  // Cred file exists — the direct credential-store read in refresh_token_with_live_path succeeds.
   std::fs::write(
     store.path().join( "alice@example.com.credentials.json" ),
     r#"{"accessToken":"tok"}"#,
   ).unwrap();
-  // {fake_home}/.claude/ deliberately NOT created → fs::copy target parent missing.
+  // {fake_home}/.claude/ deliberately NOT created — confirmed vestigial here (see doc comment
+  // above): nothing in the current code path reads or writes under it for this scenario.
   let paths = claude_profile::ClaudePaths::with_home( fake_home.path() );
   let mut accounts = vec![
     AccountQuota
@@ -715,11 +744,11 @@ fn test_apply_refresh_lifecycle_copy_fails_no_dot_claude_dir()
     },
   ];
   apply_refresh( &mut accounts, store.path(), Some( &paths ), false, SubprocessModel::Auto, SubprocessEffort::Auto, false );
-  // Fix(BUG-297): fs::copy fails (no .claude/ dir) → switch_account returns Err
+  // Fix(BUG-297): run_isolated fails for the incomplete fake credential (no refreshToken)
   //   → refresh_account_token returns None → result is now Err("token refresh failed").
   assert!(
     matches!( accounts[ 0 ].result, Err( ref e ) if e.contains( "token refresh failed" ) ),
-    "lifecycle: 401 + fs::copy fails (no .claude/ dir) → refresh_account_token None → \
+    "lifecycle: 401 + run_isolated fails (incomplete fake credential) → refresh_account_token None → \
      result must be Err(\"token refresh failed\"); result: {:?}",
     accounts[ 0 ].result,
   );
@@ -746,9 +775,10 @@ fn test_apply_refresh_lifecycle_no_active_file_no_restore()
 /// L6 — `apply_refresh` with `trace=true` and refresh skip (no cred file) does not panic.
 ///
 /// Exercises the trace code path for the refresh loop: `should_refresh` triggers for the
-/// 401 account, `refresh_account_token` is called, `switch_account` fails inside it
-/// (no cred file), `refresh_account_token` returns `None`, and `apply_refresh` skips
-/// the account. Fix(BUG-211): no post-loop restore; the function returns cleanly.
+/// 401 account, `refresh_account_token` is called, the direct credential-store read inside
+/// `refresh_token_with_live_path` fails (no cred file), `refresh_account_token` returns
+/// `None`, and `apply_refresh` skips the account. Fix(BUG-211): no post-loop restore; the
+/// function returns cleanly.
 #[ test ]
 fn test_apply_refresh_lifecycle_trace_switch_fails_no_panic()
 {
@@ -780,7 +810,7 @@ fn test_apply_refresh_lifecycle_trace_switch_fails_no_panic()
       tags : Vec::new(),
     },
   ];
-  // Must not panic — switch_account fails (no cred file), trace logs to stderr.
+  // Must not panic — the credential-store read fails (no cred file), trace logs to stderr.
   apply_refresh( &mut accounts, store.path(), Some( &paths ), true, SubprocessModel::Auto, SubprocessEffort::Auto, false );
 }
 
@@ -788,7 +818,7 @@ fn test_apply_refresh_lifecycle_trace_switch_fails_no_panic()
 ///
 /// Fix(BUG-211): `apply_refresh` no longer reads or writes `_active`. A marker written
 /// as `"alice@example.com\n"` before the call remains exactly `"alice@example.com\n"` after —
-/// no trim, no `switch_account`, no modification of any kind.
+/// no trim, no refresh attempt at all (the accounts list is empty), no modification of any kind.
 #[ test ]
 fn test_apply_refresh_lifecycle_active_newline_trimmed_restore()
 {
@@ -808,7 +838,7 @@ fn test_apply_refresh_lifecycle_active_newline_trimmed_restore()
 /// L8 — `apply_refresh` leaves an existing active marker file with whitespace-only content unchanged.
 ///
 /// Fix(BUG-211): `apply_refresh` never reads or writes `_active`. A pre-existing whitespace-
-/// only marker remains exactly as written — no trim, no `switch_account`, no modification.
+/// only marker remains exactly as written — no trim, no refresh attempt (empty accounts list), no modification.
 #[ test ]
 fn test_apply_refresh_lifecycle_active_whitespace_only_no_restore()
 {
@@ -846,10 +876,26 @@ fn test_apply_refresh_none_paths_active_unchanged()
 
 /// L10 / FT-15 — `apply_refresh` lifecycle with `trace=true` reaching `run_isolated` invocation.
 ///
-/// `switch_account` succeeds (cred file in store, `.claude/` dir in `fake_home`).
-/// `run_isolated` is invoked but fails fast (no valid claude binary or fake token) →
+/// The direct credential-store read succeeds (cred file in store); no active marker is set
+/// in the store, so the AC-33 live-session pre-sync check never runs. `run_isolated` is
+/// invoked but fails fast (no valid claude binary or fake token) →
 /// trace emits `YYYY-MM-DD · HH:MM:SS · … run_isolated: Err(…)` or `OK credentials=None` →
 /// `refresh_account_token` returns `None` → account skipped → no panic.
+///
+/// # BUG-595 H2 Finding — `.claude/` Dir Fixture Is Vestigial
+/// This test pre-creates `{fake_home}/.claude/`, inherited from a pre-BUG-175 narrative
+/// claiming `switch_account` needed it to succeed. `switch_account` was removed from this
+/// path entirely by BUG-175 (see `refresh.rs`'s own `Fix(BUG-175)` comment), and tracing the
+/// current code confirms the directory is not load-bearing for this test: every place that
+/// reads or writes under `p.credentials_file()` — the AC-33 pre-sync check, the post-sync
+/// live-write, and the race-recovery read in `recover_credentials_from_live` — is gated on
+/// the per-machine active marker matching `name`, which this test never sets, so none of
+/// those sites run, and `run_isolated` (per that same `Fix(BUG-175)` comment) creates its
+/// own isolated temp `HOME` and never reads `fake_home` at all. Confirmed empirically this
+/// session: temporarily removing the `create_dir_all` call below leaves this test passing
+/// identically. Left in place per this bug's own instruction not to remove a fixture without
+/// separately confirming it does not change the outcome — the directory is vestigial, not
+/// required, for the current code path.
 ///
 /// # Root Cause
 /// Before BUG-166, `refresh_account_token` had no `trace` parameter. The `apply_refresh`
@@ -881,7 +927,8 @@ fn test_apply_refresh_lifecycle_l10_trace_run_isolated_invoked_no_panic()
 {
   let store     = TempDir::new().unwrap();
   let fake_home = TempDir::new().unwrap();
-  // Cred file in store AND .claude/ dir present — switch_account succeeds.
+  // Cred file in store (direct read succeeds); .claude/ dir present but not load-bearing —
+  // see the BUG-595 H2 Finding in the doc comment above.
   std::fs::write(
     store.path().join( "alice@example.com.credentials.json" ),
     r#"{"accessToken":"fake-tok","expiresAt":9999999999999}"#,
@@ -913,7 +960,7 @@ fn test_apply_refresh_lifecycle_l10_trace_run_isolated_invoked_no_panic()
       tags : Vec::new(),
     },
   ];
-  // Must not panic — switch_account succeeds; run_isolated invoked; fails fast (fake creds).
+  // Must not panic — credential-store read succeeds; run_isolated invoked; fails fast (fake creds).
   apply_refresh( &mut accounts, store.path(), Some( &paths ), true, SubprocessModel::Auto, SubprocessEffort::Auto, false );
 }
 

@@ -3,8 +3,8 @@
 ### Scope
 
 - **Purpose**: Prevent data corruption in Claude Code's append-only JSONL storage through safe write patterns and format validation.
-- **Responsibility**: Documents the three safety guarantees: append-only semantics, atomic writes, and format validation.
-- **In Scope**: Append-only write contract, temp-file-rename atomic pattern, JSONL structure validation on read.
+- **Responsibility**: Documents the two safety guarantees: append-only semantics and format validation.
+- **In Scope**: Append-only write contract, JSONL structure validation on read.
 - **Out of Scope**: Performance constraints (→ `invariant/002_performance.md`), path encoding safety (→ `algorithm/001_path_encoding.md`).
 
 ### Invariant Statement
@@ -13,7 +13,7 @@ For all write operations: the library NEVER modifies or deletes existing JSONL e
 
 ### Enforcement Mechanism
 
-**Append-only writes:** `Session::append_entry()` opens the session file in append mode only. No existing bytes are overwritten.
+**Append-only writes:** `Session::append_entry()` opens the session file in append mode only, serializes the entry, writes it, and flushes. No existing bytes are overwritten or rewritten.
 
 **Atomic write pattern (not currently implemented):** this section originally described a three-step temp-file-rename sequence — (1) write to a temporary file in the same directory, (2) `fsync` it, (3) rename it over the target — as an enforced mechanism. A full-crate grep (`rename\(`, `fsync`, `sync_all`/`sync_data`) during task 563 (re-verifying the write-path docs) found no such sequence anywhere in `src/`: `Session::append_entry()`, the crate's only session-write path, uses plain append-mode writes (see **Append-only writes** above); `export.rs`'s one `sync_all()` call is for export output, unrelated to session storage. Whether to implement temp-file-rename for some write path, or remove this invariant, is an open decision outside task 563's scope — left here as a flagged, not silently fixed, gap.
 
@@ -23,7 +23,7 @@ For all write operations: the library NEVER modifies or deletes existing JSONL e
 
 ### Violation Consequences
 
-An append-only violation (accidental truncation or overwrite) would silently destroy conversation history with no recovery path (there is no backup mechanism). An atomic write failure leaving a partially written file would corrupt the session, causing parse errors and data loss for that session. Format validation failure (panic on corrupted input) would crash the application.
+An append-only violation (accidental truncation or overwrite) would silently destroy conversation history with no recovery path (there is no backup mechanism). A write interrupted mid-append would leave one incomplete trailing line, silently skipped by every reader (see Format validation) — the realistic cost is losing that one new entry, not corrupting the session. Format validation failure (panic on corrupted input) would crash the application.
 
 ### Cross-References
 

@@ -476,6 +476,80 @@ pub fn write_account_quota_cache(
   }) );
 }
 
+/// Format the instant `age_secs` seconds before the real wall-clock "now" as
+/// `claude_core::time::chrono_now_utc`'s `YYYY-MM-DDTHH:MM:SSZ` string.
+///
+/// Task 592's G1b bound tests (T02, T05, T06, T09) need a cache fixture pinned a precise
+/// distance from the real "now" that `fetch_quota_for_list`/`select_stalest` compute
+/// internally (`SystemTime::now()`, not mockable) — a fixed literal date can't express
+/// that relative to a live clock. Same Hinnant civil-from-days algorithm as
+/// `claude_core::time::chrono_now_utc`, duplicated here deliberately rather than imported:
+/// `claude_core` is a separate crate with its own task/bug tracking, out of this task's
+/// scope, and the duplicated half is ~15 lines of pure date arithmetic, not production logic.
+///
+/// # Panics
+///
+/// Panics if the system clock reads before the Unix epoch.
+#[ inline ]
+#[ must_use ]
+pub fn iso_utc_seconds_ago( age_secs : u64 ) -> String
+{
+  let now = std::time::SystemTime::now().duration_since( std::time::UNIX_EPOCH ).expect( "system clock before epoch" ).as_secs();
+  let secs = now.saturating_sub( age_secs );
+  let days = secs / 86400;
+  let tod  = secs % 86400;
+  #[ allow( clippy::cast_possible_wrap ) ]
+  let z   = days as i64 + 719_468;
+  let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+  let doe = z - era * 146_097;
+  let yoe = ( doe - doe / 1460 + doe / 36524 - doe / 146_096 ) / 365;
+  let y   = yoe + era * 400;
+  let doy = doe - ( 365 * yoe + yoe / 4 - yoe / 100 );
+  let mp  = ( 5 * doy + 2 ) / 153;
+  let d   = doy - ( 153 * mp + 2 ) / 5 + 1;
+  let m   = if mp < 10 { mp + 3 } else { mp - 9 };
+  let y   = if m <= 2 { y + 1 } else { y };
+  format!( "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", tod / 3600, ( tod % 3600 ) / 60, tod % 60 )
+}
+
+/// This host's own slug (`host_user_slug()`, `claude_profile_core`) via the one name
+/// that already exposes it publicly — the marker filename minus its `_active_` prefix
+/// (same idiom `tests/account_tests.rs` uses; `host_user_slug` itself is `pub(super)`).
+#[ must_use ]
+fn this_host_slug() -> String
+{
+  claude_profile::account::active_marker_filename()
+    .strip_prefix( "_active_" )
+    .expect( "marker filename carries the _active_ prefix" )
+    .to_string()
+}
+
+/// Write this host's own per-host volatile quota cache file directly —
+/// `cache/{host}_{user}/{name}.json` (TSK-502) — with `fetched_at` exactly `age_secs`
+/// before the real wall-clock "now", via `iso_utc_seconds_ago`.
+///
+/// Task 592's G1b bound tests (T02, T03, T04, T05, T06, T09, T11) write here rather
+/// than through the legacy embedded `{name}.json` `cache{}` block
+/// (`write_account_quota_cache`'s format): that block triggers `migrate_legacy_cache`'s
+/// one-time rewrite on the account's next successful fetch, which would make a
+/// byte-for-byte `{name}.json` comparison (T03) fail for a reason unrelated to G1b.
+///
+/// # Panics
+///
+/// Panics if the directory cannot be created or the file cannot be written.
+#[ inline ]
+pub fn write_occupied_quota_cache_aged( home : &std::path::Path, name : &str, age_secs : u64, h5_util : f64, d7_util : f64 )
+{
+  let dir = home.join( ".persistent" ).join( "claude" ).join( "credential" ).join( "cache" ).join( this_host_slug() );
+  std::fs::create_dir_all( &dir ).unwrap();
+  let cache = serde_json::json!({
+    "fetched_at": iso_utc_seconds_ago( age_secs ),
+    "five_hour": { "utilization": h5_util },
+    "seven_day": { "utilization": d7_util }
+  });
+  std::fs::write( dir.join( format!( "{name}.json" ) ), serde_json::to_string_pretty( &cache ).unwrap() + "\n" ).unwrap();
+}
+
 /// Write `owner` field into `{credential_store}/{name}.json`.
 ///
 /// Used to pre-populate ownership metadata for G5/G6/G7 gate tests.

@@ -182,15 +182,31 @@ fn clear_deepseek_tier_env_vars( live_settings_path : &Path )
 /// Feature 071 (AC-06/AC-07): sync env.ANTHROPIC_* to the switched-to account's backend.
 /// Redirect: writes `BASE_URL/AUTH_TOKEN/MODEL` from the account's own snapshot + credential
 /// file, plus Feature 073/078's Kimi-tier or DeepSeek-tier bundle when `inference_provider`
-/// matches. Anthropic: removes all three, plus both tier bundles when `env` held
-/// `ANTHROPIC_BASE_URL` (a redirect session is being left, BUG-585), then prunes the whole
-/// `env` object if now empty — `remove_env_var()` alone leaves `"env": {}` behind; this
+/// matches; its generic/untagged arm clears both tier bundles too, but (BUG-585) only when a
+/// redirect session was already active beforehand. Anthropic: removes all three, plus both
+/// tier bundles under that same prior-redirect-session condition (BUG-585), then prunes the
+/// whole `env` object if now empty — `remove_env_var()` alone leaves `"env": {}` behind; this
 /// composition lives here, not in the shared `claude_core::settings_io` formatter (see
 /// docs/feature/071 design note).
 /// Extracted out of `patch_live_state_after_switch()` (`clippy::too_many_lines`) once the
 /// number of supported inference-tier bundles grew from one (Kimi) to two.
 fn sync_backend_env_vars( live_settings_path : &Path, meta_text : &str, src : &Path, backend : AccountBackend )
 {
+  // Fix(BUG-585): captured once, before either branch's first mutation, so the Anthropic
+  //   branch's base-3 removal AND the Redirect branch's generic-provider arm share one
+  //   ownership signal for whether clp itself (not the user) previously wrote these keys.
+  // Root cause: the tier keys were removed by NAME alone, with no sign that clp wrote them —
+  //   true in the generic-provider Redirect arm (switch.rs:228-232 at filing time) exactly as
+  //   much as in the Anthropic branch; the first fix round only covered the latter.
+  // Pitfall: must be read before ANY env mutation below — the Redirect branch's own first
+  //   statement writes ANTHROPIC_BASE_URL for the NEW account, which would make a check done
+  //   after it always read true regardless of what the PREVIOUS account was.
+  let had_redirect_session = settings_io::get_setting( live_settings_path, "env" )
+    .ok()
+    .flatten()
+    .and_then( | env | settings_io::json_parse_flat_object( &env ).ok() )
+    .is_some_and( | pairs | pairs.iter().any( | ( key, _, _ ) | key == "ANTHROPIC_BASE_URL" ) );
+
   if backend == AccountBackend::Redirect
   {
     let creds_text   = std::fs::read_to_string( src ).unwrap_or_default();
@@ -215,39 +231,48 @@ fn sync_backend_env_vars( live_settings_path : &Path, meta_text : &str, src : &P
       // *other* provider's bundle after writing this one's would delete the very keys
       // just written (same key names); clearing first means the write always has the
       // last word, regardless of which keys the two tiers happen to share.
+      // BUG-585 round 3: every clear here is gated on had_redirect_session too — the
+      // Some("deepseek") arm's Kimi-clear previously ran unconditionally and could delete
+      // a user-set ANTHROPIC_DEFAULT_FABLE_MODEL (Kimi-exclusive, no DeepSeek equivalent,
+      // so write_deepseek_tier_env_vars never rewrites it). The Some("kimi") arm's
+      // DeepSeek-clear is provably inert either way (DeepSeek's keys are a strict subset
+      // of Kimi's, all rewritten by write_kimi_tier_env_vars right after) — gated anyway
+      // for uniformity with its sibling arms, not because it was independently unsafe.
       Some( "kimi" ) =>
       {
-        clear_deepseek_tier_env_vars( live_settings_path );
+        if had_redirect_session
+        {
+          clear_deepseek_tier_env_vars( live_settings_path );
+        }
         write_kimi_tier_env_vars( live_settings_path, &model );
       }
       Some( "deepseek" ) =>
       {
-        clear_kimi_tier_env_vars( live_settings_path );
+        if had_redirect_session
+        {
+          clear_kimi_tier_env_vars( live_settings_path );
+        }
         write_deepseek_tier_env_vars( live_settings_path, &model );
       }
       _ =>
       {
-        clear_kimi_tier_env_vars( live_settings_path );
-        clear_deepseek_tier_env_vars( live_settings_path );
+        // BUG-585 round 2: only clear if clp itself might have written these (prior redirect
+        // session) — a user-set key of the same name while on a plain Anthropic account must
+        // survive a switch into a generic/untagged redirect account, same as the else branch.
+        if had_redirect_session
+        {
+          clear_kimi_tier_env_vars( live_settings_path );
+          clear_deepseek_tier_env_vars( live_settings_path );
+        }
       }
     }
   }
   else
   {
-    // Fix(BUG-585): the tier bundles are clp's only while a redirect session is live, and the
-    //   redirect branch above always writes ANTHROPIC_BASE_URL alongside them. Clearing them
-    //   on every Anthropic switch deleted keys the user had set for their own sessions.
-    // Root cause: the tier keys were removed by NAME alone, with no sign that clp wrote them.
-    // Pitfall: read the marker before the base-3 removal below deletes it.
-    let leaving_redirect = settings_io::get_setting( live_settings_path, "env" )
-      .ok()
-      .flatten()
-      .and_then( | env | settings_io::json_parse_flat_object( &env ).ok() )
-      .is_some_and( | pairs | pairs.iter().any( | ( key, _, _ ) | key == "ANTHROPIC_BASE_URL" ) );
     let _ = settings_io::remove_env_var( live_settings_path, "ANTHROPIC_BASE_URL", false );
     let _ = settings_io::remove_env_var( live_settings_path, "ANTHROPIC_AUTH_TOKEN", false );
     let _ = settings_io::remove_env_var( live_settings_path, "ANTHROPIC_MODEL", false );
-    if leaving_redirect
+    if had_redirect_session
     {
       clear_kimi_tier_env_vars( live_settings_path );
       clear_deepseek_tier_env_vars( live_settings_path );

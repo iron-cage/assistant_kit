@@ -13,7 +13,7 @@ session exists. Every test is
 hermetic: storage-facing tests build their own `TempDir` tree — shared builders live in
 `storage_fixture/` — and environment-facing tests override `HOME`/`CLAUDE_HOME` to a temp
 directory, so no test reads the developer's real `~/.claude/`.
-Fourteen of the thirty-four files are bug reproducers — each documents a parse,
+Fourteen of the thirty-three files are bug reproducers — each documents a parse,
 encoding, or storage defect found in production data with 5-section root-cause documentation.
 `status_global_stats_fast_bug.rs` covers both issue-015 (performance) and issue-018 (agent
 session discovery for Claude Code v2.x format) with corner case tests for subagents/ traversal.
@@ -70,7 +70,7 @@ tests/
 
 | File | Responsibility |
 |------|----------------|
-| `append_entry_round_trip_test.rs` | Task 563: `Entry::to_json_line()`/`Session::append_entry()` write-then-read round-trip, `ContentBlock::Other`, append-only (3 sequential writes, in order) |
+| `append_entry_round_trip_test.rs` | Task 563: `Entry::to_json_line()`/`Session::append_entry()` write-then-read round-trip (user/assistant fields, `ContentBlock::Other`, multibyte/control chars), append-only (3 sequential writes, in order) |
 | `scope_test.rs` | Unit tests for `scope_for()`, `git_root_for()`, and `ClaudeScope` path computation |
 | `continuation_tests.rs` | Integration tests for `check_continuation`, `most_recent_session_id`, `most_recent_session_in_dir`, and `to_storage_path_for` |
 | `context_test.rs` | Unit tests for `ContextFold`: delta accumulation, sidechain exclusion, partial-line and truncation handling on incremental reads |

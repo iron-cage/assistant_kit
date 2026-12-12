@@ -46,19 +46,73 @@ pub( crate ) fn read_live_token( live_creds_file : &std::path::Path ) -> Option<
     .and_then( | s | crate::account::session_token( &s, "accessToken" ) )
 }
 
+/// Upper bound, in seconds, on how stale an occupied-elsewhere account's newest recorded
+/// fetch attempt may be before G1b stops skipping it (task 592).
+///
+/// Must exceed the watchdog's own tick cadence, so that an occupying host which *is*
+/// refreshing this account keeps G1b's skip in effect here: `watchdog.sh`'s default
+/// `period::180 jitter::30` (`watchdog.sh:13-14`) fires ticks every `period ± jitter`
+/// = 150-210 s (the deadline formula at `watchdog.sh:592`), and its unconditional
+/// per-tick `clp .usage only_active::1 get::status` call (`watchdog.sh:668-671`, never
+/// reduced by `stalest::`) keeps a healthy occupying host's active account's attempt
+/// timestamp advancing every tick. Cross-host visibility is bounded by that same
+/// cadence: every tick both pulls (`watchdog.sh:598`) and syncs (`tick_sync()`,
+/// `watchdog.sh:297-323`), so the worst case is one more reader-side tick (≤ 210 s)
+/// after the writer's push, not a slower separate sync schedule.
+///
+/// `600` s (10 min) clears that ≈ 210 s worst case with roughly 3× margin for jitter,
+/// an occasional slow tick, and the clock skew `docs/feature/033_quota_cache.md`'s
+/// cross-host freshness bound already allows for — while staying far below the
+/// hours-old staleness (3-4 h) that triggered this task when the occupying hosts'
+/// watchdogs were idle (an ops fix, not something this bound can or should cover).
+///
+/// A constant, not a `.usage` parameter: no Test Matrix case needs a caller-supplied
+/// value, and `max_age::` already has an established, narrower meaning — eligibility
+/// for the `stalest::` reduction, `0` = no cap — that this unconditional G1b bound
+/// must not silently inherit.
+pub( crate ) const G1B_STALENESS_BOUND_SECS : u64 = 600;
+
+/// Age in seconds of `name`'s newest recorded fetch attempt — the newest of
+/// `fetched_at`, `last_error_at` and `last_attempt_at` (BUG-591's three ranking
+/// instants) — or `u64::MAX` with no usable cache entry.
+///
+/// Shared by G1b (this module, below) and `select_stalest` (`stalest.rs`) so the two
+/// read the bound through the same condition and can't drift (task 592, C5) — the same
+/// discipline `passes_fetch_gates` already established for the rest of the fetch gates.
+pub( crate ) fn newest_attempt_age_secs(
+  credential_store : &std::path::Path,
+  name             : &str,
+  now_secs         : u64,
+) -> u64
+{
+  claude_profile_core::account::read_quota_cache( credential_store, name )
+    .and_then( | entry |
+    {
+      use claude_profile_core::account::parse_iso_utc_secs as parse;
+      let ok      = parse( &entry.fetched_at );
+      let fail    = entry.last_error_at.as_deref().and_then( parse );
+      let attempt = entry.last_attempt_at.as_deref().and_then( parse );
+      // Newest of the three instants — each one is an attempt that has already run.
+      ok.max( fail ).max( attempt )
+    } )
+    .map_or( u64::MAX, | then | now_secs.saturating_sub( then ) )
+}
+
 /// Whether `fetch_quota_for_list` takes `acct` past R1, G1, the solo gate and G1b, the gates
 /// that skip an account however `stalest::K` selected it. `select_stalest` ranks only accounts
 /// this passes, so no stalest slot goes to an account the loop would skip (BUG-583).
 ///
 /// Same order as the loop: R1 (redirect backend), G1 (not owned, decided before any token
 /// read), the solo gate (`solo::1` and not the live session here), then G1b (occupied on
-/// another machine, unless it's the live session here).
+/// another machine, unless it's the live session here or its newest attempt is past
+/// `G1B_STALENESS_BOUND_SECS` — task 592).
 pub( crate ) fn passes_fetch_gates(
   acct               : &crate::account::Account,
   credential_store   : &std::path::Path,
   occupied_elsewhere : &std::collections::HashSet< String >,
   live_token         : Option< &String >,
   solo               : bool,
+  now_secs           : u64,
 ) -> bool
 {
   if acct.backend == AccountBackend::Redirect { return false; }
@@ -66,7 +120,11 @@ pub( crate ) fn passes_fetch_gates(
   if !claude_profile_core::account::is_owned( &owner ) { return false; }
   let is_current = is_token_current( credential_store, &acct.name, live_token );
   if solo && !is_current { return false; }
-  !occupied_elsewhere.contains( &acct.name ) || is_current
+  if is_current || !occupied_elsewhere.contains( &acct.name ) { return true; }
+  // Fix(task 592): an occupied-elsewhere account is admitted once its newest attempt is
+  //   past the bound — the fetch loop's G1b will let it through to the GET path below, so
+  //   a stalest slot spent on it is no longer wasted (mirrors BUG-583's own rationale).
+  newest_attempt_age_secs( credential_store, &acct.name, now_secs ) > G1B_STALENESS_BOUND_SECS
 }
 
 /// Prepend `row` to `results` only when no entry with the same `name` is already present.
@@ -267,18 +325,37 @@ pub fn fetch_quota_for_list(
       continue;
     }
 
-    // G1b: skip HTTP for owned accounts occupied elsewhere — use cached/approximated data.
+    // G1b: skip HTTP for owned accounts occupied elsewhere, while their newest recorded
+    // attempt is inside G1B_STALENESS_BOUND_SECS — use cached/approximated data. Past the
+    // bound, fall through to the ordinary stale/cache-first/expiry-preflight/GET path below,
+    // exactly as a non-occupied account would.
     // Fix(BUG-305): occupied_elsewhere set was computed at line 74 but only used to stamp the
     //   is_occupied_elsewhere field. No gate prevented HTTP calls for these accounts.
     //   Root cause: G1 (not-owned) and solo gate existed; occupancy was recorded but not gated.
     //   Pitfall: G1b must fire AFTER is_current is resolved (token-comparison read is needed)
     //   and AFTER the solo gate (solo preempts G1b when both conditions overlap).
+    // Fix(task 592): an unconditional skip left an occupied account's row only as fresh as the
+    //   occupying host's own refreshes, with no way for this host to ever correct it.
+    //   Root cause: G1b had no age bound, so an idle occupying host (watchdog down) meant the
+    //   row stayed stale however old it got — see G1B_STALENESS_BOUND_SECS's doc for the bound.
+    //   Pitfall: read the age through newest_attempt_age_secs, the same helper select_stalest
+    //   uses — a second copy of this comparison reintroduces the drift BUG-583 already fixed.
     if !is_current && occupied_elsewhere.contains( &acct.name )
     {
-      if trace { eprintln!( "{}fetch  {}  skipped (reason: occupied elsewhere)", trace_ts(), acct.name ); }
-      let aq = approximate_quota( acct, credential_store, is_current, true, now_secs );
-      results.push( aq );
-      continue;
+      let attempt_age = newest_attempt_age_secs( credential_store, &acct.name, now_secs );
+      if attempt_age <= G1B_STALENESS_BOUND_SECS
+      {
+        if trace
+        {
+          eprintln!(
+            "{}fetch  {}  skipped (reason: occupied elsewhere) (age: {attempt_age}s)",
+            trace_ts(), acct.name,
+          );
+        }
+        let aq = approximate_quota( acct, credential_store, is_current, true, now_secs );
+        results.push( aq );
+        continue;
+      }
     }
 
     // BUG-583 — select_stalest ranks only what passes_fetch_gates admits, so no gate above skips a pick

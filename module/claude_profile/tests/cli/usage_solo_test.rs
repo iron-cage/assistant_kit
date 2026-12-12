@@ -12,6 +12,7 @@ use crate::cli_runner::{
   stdout, stderr, assert_exit,
   write_account, write_account_with_token, write_account_owner,
   write_account_quota_cache,
+  write_account_with_token_uncached, write_occupied_quota_cache_aged,
   write_live_credentials_with_token, live_active_token, require_live_api,
   FAR_FUTURE_MS,
 };
@@ -933,6 +934,10 @@ fn it256_who_true_rejected_kind_integer()
 /// # Pitfall
 /// `other_machines_active()` reads the FILE CONTENT (not filename) as the account
 /// name; the marker file must contain exactly the account name to trigger the gate.
+///
+/// Task 592 (T01) bounded this skip by the account's newest-attempt age — see
+/// `G1B_STALENESS_BOUND_SECS` — so this fixture's cache must stay inside that bound
+/// (`iso_utc_seconds_ago(30)`, not a fixed past literal) for the skip to still apply.
 #[ doc = "bug_reproducer(BUG-305)" ]
 #[ test ]
 fn mre_bug305_fetch_skips_occupied_elsewhere_with_trace()
@@ -942,9 +947,11 @@ fn mre_bug305_fetch_skips_occupied_elsewhere_with_trace()
   let credential_store = dir.path().join( ".persistent" ).join( "claude" ).join( "credential" );
 
   // Owned account with quota cache + token (so it would normally attempt HTTP).
+  // task 592 (T01): fetched_at must stay inside G1B_STALENESS_BOUND_SECS (600s) of real
+  // "now", or G1b now falls through to the live path instead of skipping.
   let acct_name = "occ@work.pro";
   write_account( dir.path(), acct_name, "max", "tier4", FAR_FUTURE_MS, false );
-  let cache = serde_json::json!({ "cache": { "fetched_at": "2026-01-01T10:00:00Z", "five_hour": { "left_pct": 30.0 } } });
+  let cache = serde_json::json!({ "cache": { "fetched_at": crate::cli_runner::iso_utc_seconds_ago( 30 ), "five_hour": { "left_pct": 30.0 } } });
   std::fs::write(
     credential_store.join( format!( "{acct_name}.json" ) ),
     serde_json::to_string_pretty( &cache ).unwrap() + "\n",
@@ -964,6 +971,12 @@ fn mre_bug305_fetch_skips_occupied_elsewhere_with_trace()
   assert!(
     err.contains( "occupied elsewhere" ) && err.contains( " · fetch  " ),
     "FT-24: G1b skip trace must contain 'occupied elsewhere' in a fetch trace line; got:\n{err}",
+  );
+
+  // task 592 (T01): the skip trace names the age it compared against the bound.
+  assert!(
+    err.lines().any( |l| l.contains( "skipped (reason: occupied elsewhere)" ) && l.contains( "(age: " ) ),
+    "T01: G1b skip trace must report the compared age; got:\n{err}",
   );
 
   // No credential-read trace for the occupied account — proves HTTP was skipped.
@@ -1077,4 +1090,269 @@ fn it272_json_exempt_from_no_color()
   let json = stdout( &out );
   assert!( json.contains( "team→x@acme.com" ), "it272: JSON must preserve the account name verbatim, got:\n{json}" );
   assert!( !json.contains( "team->x@acme.com" ), "it272: no_color must not rewrite JSON string values, got:\n{json}" );
+}
+
+// ── task 592 — G1b staleness bound for occupied-elsewhere accounts ─────────────
+
+/// T02 (task 592): an occupied-elsewhere account whose newest attempt is already past
+/// `G1B_STALENESS_BOUND_SECS` takes exactly one live GET, carrying its own stored token —
+/// the bound's whole point: an idle occupying host no longer freezes this host's view of
+/// the account forever (BUG-305's original unconditional skip did exactly that).
+#[ test ]
+fn bug592_t02_occupied_past_bound_takes_one_get()
+{
+  let dir              = TempDir::new().unwrap();
+  let home             = dir.path().to_str().unwrap();
+  let credential_store = dir.path().join( ".persistent" ).join( "claude" ).join( "credential" );
+  let server           = crate::quota_seam::QuotaSeamServer::start();
+
+  let acct_name = "stale_occ@work.pro";
+  write_account_with_token_uncached( dir.path(), acct_name, "tok-stale-occ", false );
+  write_occupied_quota_cache_aged( dir.path(), acct_name, 700, 10.0, 20.0 );
+  std::fs::write( credential_store.join( "_active_remotebox_remoteuser" ), acct_name ).unwrap();
+
+  let out = run_cs_with_env(
+    &[ ".usage", "trace::1" ],
+    &[ ( "HOME", home ), ( claude_quota::BASE_URL_ENV, server.origin() ) ],
+  );
+  assert_exit( &out, 0 );
+  let err = stderr( &out );
+  assert!(
+    !err.lines().any( |l| l.contains( acct_name ) && l.contains( "skipped (reason: occupied elsewhere)" ) ),
+    "T02: past the bound, G1b must not skip; got:\n{err}",
+  );
+
+  let gets = server.requests().iter().filter( |r| r.line.contains( "/api/oauth/usage" ) ).count();
+  assert_eq!( gets, 1, "T02: exactly one usage GET expected past the bound, got {gets}; stderr:\n{err}" );
+  assert_eq!(
+    server.bearer_tokens(), vec![ "tok-stale-occ".to_string() ],
+    "T02: the GET must carry the occupied account's own stored token",
+  );
+}
+
+/// T03 (task 592): same setup as T02 — a past-the-bound occupied account's successful live
+/// GET must never touch its credential or tracked metadata files. G2 (refresh) and G4
+/// (touch) stay closed for an occupied account regardless of G1b's bound (unchanged, out
+/// of scope); byte-for-byte comparison proves it directly (AF2), never mtime or `git status`.
+#[ test ]
+fn bug592_t03_occupied_past_bound_leaves_files_byte_identical()
+{
+  let dir              = TempDir::new().unwrap();
+  let home             = dir.path().to_str().unwrap();
+  let credential_store = dir.path().join( ".persistent" ).join( "claude" ).join( "credential" );
+  let server           = crate::quota_seam::QuotaSeamServer::start();
+
+  let acct_name = "stale_occ2@work.pro";
+  write_account_with_token_uncached( dir.path(), acct_name, "tok-stale-occ2", false );
+  write_occupied_quota_cache_aged( dir.path(), acct_name, 700, 15.0, 25.0 );
+  std::fs::write( credential_store.join( "_active_remotebox_remoteuser" ), acct_name ).unwrap();
+  let tracked_path = credential_store.join( format!( "{acct_name}.json" ) );
+  std::fs::write( &tracked_path, "{}\n" ).unwrap();
+
+  let creds_path     = credential_store.join( format!( "{acct_name}.credentials.json" ) );
+  let creds_before   = std::fs::read( &creds_path ).unwrap();
+  let tracked_before = std::fs::read( &tracked_path ).unwrap();
+
+  let out = run_cs_with_env(
+    &[ ".usage" ],
+    &[ ( "HOME", home ), ( claude_quota::BASE_URL_ENV, server.origin() ) ],
+  );
+  assert_exit( &out, 0 );
+  let gets = server.requests().iter().filter( |r| r.line.contains( "/api/oauth/usage" ) ).count();
+  assert_eq!( gets, 1, "T03: setup must reach the live path exactly once past the bound" );
+
+  // Byte-for-byte, not mtime or git status (AF2) — a refresh or touch would change these.
+  assert_eq!( std::fs::read( &creds_path ).unwrap(), creds_before, "T03: credentials file must be byte-identical (no refresh/touch)" );
+  assert_eq!( std::fs::read( &tracked_path ).unwrap(), tracked_before, "T03: tracked metadata file must be byte-identical" );
+}
+
+/// T04 (task 592, regression guard): past the bound, a locally-expired stored token still
+/// takes no GET — BUG-233's expiry pre-flight (`fetch.rs`, the `expires_at_ms` check) fires
+/// before any HTTP call, exactly as for a non-occupied account. The bound only widens which
+/// accounts reach that pre-flight; it never changes what the pre-flight itself decides.
+#[ test ]
+fn bug592_t04_occupied_past_bound_locally_expired_no_get()
+{
+  let dir              = TempDir::new().unwrap();
+  let home             = dir.path().to_str().unwrap();
+  let credential_store = dir.path().join( ".persistent" ).join( "claude" ).join( "credential" );
+  let server           = crate::quota_seam::QuotaSeamServer::start();
+
+  let acct_name = "stale_occ_expired@work.pro";
+  std::fs::create_dir_all( &credential_store ).unwrap();
+  // expiresAt in the past (ms) — BUG-233's pre-flight must catch this before any HTTP call.
+  std::fs::write(
+    credential_store.join( format!( "{acct_name}.credentials.json" ) ),
+    r#"{"oauthAccount":{"subscriptionType":"max","rateLimitTier":"default_claude_max_20x"},"expiresAt":1,"accessToken":"tok-expired-occ"}"#,
+  ).unwrap();
+  write_occupied_quota_cache_aged( dir.path(), acct_name, 700, 5.0, 5.0 );
+  std::fs::write( credential_store.join( "_active_remotebox_remoteuser" ), acct_name ).unwrap();
+
+  let out = run_cs_with_env(
+    &[ ".usage", "trace::1" ],
+    &[ ( "HOME", home ), ( claude_quota::BASE_URL_ENV, server.origin() ) ],
+  );
+  assert_exit( &out, 0 );
+  let err = stderr( &out );
+  assert!(
+    err.lines().any( |l| l.contains( acct_name ) && l.contains( "token expired (local)" ) ),
+    "T04: past the bound, a locally expired token must still hit the BUG-233 pre-flight; got:\n{err}",
+  );
+  assert_eq!(
+    server.requests().len(), 0,
+    "T04: no HTTP call at all for a locally expired token, got: {:?}", server.requests(),
+  );
+}
+
+/// T05 (task 592): past the bound, a GET that answers 401 still counts as one attempt —
+/// `write_quota_cache_attempt` (BUG-591) stamps `last_attempt_at` on any failure, so the
+/// second invocation's newest-attempt age is back inside the bound and G1b skips again.
+/// BUG-296 keeps a 401 result un-cached (`cached: false`, no `fallback_reason`) — this
+/// asserts only the seam-log GET count the Acceptance Criteria require (AF1), never the
+/// render-layer detail BUG-296 already governs and this task does not touch.
+#[ test ]
+fn bug592_t05_occupied_past_bound_401_then_skips_again()
+{
+  let dir              = TempDir::new().unwrap();
+  let home             = dir.path().to_str().unwrap();
+  let credential_store = dir.path().join( ".persistent" ).join( "claude" ).join( "credential" );
+  let server           = crate::quota_seam::QuotaSeamServer::start_with_statuses( &[ ( "tok-occ-401", 401 ) ] );
+
+  let acct_name = "occ_401@work.pro";
+  write_account_with_token_uncached( dir.path(), acct_name, "tok-occ-401", false );
+  write_occupied_quota_cache_aged( dir.path(), acct_name, 700, 10.0, 10.0 );
+  std::fs::write( credential_store.join( "_active_remotebox_remoteuser" ), acct_name ).unwrap();
+
+  let out1 = run_cs_with_env( &[ ".usage" ], &[ ( "HOME", home ), ( claude_quota::BASE_URL_ENV, server.origin() ) ] );
+  assert_exit( &out1, 0 );
+  let gets_after_first = server.requests().iter().filter( |r| r.line.contains( "/api/oauth/usage" ) ).count();
+  assert_eq!( gets_after_first, 1, "T05: first invocation past the bound must GET exactly once" );
+
+  let out2 = run_cs_with_env( &[ ".usage" ], &[ ( "HOME", home ), ( claude_quota::BASE_URL_ENV, server.origin() ) ] );
+  assert_exit( &out2, 0 );
+  let gets_after_second = server.requests().iter().filter( |r| r.line.contains( "/api/oauth/usage" ) ).count();
+  assert_eq!(
+    gets_after_second, gets_after_first,
+    "T05: second invocation must add no new usage GET — the failed attempt is now inside the bound",
+  );
+}
+
+/// T06 (task 592): past the bound, a GET that answers 429 also counts as one attempt — same
+/// attempt-stamping mechanism as T05 (BUG-591), with the rate-limited status instead of 401.
+#[ test ]
+fn bug592_t06_occupied_past_bound_429_then_skips_again()
+{
+  let dir              = TempDir::new().unwrap();
+  let home             = dir.path().to_str().unwrap();
+  let credential_store = dir.path().join( ".persistent" ).join( "claude" ).join( "credential" );
+  let server           = crate::quota_seam::QuotaSeamServer::start_rate_limiting( &[ "tok-occ-429" ] );
+
+  let acct_name = "occ_429@work.pro";
+  write_account_with_token_uncached( dir.path(), acct_name, "tok-occ-429", false );
+  write_occupied_quota_cache_aged( dir.path(), acct_name, 700, 10.0, 10.0 );
+  std::fs::write( credential_store.join( "_active_remotebox_remoteuser" ), acct_name ).unwrap();
+
+  let out1 = run_cs_with_env( &[ ".usage" ], &[ ( "HOME", home ), ( claude_quota::BASE_URL_ENV, server.origin() ) ] );
+  assert_exit( &out1, 0 );
+  let gets_after_first = server.requests().iter().filter( |r| r.line.contains( "/api/oauth/usage" ) ).count();
+  assert_eq!( gets_after_first, 1, "T06: first invocation past the bound must GET exactly once" );
+
+  let out2 = run_cs_with_env( &[ ".usage" ], &[ ( "HOME", home ), ( claude_quota::BASE_URL_ENV, server.origin() ) ] );
+  assert_exit( &out2, 0 );
+  let gets_after_second = server.requests().iter().filter( |r| r.line.contains( "/api/oauth/usage" ) ).count();
+  assert_eq!(
+    gets_after_second, gets_after_first,
+    "T06: second invocation must add no new usage GET — the failed attempt is now inside the bound",
+  );
+}
+
+/// T09 (task 592): the exact bound comparison — `bound - 60s` must still skip (0 GETs),
+/// `bound + 60s` must not (1 GET). Proves the comparison direction on the right operands
+/// (AF3): an ignored or inverted bound could still pass either side alone, never both.
+#[ test ]
+fn bug592_t09_boundary_pair_minus_and_plus_60s()
+{
+  let dir              = TempDir::new().unwrap();
+  let home             = dir.path().to_str().unwrap();
+  let credential_store = dir.path().join( ".persistent" ).join( "claude" ).join( "credential" );
+  let server           = crate::quota_seam::QuotaSeamServer::start();
+
+  let inside_name  = "occ_inside@work.pro";
+  let outside_name = "occ_outside@work.pro";
+  write_account_with_token_uncached( dir.path(), inside_name, "tok-inside", false );
+  write_account_with_token_uncached( dir.path(), outside_name, "tok-outside", false );
+  write_occupied_quota_cache_aged( dir.path(), inside_name, 540, 10.0, 10.0 );  // bound(600) - 60
+  write_occupied_quota_cache_aged( dir.path(), outside_name, 660, 10.0, 10.0 ); // bound(600) + 60
+  std::fs::write( credential_store.join( "_active_hostb_userb" ), inside_name ).unwrap();
+  std::fs::write( credential_store.join( "_active_hostc_userc" ), outside_name ).unwrap();
+
+  let out = run_cs_with_env( &[ ".usage" ], &[ ( "HOME", home ), ( claude_quota::BASE_URL_ENV, server.origin() ) ] );
+  assert_exit( &out, 0 );
+
+  let inside_gets = server.requests().iter()
+    .filter( |r| r.line.contains( "/api/oauth/usage" ) && r.bearer.as_deref() == Some( "tok-inside" ) )
+    .count();
+  let outside_gets = server.requests().iter()
+    .filter( |r| r.line.contains( "/api/oauth/usage" ) && r.bearer.as_deref() == Some( "tok-outside" ) )
+    .count();
+  assert_eq!( inside_gets, 0, "T09: bound-60s must still skip (0 GETs)" );
+  assert_eq!( outside_gets, 1, "T09: bound+60s must not skip (1 GET)" );
+}
+
+/// T10 (task 592, regression guard): G1 (not owned) skips the GET at any cache age —
+/// occupancy and the bound never apply, because G1 fires first and this account never
+/// reaches G1b at all.
+#[ test ]
+fn bug592_t10_not_owned_any_age_no_get()
+{
+  let dir    = TempDir::new().unwrap();
+  let home   = dir.path().to_str().unwrap();
+  let server = crate::quota_seam::QuotaSeamServer::start();
+
+  let acct_name = "not_owned_stale@work.pro";
+  write_account_with_token_uncached( dir.path(), acct_name, "tok-not-owned", false );
+  write_account_owner( dir.path(), acct_name, "other@remote" );
+  write_occupied_quota_cache_aged( dir.path(), acct_name, 6 * 3600, 10.0, 10.0 );
+
+  let out = run_cs_with_env(
+    &[ ".usage", "trace::1" ],
+    &[ ( "HOME", home ), ( claude_quota::BASE_URL_ENV, server.origin() ) ],
+  );
+  assert_exit( &out, 0 );
+  let err = stderr( &out );
+  assert!(
+    err.lines().any( |l| l.contains( acct_name ) && l.contains( "skipped (reason: not owned)" ) ),
+    "T10: G1 must still skip a non-owned account regardless of cache age; got:\n{err}",
+  );
+  assert_eq!( server.requests().len(), 0, "T10: no HTTP call for a non-owned account" );
+}
+
+/// T11 (task 592, regression guard): `solo::1` preempts G1b entirely — a past-the-bound
+/// occupied account still takes no GET when it is not the live session here (Feature 061).
+/// The bound only widens G1b's own admission; it never reaches an account the solo gate
+/// has already excluded.
+#[ test ]
+fn bug592_t11_solo_preempts_g1b_past_the_bound()
+{
+  let dir              = TempDir::new().unwrap();
+  let home             = dir.path().to_str().unwrap();
+  let credential_store = dir.path().join( ".persistent" ).join( "claude" ).join( "credential" );
+  let server           = crate::quota_seam::QuotaSeamServer::start();
+
+  let acct_name = "occ_solo@work.pro";
+  write_account_with_token_uncached( dir.path(), acct_name, "tok-occ-solo", false );
+  write_occupied_quota_cache_aged( dir.path(), acct_name, 700, 10.0, 10.0 );
+  std::fs::write( credential_store.join( "_active_remotebox_remoteuser" ), acct_name ).unwrap();
+
+  // No live session here at all, so solo::1 excludes every account including this one.
+  let out = run_cs_with_env(
+    &[ ".usage", "solo::1" ],
+    &[ ( "HOME", home ), ( claude_quota::BASE_URL_ENV, server.origin() ) ],
+  );
+  assert_exit( &out, 0 );
+  assert_eq!(
+    server.requests().len(), 0,
+    "T11: solo::1 must preempt G1b even past the bound — no HTTP call at all, got: {:?}",
+    server.requests(),
+  );
 }
