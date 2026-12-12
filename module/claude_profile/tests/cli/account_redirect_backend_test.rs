@@ -26,7 +26,7 @@
 //! | T22 | `t22_usage_text_redirect_row_compact_note_no_question_mark`  | BUG-538: text table shows compact `(redirect)` + `—` renews (no 40-char note, no `?`); TSV keeps full reason | P |
 //! | T23 | `t23_usage_sub_and_get_fields_redirect_known_absence`        | BUG-540: `cols::+sub` cell (text+TSV) and `get::sub`/`get::renews` emit `—`, never `?`, on a redirect row | P |
 //! | MRE | `mre_bug549_bare_save_preserves_redirect_account`            | BUG-549 / 071 AC-19: bare save (no `backend::`/`preset::`) on a stored-redirect target skips — record intact, static key intact, loud notice | P |
-//! | MRE | `mre_bug554_mutating_save_on_redirect_target_is_not_swallowed` | BUG-554 / 071 AC-19: a save carrying a mutation (`api_key::`, `tags::`) on a stored-redirect target is rejected, never skipped; bare save still skips | N |
+//! | MRE | `mre_bug554_mutating_save_on_redirect_target_is_not_swallowed` | BUG-554 / 071 AC-19: a save carrying a mutation (`api_key::`, `host::`) on a stored-redirect target is rejected, never skipped; bare save still skips | N |
 //! | T24 | `t24_save_preset_deepseek_fills_backend_base_url_and_inference_provider` | Feature 078/AC-06: `preset::deepseek` defaults backend/base_url/inference_provider | P |
 //! | T25 | `t25_save_preset_deepseek_explicit_base_url_overrides_default` | Feature 078/AC-07: explicit `base_url::` wins over `preset::deepseek`'s default | P |
 //! | T26 | `t26_save_preset_deepseek_with_explicit_backend_anthropic_does_not_force_redirect_fields` | Feature 078/AC-08: explicit `backend::anthropic` wins — preset does not force base_url/inference_provider | P |
@@ -1091,19 +1091,21 @@ fn mre_bug554_mutating_save_on_redirect_target_is_not_swallowed()
   // 2. A mutator that is legal on an anthropic save and so has no rejection of its own —
   //    the gate must stop it here rather than let it default to anthropic and ride AC-15's
   //    delete-and-rewrite (which is BUG-549's destruction, reached by another door).
-  let tagged = run_cs_with_env(
-    &[ ".account.save", "name::kimi", "tags::work" ],
+  //    (task 534: `tags::` — the original example param here — was removed along with the
+  //    tag system; `host::` is now the gate's own remaining example of this case.)
+  let rehosted = run_cs_with_env(
+    &[ ".account.save", "name::kimi", "host::relocated" ],
     &[ ( "HOME", home ) ],
   );
-  assert_exit( &tagged, 1 );
-  let tagged_msg = format!( "{}{}", stdout( &tagged ), stderr( &tagged ) );
+  assert_exit( &rehosted, 1 );
+  let rehosted_msg = format!( "{}{}", stdout( &rehosted ), stderr( &rehosted ) );
   assert!(
-    !tagged_msg.contains( "skip" ),
-    "BUG-554: a tags:: write must not be swallowed by the AC-19 skip, got:\n{tagged_msg}",
+    !rehosted_msg.contains( "skip" ),
+    "BUG-554: a host:: write must not be swallowed by the AC-19 skip, got:\n{rehosted_msg}",
   );
   assert!(
-    tagged_msg.contains( "tags::" ) && tagged_msg.contains( "backend::" ),
-    "BUG-554: the refusal must name the offending param and the missing backend::, got:\n{tagged_msg}",
+    rehosted_msg.contains( "host::" ) && rehosted_msg.contains( "backend::" ),
+    "BUG-554: the refusal must name the offending param and the missing backend::, got:\n{rehosted_msg}",
   );
 
   // 3. Neither rejection may have written anything — the redirect record is intact and the
@@ -1120,6 +1122,10 @@ fn mre_bug554_mutating_save_on_redirect_target_is_not_swallowed()
   assert_eq!(
     meta[ "redirect_model" ], serde_json::json!( "kimi-k3" ),
     "BUG-554: a rejected save must not destroy redirect_model, got:\n{meta}",
+  );
+  assert!(
+    meta.get( "host" ).is_none_or( serde_json::Value::is_null ),
+    "BUG-554: the rejected host:: write (case 2) must not have landed, got:\n{meta}",
   );
   let creds_text = std::fs::read_to_string( credentials_path( dir.path(), "kimi" ) ).unwrap();
   assert!(
