@@ -301,7 +301,6 @@ fn test_mre_bug218_fetch_all_quota_no_duplicate_synthetic_row()
     claim_lock : false, reserve : false,
     org_created_at       : None,
     inference_provider   : String::new(),
-    tags : Vec::new(),
   };
   let mut results = vec![ stored_row ];
 
@@ -326,7 +325,6 @@ fn test_mre_bug218_fetch_all_quota_no_duplicate_synthetic_row()
     claim_lock : false, reserve : false,
     org_created_at       : None,
     inference_provider   : String::new(),
-    tags : Vec::new(),
   };
 
   // Fix(BUG-218): guarded injection — only insert when name is absent from results.
@@ -571,7 +569,6 @@ fn ft04_non_owned_uses_cache_not_http()
     host              : String::new(),
     role              : String::new(),
     owner             : String::new(),
-    tags              : Vec::new(),
     is_owned          : true,
     claim_lock        : false,
     reserve           : false,
@@ -664,7 +661,6 @@ fn t500_03_fallback_renders_from_local_cache_only()
     host              : String::new(),
     role              : String::new(),
     owner             : String::new(),
-    tags              : Vec::new(),
     is_owned          : true,
     claim_lock        : false,
     reserve           : false,
@@ -736,7 +732,6 @@ fn t500_04_non_owner_no_cache_degrades_without_tracked_write()
     host              : String::new(),
     role              : String::new(),
     owner             : String::new(),
-    tags              : Vec::new(),
     is_owned          : true,
     claim_lock        : false,
     reserve           : false,
@@ -809,7 +804,6 @@ fn ft14_071_redirect_backend_produces_placeholder_no_http()
     host              : String::new(),
     role              : String::new(),
     owner             : String::new(),
-    tags              : Vec::new(),
     is_owned          : true,
     claim_lock        : false,
     reserve           : false,
@@ -893,7 +887,6 @@ fn ft14b_071_redirect_checked_before_not_owned_gate()
     host              : String::new(),
     role              : String::new(),
     owner             : String::new(),
-    tags              : Vec::new(),
     is_owned          : true,
     claim_lock        : false,
     reserve           : false,
@@ -1011,7 +1004,6 @@ fn mre_bug537_redirect_account_is_current_when_token_matches_live()
     host              : String::new(),
     role              : String::new(),
     owner             : String::new(),
-    tags              : Vec::new(),
     is_owned          : true,
     claim_lock        : false,
     reserve           : false,
@@ -1164,7 +1156,6 @@ fn mre_bug327_cache_first_surfaces_org_created_at()
     host              : String::new(),
     role              : String::new(),
     owner             : String::new(),
-    tags              : Vec::new(),
     is_owned          : true,
     claim_lock        : false,
     reserve           : false,
@@ -1270,7 +1261,6 @@ fn ft06_072_fetch_threads_inference_provider_and_defaults_empty_when_missing()
     host              : String::new(),
     role              : String::new(),
     owner             : String::new(),
-    tags              : Vec::new(),
     is_owned          : true,
     claim_lock        : false,
     reserve           : false,

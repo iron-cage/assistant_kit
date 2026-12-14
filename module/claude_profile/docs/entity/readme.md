@@ -267,7 +267,7 @@ Those generic retirements were previously excluded from both tables, which made 
 | schema | 006 | Session Settings (`~/.claude/settings.json`) | [schema/006_settings_json.md](../schema/006_settings_json.md) |
 | schema | 007 | Claude State (`~/.claude.json`) | [schema/007_claude_json.md](../schema/007_claude_json.md) |
 | schema | 008 | CLR Prefs (`~/.clr/prefs.json`) — **DEPRECATED**, retired by task 410 in favour of `~/.clr/config.toml` | [schema/008_clr_prefs_json.md](../schema/008_clr_prefs_json.md) |
-| schema | 009 | Identity Filter (`_filter_{machine}_{user}`) | [schema/009_identity_filter_json.md](../schema/009_identity_filter_json.md) |
+| schema | 009 | Identity Filter (`_filter_{machine}_{user}`) — **REMOVED**, retired by task 535 in favour of `claim_lock` (Feature 070) | [schema/009_identity_filter_json.md](../schema/009_identity_filter_json.md) |
 | algorithm | 001 | Touch Model Selection | [algorithm/001_touch_model_selection.md](../algorithm/001_touch_model_selection.md) |
 | algorithm | 002 | Session Model Override | [algorithm/002_session_model_override.md](../algorithm/002_session_model_override.md) |
 | algorithm | 003 | Quota Status Groups | [algorithm/003_quota_status_groups.md](../algorithm/003_quota_status_groups.md) |
@@ -300,8 +300,8 @@ Those generic retirements were previously excluded from both tables, which made 
 | pattern | 001 | Grouped Column-Aligned Help Rendering | [pattern/001_grouped_help_rendering.md](../pattern/001_grouped_help_rendering.md) |
 | type | 001 | Account | [type/001_account.md](../type/001_account.md) |
 | type | 002 | Identity | [type/002_identity.md](../type/002_identity.md) |
-| type | 003 | Tag | [type/003_tag.md](../type/003_tag.md) |
-| type | 004 | Tag Filter | [type/004_tag_filter.md](../type/004_tag_filter.md) |
+| type | 003 | Tag — **REMOVED**, retired by task 535 in favour of `claim_lock` (Feature 070) | [type/003_tag.md](../type/003_tag.md) |
+| type | 004 | Tag Filter — **REMOVED**, retired by task 535 in favour of `claim_lock` (Feature 070) | [type/004_tag_filter.md](../type/004_tag_filter.md) |
 | type | 005 | Provider | [type/005_provider.md](../type/005_provider.md) |
 | type | 006 | Backend | [type/006_backend.md](../type/006_backend.md) |
 | type | 007 | Preset | [type/007_preset.md](../type/007_preset.md) |

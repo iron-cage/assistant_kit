@@ -28,4 +28,4 @@
 | 006 | [Session Settings (`~/.claude/settings.json`)](006_settings_json.md) | Fields in `settings.json` that `clp` reads or writes | ✅ |
 | 007 | [Claude State (`~/.claude.json`)](007_claude_json.md) | Fields in `~/.claude.json` that `clp` reads or writes (`oauthAccount` patched on `.account.use`) | ✅ |
 | 008 | [CLR Preferences (`~/.clr/prefs.json`)](008_clr_prefs_json.md) | **Deprecated** — subprocess model preference and other clr runtime prefs formerly written/read by `clp .model.select`; superseded by `~/.clr/config.toml`'s `model` key via `clp .model scope::subprocess` (Feature 035) | ❌ |
-| 009 | [Identity Filter (`_filter_{machine}_{user}`)](009_identity_filter_json.md) | Per-Identity include/exclude tag-set filter file constraining automatic account selection (Gate 11) | ✅ |
+| 009 | [Identity Filter (`_filter_{machine}_{user}`)](009_identity_filter_json.md) | **REMOVED** (task 535) — per-Identity include/exclude tag-set filter file; superseded by `claim_lock` (Feature 070) | ❌ |

@@ -583,7 +583,6 @@ pub fn account_save_routine( cmd : VerifiedCommand, _ctx : ExecutionContext ) ->
   crate::account::save(
     &name, &credential_store, &paths, true, creds_bytes, Some( &host_val ), None, None,
     backend, base_url_val.as_deref(), redirect_model_val.as_deref(), inference_provider_val.as_deref(),
-    None,
   )
     .map_err( |e| io_err_to_error_data( &e, "account save" ) )?;
 

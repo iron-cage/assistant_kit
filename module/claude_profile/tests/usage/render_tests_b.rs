@@ -46,7 +46,6 @@ fn test_ft29_009_footer_session_effort_display()
         claim_lock            : false,
         reserve               : false,
         inference_provider    : String::new(),
-        tags : Vec::new(),
               org_created_at : None,
       },
       AccountQuota
@@ -75,7 +74,6 @@ fn test_ft29_009_footer_session_effort_display()
         claim_lock            : false,
         reserve               : false,
         inference_provider    : String::new(),
-        tags : Vec::new(),
               org_created_at : None,
       },
       AccountQuota
@@ -104,7 +102,6 @@ fn test_ft29_009_footer_session_effort_display()
         claim_lock            : false,
         reserve               : false,
         inference_provider    : String::new(),
-        tags : Vec::new(),
               org_created_at : None,
       },
     ]
@@ -557,7 +554,6 @@ fn cc_no_current_account_uses_legacy_footer()
       claim_lock            : false,
       reserve               : false,
       inference_provider    : String::new(),
-      tags : Vec::new(),
           org_created_at : None,
     }
   };
@@ -611,7 +607,6 @@ fn cc_effort_only_footer_shows_effort_without_model()
       claim_lock            : false,
       reserve               : false,
       inference_provider    : String::new(),
-      tags : Vec::new(),
           org_created_at : None,
     }
   };

@@ -57,6 +57,9 @@
 //! | `mre_bug222_switch_account_clears_model_when_no_snapshot` | switch_account() absent snapshot → removes model from live settings |
 //! | `m8_lock_store_blocks_second_holder_until_release` | Audit M8: a second lock_store() on the same store blocks until the first holder drops — mutual exclusion direction |
 //! | `m8_lock_store_release_frees_reacquire_and_names_lockfile` | Audit M8: after drop the lock is immediately reacquirable (release direction), and the lock file is the gitignored `-store.lock` |
+//! | `t535_legacy_tags_key_is_tolerated_on_load` | T1 (task 535): `{name}.json` with a legacy `"tags":[...]` key → `list()` loads it, every other field intact |
+//! | `t535_stray_filter_file_does_not_disturb_list` | T2 (task 535): stray `_filter_{host}_{user}` file beside the store → `list()` result identical to the no-file case |
+//! | `t535_save_writes_no_tags_key` | T3 (task 535): `save()` a fully-populated Redirect account → raw `{name}.json` text carries no `tags` key |
 
 use tempfile::TempDir;
 use claude_profile_core::account;
@@ -181,7 +184,7 @@ fn mre_bug_582_save_refuses_session_another_slot_holds()
 
   let err = account::save(
     "alice@example.com", &store, &paths, true, None, None, None, None,
-    account::AccountBackend::Anthropic, None, None, None, None,
+    account::AccountBackend::Anthropic, None, None, None,
   ).expect_err( "save() must refuse bob's live session under alice's name" );
 
   assert!(
@@ -262,7 +265,7 @@ fn bug_582_guard_allows_own_slot_and_unheld_session()
   let paths = ClaudePaths::with_home( tmp.path() );
   let save  = | name : &str | account::save(
     name, &store, &paths, true, None, None, None, None,
-    account::AccountBackend::Anthropic, None, None, None, None,
+    account::AccountBackend::Anthropic, None, None, None,
   );
 
   write_live_session( tmp.path(), &bob );
@@ -289,7 +292,7 @@ fn bug_582_live_redirect_key_matched_by_access_token()
   let paths = ClaudePaths::with_home( tmp.path() );
   account::save(
     "kimi", &store, &paths, false, Some( b"key-kimi" ), None, None, None,
-    account::AccountBackend::Redirect, Some( "http://127.0.0.1:9" ), Some( "m1" ), None, None,
+    account::AccountBackend::Redirect, Some( "http://127.0.0.1:9" ), Some( "m1" ), None,
   ).expect( "a redirect save must succeed" );
   // `.account.use name::kimi` installs the slot's file as the live one, byte for byte.
   let kimi = std::fs::read_to_string( store.join( "kimi.credentials.json" ) ).unwrap();
@@ -302,7 +305,7 @@ fn bug_582_live_redirect_key_matched_by_access_token()
   );
   let err = account::save(
     "alice@example.com", &store, &paths, false, None, None, None, None,
-    account::AccountBackend::Anthropic, None, None, None, None,
+    account::AccountBackend::Anthropic, None, None, None,
   ).expect_err( "save() must refuse kimi's live key under alice's name" );
   assert!(
     err.to_string().contains( "already saved as 'kimi'" ),
@@ -325,7 +328,7 @@ fn bug_582_resave_keeps_slot_identity_when_claude_json_names_another()
   let paths = ClaudePaths::with_home( tmp.path() );
   let save  = | name : &str | account::save(
     name, &store, &paths, true, None, None, None, None,
-    account::AccountBackend::Anthropic, None, None, None, None,
+    account::AccountBackend::Anthropic, None, None, None,
   );
   let claude_json_names = | email : &str |
   {
@@ -402,7 +405,7 @@ fn test_mre_bug211_save_false_leaves_marker_unchanged()
 
   let paths = ClaudePaths::with_home( tmp.path() );
 
-  account::save( "alice@test.com", &store, &paths, false, None, None, None, None, account::AccountBackend::Anthropic, None, None, None, None ).unwrap();
+  account::save( "alice@test.com", &store, &paths, false, None, None, None, None, account::AccountBackend::Anthropic, None, None, None ).unwrap();
 
   let marker = store.join( account::active_marker_filename() );
   assert!(
@@ -522,7 +525,7 @@ fn as_save_writes_active_marker()
 
   let paths = ClaudePaths::with_home( tmp.path() );
 
-  account::save( "alice@acme.com", &store, &paths, true, None, None, None, None, account::AccountBackend::Anthropic, None, None, None, None ).unwrap();
+  account::save( "alice@acme.com", &store, &paths, true, None, None, None, None, account::AccountBackend::Anthropic, None, None, None ).unwrap();
 
   let marker_name = account::active_marker_filename();
   let active = std::fs::read_to_string( store.join( &marker_name ) )
@@ -588,7 +591,7 @@ fn mre_bug222_save_captures_model_to_settings_snapshot()
   std::fs::write( dot_claude.join( "settings.json" ), r#"{"model":"claude-opus-4-5","theme":"dark"}"# ).unwrap();
 
   let paths = ClaudePaths::with_home( tmp.path() );
-  account::save( "alice@test.com", &store, &paths, false, None, None, None, None, account::AccountBackend::Anthropic, None, None, None, None ).unwrap();
+  account::save( "alice@test.com", &store, &paths, false, None, None, None, None, account::AccountBackend::Anthropic, None, None, None ).unwrap();
 
   let snap_path = store.join( "alice@test.com.json" );
   assert!( snap_path.exists(), "save() must create {{name}}.json when model is present in live settings" );
@@ -624,7 +627,7 @@ fn mre_bug222_save_no_model_does_not_write_settings_snapshot()
   let paths = ClaudePaths::with_home( tmp.path() );
   account::save(
     "bob@test.com", &store, &paths, false, None, None, None, None,
-    account::AccountBackend::Anthropic, None, None, None, None,
+    account::AccountBackend::Anthropic, None, None, None,
   ).unwrap();
 
   let snap_content = std::fs::read_to_string( store.join( "bob@test.com.json" ) )
@@ -824,7 +827,7 @@ fn save_writes_credential_file_owner_only()
   std::fs::write( &dest, r#"{"accessToken":"old"}"# ).unwrap();
   std::fs::set_permissions( &dest, std::fs::Permissions::from_mode( 0o644 ) ).unwrap();
 
-  account::save( "alice@test.com", &store, &paths, false, None, None, None, None, account::AccountBackend::Anthropic, None, None, None, None ).unwrap();
+  account::save( "alice@test.com", &store, &paths, false, None, None, None, None, account::AccountBackend::Anthropic, None, None, None ).unwrap();
 
   let mode = std::fs::metadata( &dest ).unwrap().permissions().mode() & 0o777;
   assert_eq!( mode, 0o600, "store credential file must be 0600, got {mode:o}" );
@@ -911,4 +914,111 @@ fn bug_582_mcp_entries_never_identify_the_session()
   assert_eq!( account::session_token( redirect, "accessToken" ).as_deref(), Some( "sk-key" ) );
   let logged_out = r#"{"mcpOAuth":{"srv":{"refreshToken":"mcp-rt"}}}"#;
   assert_eq!( account::session_token( logged_out, "refreshToken" ), None );
+}
+
+// ── T1-T3: Tags/Filter Domain Removal (task 535) ───────────────────────────────
+
+/// T1 (task 535, AC-03/C-03/AF-01): an account `{name}.json` synced from store history
+/// before this removal can still carry a legacy `"tags": [...]` key. `list()` must load
+/// the account without error, with every other field intact — the manual `parse_*_field`
+/// helpers look up each field by its own name and simply never read `tags` any more; an
+/// unread extra key is not a parse failure. Proves tolerance that already existed by
+/// construction, per the task's own Goal — this test adds no new tolerance code.
+#[ test ]
+fn t535_legacy_tags_key_is_tolerated_on_load()
+{
+  let tmp   = TempDir::new().unwrap();
+  let store = tmp.path();
+  write_credentials_file( store, "alice@example.com" );
+  let meta = store.join( "alice@example.com.json" );
+  std::fs::write(
+    &meta,
+    r#"{"tags":["dev"],"emailAddress":"alice@example.com","displayName":"Alice","host":"devbox","role":"member","owner":"alice@example.com","backend":"anthropic"}"#,
+  ).unwrap();
+  // AF-01: assert the legacy artifact exists before the operation under test.
+  assert!( meta.exists(), "T1: legacy-tags metadata file must exist before list()" );
+  assert!(
+    std::fs::read_to_string( &meta ).unwrap().contains( "\"tags\"" ),
+    "T1: fixture must actually carry the legacy tags key",
+  );
+
+  let accounts = account::list( store ).unwrap();
+  assert_eq!( accounts.len(), 1, "T1: the account must load despite the stray tags key" );
+  let alice = &accounts[ 0 ];
+  assert_eq!( alice.name, "alice@example.com" );
+  assert_eq!( alice.email, "alice@example.com" );
+  assert_eq!( alice.display_name, "Alice" );
+  assert_eq!( alice.host, "devbox" );
+  assert_eq!( alice.role, "member" );
+  assert_eq!( alice.owner, "alice@example.com" );
+  assert_eq!( alice.backend, account::AccountBackend::Anthropic );
+}
+
+/// T2 (task 535, AC-03/C-03/AF-01): a stray `_filter_{host}_{user}` file — Feature 076's
+/// per-identity tag filter, left behind on disk from before this removal — must not
+/// disturb `list()` or any other store scan. `credential_stem()` only recognizes
+/// `*.credentials.json` suffixes, so a `_filter_*` file was already skipped by
+/// construction; this test pins that as proven behavior now that `filter.rs`'s own
+/// reader is gone too.
+#[ test ]
+fn t535_stray_filter_file_does_not_disturb_list()
+{
+  let tmp   = TempDir::new().unwrap();
+  let store = tmp.path();
+  write_credentials_file( store, "alice@example.com" );
+  std::fs::write( store.join( "alice@example.com.json" ), r#"{"emailAddress":"alice@example.com"}"# ).unwrap();
+
+  let baseline = account::list( store ).unwrap();
+
+  let filter_file = store.join( "_filter_w003_user1" );
+  std::fs::write( &filter_file, r#"{"include":["dev"],"exclude":[]}"# ).unwrap();
+  // AF-01: assert the legacy artifact exists before the operation under test.
+  assert!( filter_file.exists(), "T2: stray filter file must exist before list()" );
+
+  let with_stray_file = account::list( store ).unwrap();
+  assert_eq!(
+    with_stray_file.len(), baseline.len(),
+    "T2: a stray _filter_* file must not change how many accounts list() finds",
+  );
+  assert_eq!(
+    format!( "{with_stray_file:?}" ), format!( "{baseline:?}" ),
+    "T2: scan result must be identical to the no-file case",
+  );
+}
+
+/// T3 (task 535, AC-02/AC-03/AF-03): `save()`'s `{name}.json` write-through must never
+/// write a `tags` key again. Asserted against the raw JSON text on disk (AF-03) — a
+/// struct without the field would trivially "pass" even if the key were still written.
+/// Uses a `Redirect` backend so the fully-populated fixture needs no faked live session
+/// (`~/.claude/.credentials.json`) — `base_url`/`redirect_model` are Redirect-only writes.
+#[ test ]
+fn t535_save_writes_no_tags_key()
+{
+  let tmp   = TempDir::new().unwrap();
+  let store = tmp.path().join( "store" );
+  let paths = ClaudePaths::with_home( tmp.path() );
+
+  account::save(
+    "alice@example.com", &store, &paths, false,
+    Some( b"sk-redirect-key" ), Some( "devbox" ), Some( "member" ), Some( "alice@example.com" ),
+    account::AccountBackend::Redirect, Some( "https://foreign.example.com" ), Some( "model-x" ), Some( "openai" ),
+  ).unwrap();
+
+  let meta = store.join( "alice@example.com.json" );
+  assert!( meta.exists(), "T3: save() must create {{name}}.json" );
+  let raw = std::fs::read_to_string( &meta ).unwrap();
+
+  // Fully-populated: every save()-writable field for a Redirect account is present —
+  // proves the absent "tags" key below isn't vacuous (an empty object trivially lacks
+  // every key).
+  assert!( raw.contains( "\"backend\"" ) && raw.contains( "redirect" ), "T3 sanity: {raw}" );
+  assert!( raw.contains( "\"base_url\"" ) && raw.contains( "foreign.example.com" ), "T3 sanity: {raw}" );
+  assert!( raw.contains( "\"redirect_model\"" ) && raw.contains( "model-x" ), "T3 sanity: {raw}" );
+  assert!( raw.contains( "\"host\"" ) && raw.contains( "devbox" ), "T3 sanity: {raw}" );
+  assert!( raw.contains( "\"role\"" ) && raw.contains( "member" ), "T3 sanity: {raw}" );
+  assert!( raw.contains( "\"owner\"" ) && raw.contains( "alice@example.com" ), "T3 sanity: {raw}" );
+  assert!( raw.contains( "\"inference_provider\"" ) && raw.contains( "openai" ), "T3 sanity: {raw}" );
+
+  // AF-03: assert against the raw JSON text, not a re-parsed struct.
+  assert!( !raw.contains( "\"tags\"" ), "T3: raw JSON must carry no tags key: {raw}" );
 }

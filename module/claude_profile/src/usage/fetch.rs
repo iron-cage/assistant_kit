@@ -250,7 +250,6 @@ pub fn fetch_quota_for_list(
         claim_lock            : acct.claim_lock,
         reserve               : acct.reserve,
         inference_provider    : acct.inference_provider.clone(),
-        tags                  : acct.tags.clone(),
       } );
       continue;
     }
@@ -301,7 +300,6 @@ pub fn fetch_quota_for_list(
         claim_lock            : acct.claim_lock,
         reserve               : acct.reserve,
         inference_provider    : acct.inference_provider.clone(),
-        tags                  : acct.tags.clone(),
       } );
       continue;
     }
@@ -417,7 +415,6 @@ pub fn fetch_quota_for_list(
         claim_lock            : acct.claim_lock,
         reserve               : acct.reserve,
         inference_provider    : acct.inference_provider.clone(),
-        tags                  : acct.tags.clone(),
       } );
       continue;
     }
@@ -626,7 +623,6 @@ pub fn fetch_quota_for_list(
       claim_lock            : acct.claim_lock,
       reserve               : acct.reserve,
       inference_provider    : acct.inference_provider.clone(),
-      tags                  : acct.tags.clone(),
     } );
   }
 
@@ -704,7 +700,6 @@ fn inject_synthetic_row_if_needed(
     claim_lock            : false,
     reserve               : false,
     inference_provider    : String::new(),
-    tags                  : Vec::new(),
   } );
 }
 
@@ -764,7 +759,6 @@ fn approximate_quota(
     claim_lock            : acct.claim_lock,
     reserve               : acct.reserve,
     inference_provider    : acct.inference_provider.clone(),
-    tags                  : acct.tags.clone(),
   }
 }
 

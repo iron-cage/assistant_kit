@@ -78,7 +78,6 @@ fn mre_bug_220_renews_preserved_for_429_accounts()
     owner                : String::new(),
     claim_lock : false, reserve : false,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let accounts = vec![ aq ];
   let cols     = ColsVisibility::default_set();
@@ -170,7 +169,6 @@ fn mre_bug_538_redirect_row_compact_note_and_renews_dash()
     owner                : String::new(),
     claim_lock : true, reserve : false,
     inference_provider : "kimi".to_string(),
-    tags : Vec::new(),
   };
   // BUG-220 regression guard: a transient-failure OAuth row keeps its full reason.
   let err_aq = AccountQuota
@@ -194,7 +192,6 @@ fn mre_bug_538_redirect_row_compact_note_and_renews_dash()
     owner                : String::new(),
     claim_lock : false, reserve : false,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let accounts = vec![ redirect_aq, err_aq ];
   let cols     = ColsVisibility::default_set();
@@ -267,8 +264,7 @@ fn test_ft21_009_occupied_elsewhere_at_flag()
       claim_lock : false, reserve : false,
           org_created_at : None,
       inference_provider : String::new(),
-      tags : Vec::new(),
-    }
+      }
   };
 
   // alice: is_current=true → ✓; bob: is_occupied_elsewhere=true, not current/active → @
@@ -366,7 +362,6 @@ fn ft03_033_render_text_cached_shows_tilde_prefix()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let accounts = vec![ aq ];
   let cols     = ColsVisibility::default_set();
@@ -430,7 +425,6 @@ fn ft09_033_render_json_cached_includes_fields()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let accounts = vec![ aq ];
   let json = render_json( &accounts );
@@ -481,7 +475,6 @@ fn ft03_033_cached_sonnet_reset_shows_tilde()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let accounts = vec![ aq ];
   let mut cols = ColsVisibility::default_set();
@@ -558,7 +551,6 @@ fn test_ft23_009_renews_dash_for_cancelled_subscription()
     owner                : String::new(),
     claim_lock : false, reserve : false,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let accounts = vec![ aq ];
   let cols     = ColsVisibility::default_set();
@@ -662,7 +654,6 @@ fn mre_bug332_renews_shown_for_billing_none_with_ok_result()
     owner                 : "testuser@testmachine".to_string(),
     claim_lock : false, reserve : false,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let accounts = vec![ aq ];
   let cols     = ColsVisibility::default_set();
@@ -749,7 +740,6 @@ fn mre_bug588_ok_row_unowned_owner_cell_em_dash()
     owner                 : String::new(),
     claim_lock : false, reserve : false,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let accounts = vec![ aq ];
   let cols     = ColsVisibility
@@ -835,7 +825,6 @@ fn mre_bug345_expires_cell_text_table_tilde()
     owner                 : String::new(),
     claim_lock : false, reserve : false,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let cols = ColsVisibility::default_set();
 
@@ -889,7 +878,6 @@ fn mre_bug345_expires_cell_get_field_tilde()
     owner                 : String::new(),
     claim_lock : false, reserve : false,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
 
   // `.get field::expires` — extract_get_field must apply the same ~ convention, fully
@@ -943,7 +931,6 @@ fn mre_bug345_expires_cell_tsv_tilde()
     owner                 : String::new(),
     claim_lock : false, reserve : false,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let cols     = ColsVisibility::default_set();
   let accounts = vec![ mk_aq( "cached@example.com", true ), mk_aq( "fresh@example.com", false ) ];
@@ -1003,7 +990,6 @@ fn mre_bug345_expires_cell_json_identical_regardless_of_cache()
     owner                 : String::new(),
     claim_lock : false, reserve : false,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let accounts = vec![ mk_aq( "cached@example.com", true ), mk_aq( "fresh@example.com", false ) ];
 
@@ -1076,7 +1062,6 @@ fn ft05_non_owned_display_tilde_or_dashes()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let text_a = render_text(
     &[ aq_cached ],
@@ -1109,7 +1094,6 @@ fn ft05_non_owned_display_tilde_or_dashes()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let text_b = render_text(
     &[ aq_no_cache ],
@@ -1159,7 +1143,6 @@ fn ft12_json_output_includes_is_owned()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let not_owned = AccountQuota
   {
@@ -1182,7 +1165,6 @@ fn ft12_json_output_includes_is_owned()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
 
   let json = render_json( &[ owned, not_owned ] );
@@ -1235,7 +1217,6 @@ fn test_render_footer_model_label_at_10pct_no_override()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   // b@x.com: second valid account required for footer (≥ 2 valid triggers footer display).
   let aq_b = AccountQuota
@@ -1264,7 +1245,6 @@ fn test_render_footer_model_label_at_10pct_no_override()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   // cur@x.com: is_current=true — triggers 2-line `·`-delimited footer so the model label appears.
   let aq_cur = AccountQuota
@@ -1293,7 +1273,6 @@ fn test_render_footer_model_label_at_10pct_no_override()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let output = render_text(
     &[ aq_cur, aq_a, aq_b ], SortStrategy::Name, None, PreferStrategy::Any,
@@ -1348,7 +1327,6 @@ fn test_render_footer_model_label_below_10pct_opus()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   // b@x.com: second valid account required for footer (≥ 2 valid triggers footer display).
   let aq_b = AccountQuota
@@ -1377,7 +1355,6 @@ fn test_render_footer_model_label_below_10pct_opus()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   // cur@x.com: is_current=true — triggers 2-line `·`-delimited footer so the model label appears.
   let aq_cur = AccountQuota
@@ -1406,7 +1383,6 @@ fn test_render_footer_model_label_below_10pct_opus()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let output = render_text(
     &[ aq_cur, aq_a, aq_b ], SortStrategy::Name, None, PreferStrategy::Any,
@@ -1482,7 +1458,6 @@ fn mre_bug335_cache_fallback_reason_surfaced_on_all_render_surfaces()
     claim_lock : false, reserve : false,
       org_created_at : None,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
   let accounts = vec![ aq ];
   let cols     = ColsVisibility::default_set();

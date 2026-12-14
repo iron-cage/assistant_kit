@@ -515,8 +515,18 @@ pub fn iso_utc_seconds_ago( age_secs : u64 ) -> String
 /// This host's own slug (`host_user_slug()`, `claude_profile_core`) via the one name
 /// that already exposes it publicly — the marker filename minus its `_active_` prefix
 /// (same idiom `tests/account_tests.rs` uses; `host_user_slug` itself is `pub(super)`).
+/// `pub` (not module-private): `usage_rotate_test`'s T3 (task 534) also needs this
+/// slug to build a legacy `_filter_*` filename directly, now that task 535 removed
+/// `filter_filename()` along with the rest of the tag-filter module.
+///
+/// # Panics
+///
+/// Panics if `active_marker_filename()` ever stops carrying the `_active_` prefix —
+/// it always does today; the `expect()` documents that invariant rather than guarding
+/// a real runtime condition.
+#[ inline ]
 #[ must_use ]
-fn this_host_slug() -> String
+pub fn this_host_slug() -> String
 {
   claude_profile::account::active_marker_filename()
     .strip_prefix( "_active_" )
@@ -586,19 +596,6 @@ pub fn write_account_inference_provider( home : &std::path::Path, name : &str, i
   merge_account_meta( home, name, serde_json::json!({ "inference_provider": inference_provider }) );
 }
 
-/// Write `tags` array into `{credential_store}/{name}.json`.
-///
-/// Used to pre-populate tag metadata for `.account.tag`/`.tags`/`.accounts`
-/// read-path tests (Feature 075).
-#[ inline ]
-pub fn write_account_tags( home : &std::path::Path, name : &str, tags : &[ &str ] )
-{
-  let arr : Vec< serde_json::Value > = tags.iter()
-    .map( | t | serde_json::Value::String( (*t).to_string() ) )
-    .collect();
-  merge_account_meta( home, name, serde_json::json!({ "tags": arr }) );
-}
-
 /// The credential store directory under a test HOME.
 ///
 /// For fixtures that write store-level files directly (`_filter_*`, `_active_*`)
@@ -608,27 +605,6 @@ pub fn write_account_tags( home : &std::path::Path, name : &str, tags : &[ &str 
 pub fn credential_store_dir( home : &std::path::Path ) -> std::path::PathBuf
 {
   home.join( ".persistent" ).join( "claude" ).join( "credential" )
-}
-
-/// Write a `_filter_{slug}` Identity tag-filter file into the credential store.
-///
-/// `slug` is the pre-sanitized `{hostname}_{user}` suffix — the caller controls
-/// the child's `HOSTNAME`/`USER` env so the binary resolves the same slug
-/// (Feature 076, `docs/schema/009_identity_filter_json.md`).
-///
-/// # Panics
-///
-/// Panics if the directory or file cannot be created.
-#[ inline ]
-pub fn write_filter_file( home : &std::path::Path, slug : &str, include : &[ &str ], exclude : &[ &str ] )
-{
-  let store = credential_store_dir( home );
-  std::fs::create_dir_all( &store ).unwrap();
-  let json = serde_json::json!( { "include": include, "exclude": exclude } );
-  std::fs::write(
-    store.join( format!( "_filter_{slug}" ) ),
-    serde_json::to_string_pretty( &json ).unwrap() + "\n",
-  ).unwrap();
 }
 
 /// Write an `_active_{slug}` marker naming `name` as that Identity's active account.

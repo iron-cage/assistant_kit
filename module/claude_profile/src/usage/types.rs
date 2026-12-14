@@ -242,9 +242,6 @@ pub struct AccountQuota
   /// `inference_provider` from `{name}.json`; empty when unset — see Feature 072.
   /// Empty is treated as `"anthropic"` by Gate 10 and `.accounts` rendering, never as a wildcard.
   pub inference_provider    : String,
-  /// `tags` from `{name}.json`; empty when unset — see Feature 075.
-  /// Consumed by Gate 11 (Identity tag filter) and the opt-in `Tags` column.
-  pub tags                  : Vec< String >,
   // Fix(BUG-327): the 3 non-live branches (G1-not-owned, cache-first, approximate_quota)
   //   set `account: None`, so `renews_label()` never received `org_created_at` on those
   //   paths — `~Renews` showed "?" even with a warm cache holding a successful prior fetch.

@@ -14,8 +14,8 @@
 | — | [procedure](procedure.md) | — | — | Workflow for maintaining type instances | ✅ |
 | 001 | [Account](001_account.md) | account | aggregate_root | Named credential profile — the central aggregate all operations revolve around | ✅ |
 | 002 | [Identity](002_identity.md) | identity | value_object | `user@host` pair naming one acting user seat on one machine | ✅ |
-| 003 | [Tag](003_tag.md) | labeling | value_object | Normalized label attached to accounts for pool partitioning | ✅ implemented |
-| 004 | [Tag Filter](004_tag_filter.md) | labeling | value_object | Per-Identity include/exclude tag set pair gating rotation eligibility | ✅ implemented |
+| 003 | [Tag](003_tag.md) | labeling | value_object | **REMOVED** (task 535) — normalized label attached to accounts for pool partitioning; superseded by `claim_lock` (Feature 070) | ❌ |
+| 004 | [Tag Filter](004_tag_filter.md) | labeling | value_object | **REMOVED** (task 535) — per-Identity include/exclude tag set pair gating rotation eligibility; superseded by `claim_lock` (Feature 070) | ❌ |
 | 005 | [Provider](005_provider.md) | provider | value_object | Inference provider id — account credential origin and machine-global selection | ✅ |
 | 006 | [Backend](006_backend.md) | account | value_object | Credential/traffic mechanism enum: `anthropic` \| `redirect` | ✅ |
 | 007 | [Preset](007_preset.md) | configuration | value_object | Named save-time default bundle for known foreign providers | ✅ |
@@ -31,4 +31,4 @@
 | Sort Strategy | Closed enum whose entire meaning is the selection logic in [algorithm/007](../algorithm/007_sort_strategies.md) |
 | Active Marker | Persistence artifact of Identity's current-account attribute — file format owned by [schema/005](../schema/005_active_marker.md) |
 | Credential Store | Storage location, not a domain value — owned by [schema/003](../schema/003_file_topology.md), [schema/004](../schema/004_storage_root.md) |
-| Role | Superseded — free-form label folded into Tag ([003](003_tag.md)); see migration note there |
+| Role | Formerly superseded by Tag ([003](003_tag.md), folded via a lazy migration) — both Tag and that migration are now **REMOVED** (task 535); `role` is a permanently preserved legacy field with no writer (see [schema/002](../schema/002_account_json.md)) |
