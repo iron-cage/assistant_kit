@@ -58,7 +58,7 @@ missing_docs = "warn"
 # Warns for public types not implementing Debug.
 missing_debug_implementations = "warn"
 # Denies all unsafe code usage.
-unsafe-code = "deny"
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 # Denies pedantic lints, enforcing strict coding styles and conventions.
