@@ -23,7 +23,7 @@
 | claude_pty_core | Layer * standalone primitive: pseudo-terminal session mechanics via hand-rolled POSIX FFI (zero deps) |
 | claude_terminal_core | Layer * standalone primitive: interprets a terminal output stream as readable plain text (zero deps) |
 | claude_session_core | Layer 0 primitive: observes live Claude Code sessions via registry scan and turn detection |
-| claude_context_report_core | Docs-only (not a workspace member): planned Layer 0 context report model spec |
+| claude_context_report_core | Layer 0 primitive: folds a session transcript into an ordered, weighted, redacted context report |
 | daemon_kit | Layer * standalone primitive: generic single-instance Unix-socket daemon skeleton (lock, listener, IPC framing, client, dispatch loop) |
 | child_supervisor | Layer * standalone primitive: generic PTY-child bookkeeping (output draining, session table) |
 | claude_daemon_core | Layer 1 domain logic: single-instance session daemon, wire protocol, and IPC framing |

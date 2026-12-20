@@ -3,7 +3,7 @@
 //! Covers CC-N interaction cases for all five parameter groups.
 //! Source: `tests/docs/cli/param_group/`
 //!
-//! - Group 1 (Claude-Native Flags): G1CC1–G1CC6 (`01_claude_native_flags.md`)
+//! - Group 1 (Claude-Native Flags): G1CC1–G1CC7 (`01_claude_native_flags.md`)
 //! - Group 2 (Runner Control):      G2CC1–G2CC6 (`02_runner_control.md`)
 //! - Group 3 (System Prompt):       G3CC1–G3CC4 (`03_system_prompt.md`)
 //! - Group 4 (Credential Ops):      G4CC6       (`04_credential_operations.md`; CC-1–CC-5 are `lim_it`)
@@ -170,6 +170,22 @@ fn g1cc6_all_new_passthrough_params_forwarded_together()
     stdout.contains( "--fallback-model sonnet" ),
     "must contain --fallback-model sonnet: {stdout}"
   );
+}
+
+/// G1CC7: `--setting-sources` coexists with `--model` without conflict (BUG-594).
+///
+/// Both flags appear in the assembled command; exit 0.
+///
+/// Spec: `01_claude_native_flags.md` CC-7
+#[ test ]
+fn g1cc7_setting_sources_coexists_with_model()
+{
+  let out = run_cli( &[ "--dry-run", "--setting-sources", "user", "--model", "opus", "Fix bug" ] );
+  assert!( out.status.success(), "exit must be 0: {out:?}" );
+  let stdout = String::from_utf8_lossy( &out.stdout );
+  assert!( stdout.contains( "--setting-sources" ), "output must contain --setting-sources: {stdout}" );
+  assert!( stdout.contains( "user" ),              "output must contain setting-sources value: {stdout}" );
+  assert!( stdout.contains( "--model opus" ),      "output must contain --model opus: {stdout}" );
 }
 
 // ─── Group 2: Runner Control ───────────────────────────────────────────────────

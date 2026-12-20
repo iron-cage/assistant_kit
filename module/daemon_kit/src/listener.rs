@@ -66,6 +66,9 @@ impl Listener
   /// - [`Error::Io`] — something that is not a socket occupies the path, or it
   ///   could not be unlinked or bound.
   #[ inline ]
+  // `core::io::ErrorKind` needs the unstable `core_io` feature (rust-lang/rust#154046) —
+  // not available on stable, so clippy's std->core suggestion here does not compile (BUG-596).
+  #[ allow( clippy::std_instead_of_core ) ]
   pub fn bind( socket_path : &Path, lock : &InstanceLock ) -> Result< Self >
   {
     if lock.path().parent() != socket_path.parent()

@@ -54,6 +54,8 @@ enabled = [
   "claude_runner_core/ps_table",
   "claude_core/enabled",
   "dep:claude_storage_core",
+  "dep:claude_context_report_core",
+  "claude_context_report_core/enabled",
   "dep:claude_daemon_core",
   "claude_daemon_core/enabled",
   "dep:claude_pty_core",
@@ -91,6 +93,7 @@ enabled = [
 claude_core          = { workspace = true, optional = true }
 claude_runner_core   = { workspace = true, optional = true }
 claude_storage_core  = { workspace = true, optional = true }
+claude_context_report_core = { workspace = true, optional = true }
 claude_daemon_core   = { workspace = true, optional = true }
 claude_pty_core      = { workspace = true, optional = true }
 claude_terminal_core = { workspace = true, optional = true }

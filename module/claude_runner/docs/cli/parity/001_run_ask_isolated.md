@@ -92,6 +92,7 @@
 | `--topic` | Yes | Yes | No |
 | `--topic-mode` | Yes | Yes | No |
 | `--add-dir` | Yes | Yes | Yes (repeatable; `CLR_ADD_DIR` env fallback) |
+| `--setting-sources` | Yes | Yes | No (out of scope — own `--` passthrough covers it instead; BUG-594) |
 | `--session-dir` (deprecated, inert) | Yes | Yes | No |
 | **--- System Prompt ---** | | | |
 | `--system-prompt` | Yes | Yes | Yes |
@@ -114,7 +115,7 @@
 | `N` subprocess passthrough | Yes | Yes | Yes |
 | `128+signal` (POSIX) | Yes | Yes | Yes (POSIX passthrough — same semantics as `N`) |
 | **--- Param Groups ---** | | | |
-| Claude-Native Flags | Yes | Yes | Partial (9/14 — model, effort, json-schema, mcp-config, max-turns, allowed-tools, disallowed-tools, max-budget-usd, add-dir) |
+| Claude-Native Flags | Yes | Yes | Partial (9/15 — model, effort, json-schema, mcp-config, max-turns, allowed-tools, disallowed-tools, max-budget-usd, add-dir) |
 | Runner Control | Yes | Yes | Partial (no-effort-max, no-chrome) |
 | System Prompt | Yes | Yes | Yes |
 | Credential Operations | No | No | Yes |

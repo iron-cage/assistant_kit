@@ -59,7 +59,7 @@ fn tpl02_second_run_creates_nothing()
     .map( | n | topic( n, TopicMode::Fork ) )
     .collect();
 
-  assert!( missing_names( &existing, 3, DEFAULT_PREFIX ).is_empty() );
+  assert_eq!( missing_names( &existing, 3, DEFAULT_PREFIX ), Vec::< String >::new() );
 }
 
 /// tpl03: a deleted topic leaves a slot, not a permanent hole — the gap is filled
@@ -119,8 +119,8 @@ fn tpl07_unusable_prefixes_are_rejected()
 fn tpl08_target_already_met_creates_nothing()
 {
   let existing = [ topic( "t1", TopicMode::Fork ), topic( "t2", TopicMode::Fork ) ];
-  assert!( missing_names( &existing, 2, DEFAULT_PREFIX ).is_empty() );
-  assert!( missing_names( &existing, 1, DEFAULT_PREFIX ).is_empty() );
+  assert_eq!( missing_names( &existing, 2, DEFAULT_PREFIX ), Vec::< String >::new() );
+  assert_eq!( missing_names( &existing, 1, DEFAULT_PREFIX ), Vec::< String >::new() );
 }
 
 /// tpl09: one name held by both mechanisms is one slot, not two.

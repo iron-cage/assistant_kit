@@ -87,16 +87,50 @@ it back.
 - **Which commands participate.** `clr` and `clr run` clearly. Whether `clr ask` and `clr topic`
   do is **TBD**: they are short-lived print-mode invocations, so the collision window is smaller,
   but it is not zero and the argument for excluding them is convenience rather than safety.
+
+### Two Accepted Residuals (TSK-561/577)
+
+TSK-561 named 3 concurrency gaps in this mechanism, split by crate into TSK-575/576/577.
+Gap 2 (`claude_daemon_core`'s shutdown-if-idle path reading and removing a session as two
+separate steps) is closed — TSK-576 replaced it with `child_supervisor::SessionTable`'s
+atomic `remove_if`. The other two close as documented residuals, each pinned by its own
+boundary test in `tests/interactive_handoff_race_test.rs`, rather than a fix: both would
+require surface this feature does not have today, and closing them by inventing it would be
+the "broader handoff redesign" TSK-561's own Out of Scope already excludes.
+
+- **The pre-spawn probe is a point-in-time check; it cannot see a spawn that has not been
+  requested yet.** `release_hosted_session`'s probe-and-match (`src/cli/mod.rs`) correctly
+  reports whatever the daemon hosts for the target directory *at the instant it is asked*.
+  A second, independent command (another `clr chat`, say) that sends its own `Spawn` for the
+  same directory immediately afterwards is invisible to that check by construction — it did
+  not exist yet to be seen — and nothing re-validates the directory between the probe
+  returning and this invocation's own local exec taking it over. Closing this fully would mean
+  the daemon exposing an in-flight-spawn marker before `claude_daemon_core/src/registration.rs`'s
+  `await_session_id` completes (a `child_supervisor`/`claude_daemon_core` change outside this
+  task's own cleared crate scope, and the same shape of cross-crate change TSK-561 was split
+  specifically to avoid). Proven structurally safe from the *other* direction first: race01
+  (`tests/interactive_handoff_race_test.rs`) shows the daemon's single-threaded, one-request-
+  at-a-time serving (`claude_daemon_core/src/serve.rs`'s own module doc; the real production
+  loop in `src/cli/daemon.rs`) means two requests *to the same daemon* can never observe each
+  other mid-flight — so this residual is narrower than "any concurrent spawn," and is exactly
+  "a spawn requested after this invocation's own probe already returned." race02 pins that
+  exact boundary: a probe against an empty directory proceeds unchanged, and a spawn for that
+  same directory sent immediately after still lands, unguarded.
 - **The unhosted direction.** The daemon cannot see interactive sessions it does not host, so
-  `clr chat` cannot detect the reverse collision the same way. `clr ps` can see them. Whether
-  `clr chat` should warn when an unhosted `claude` is already running in the target directory
-  is **TBD**.
+  `clr chat`'s own spawn-or-attach decision (`src/cli/chat.rs::resolve_session`) has no way to
+  detect that an unhosted `claude` is already running in the target directory — confirmed, not
+  merely suspected: race03 starts one directly, then runs `clr chat` against the same
+  directory, and the daemon spawns a second, hosted `claude` there with no warning and no
+  error. `clr ps` can see the unhosted process; `clr chat` never asks it. Closing this needs a
+  new unhosted-process-detection mechanism this feature does not have — the same "broader
+  redesign" carve-out above, not a bug in the probe-and-match code that exists today.
 
 ### Verification
 
 ```bash
 cargo test -p claude_runner --test interactive_handoff_test
 cargo test -p claude_runner --test interactive_handoff_unit_test
+cargo test -p claude_runner --test interactive_handoff_race_test
 ```
 
 Against a live daemon — the collision this feature removes:
@@ -133,4 +167,5 @@ answered; the damage was in the transcript.
 | doc | [../cli/user_story/032_hosted_session_chat.md](../cli/user_story/032_hosted_session_chat.md) | Acceptance criteria for the hosted-session stack |
 | test | `tests/interactive_handoff_test.rs` | No-daemon, no-match, and idle-release integration coverage against a real in-process daemon (IH-1–IH-3) |
 | test | `tests/interactive_handoff_unit_test.rs` | `find_by_cwd` unit coverage |
+| test | `tests/interactive_handoff_race_test.rs` | TSK-577's concurrency harness: single-threaded-serialization proof (race01) and the 2 accepted residuals' boundary tests (race02 Gap 1, race03 Gap 3) |
 | test | `tests/docs/cli/command/14_chat.md` | Test-case planning for the chat surface |

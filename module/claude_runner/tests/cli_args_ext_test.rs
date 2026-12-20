@@ -310,20 +310,21 @@ fn ec02_help_contains_claude_code_options_section()
   );
 }
 
-// EC-03: help has nineteen usage forms — one per command plus two extras. The
+// EC-03: help has twenty usage forms — one per command plus two extras. The
 // 18 commands contribute 17 lines (`run` and the bare `clr <command>` form share
 // the leading slot), `query` contributes a second line for its PID-dispatch form
-// (task 418), and `pool`/`delegate`/`broadcast` are the forwarding trio.
+// (task 418), and `pool`/`delegate`/`broadcast` are the forwarding trio. TSK-565
+// added `context` as a 19th command, contributing its own 20th usage line.
 #[ test ]
-fn ec03_help_has_nineteen_usage_forms()
+fn ec03_help_has_twenty_usage_forms()
 {
   let out = run_cli( &[ "--help" ] );
   assert!( out.status.success() );
   let stdout = String::from_utf8_lossy( &out.stdout );
   let count = stdout.lines().filter( | l | l.starts_with( "  clr " ) ).count();
   assert_eq!(
-    count, 19,
-    "help must have 19 usage lines starting with '  clr '. Got {count}:\n{stdout}"
+    count, 20,
+    "help must have 20 usage lines starting with '  clr '. Got {count}:\n{stdout}"
   );
 }
 

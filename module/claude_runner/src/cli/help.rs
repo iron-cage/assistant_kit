@@ -29,6 +29,7 @@ pub( crate ) fn print_help()
     "clr daemon [start | status | stop | log]".to_string(),
     "clr chat \"<MSG>\" [--dir <PATH>] [--session <ID>]".to_string(),
     "clr sessions [--json]".to_string(),
+    "clr context [--session <ID>] [--dir <PATH>] [--table NAME] [--format md|text|json] [--redact LEVEL] [--bands <SPEC>]".to_string(),
   ];
   data.groups          = vec!
   [
@@ -53,6 +54,7 @@ pub( crate ) fn print_help()
         CommandEntry { name : "daemon".to_string(),   desc : "Manage the session daemon that hosts interactive sessions".to_string() },
         CommandEntry { name : "chat".to_string(),     desc : "Send a prompt to a hosted session and print the answer".to_string() },
         CommandEntry { name : "sessions".to_string(), desc : "List the sessions the daemon is hosting".to_string() },
+        CommandEntry { name : "context".to_string(),  desc : "Ordered, weighted, redacted inventory of a session's context".to_string() },
         CommandEntry { name : "tools".to_string(),    desc : "List all Claude Code built-in tools".to_string() },
         CommandEntry { name : "help".to_string(),     desc : "Print this help and exit".to_string() },
       ],
@@ -79,6 +81,7 @@ fn runner_option_group() -> cli_fmt::help::OptionGroup
       OptionEntry { name : "--no-chrome".into(),                     desc : "Suppress default --chrome injection".into() },
       OptionEntry { name : "--no-persist".into(),                    desc : "Disable session persistence (--no-session-persistence)".into() },
       OptionEntry { name : "--no-stdin".into(),                      desc : "Never read piped stdin (stdin JSON config and stdin forwarding disabled) [env: CLR_NO_STDIN]".into() },
+      OptionEntry { name : "--no-project-config".into(),             desc : "Ignore the cwd's .clr.toml project config (user config still applies) [env: CLR_NO_PROJECT_CONFIG]".into() },
       OptionEntry { name : "--keep-claudecode".into(),               desc : "Preserve CLAUDECODE env var in subprocess (default: removed)".into() },
       OptionEntry { name : "--verbose".into(),                       desc : "Enable verbose output".into() },
       OptionEntry { name : "--quiet".into(),                         desc : "Suppress non-fatal CLR diagnostics (gate-wait, retry progress, keep-claudecode warning) [env: CLR_QUIET]".into() },
@@ -90,6 +93,7 @@ fn runner_option_group() -> cli_fmt::help::OptionGroup
       OptionEntry { name : "--session-dir <PATH>".into(),            desc : "Session storage directory — DEPRECATED, inert (BUG-493); use --from".into() },
       OptionEntry { name : "--from <DIR>".into(),                     desc : "Cross-load most-recent session from source directory (default: current directory) [env: CLR_FROM]".into() },
       OptionEntry { name : "--keep-clone".into(),                    desc : "Keep the target's existing (possibly diverged) session copy on a --from re-clone (default: overwrite with a fresh copy) [env: CLR_KEEP_CLONE]".into() },
+      OptionEntry { name : "--allow-workspace-mismatch".into(),      desc : "Override the pre-resume workspace-membership guard (BUG-320 follow-up): proceed with -c even when the matched session's own recorded directory diverges from the target".into() },
       OptionEntry { name : "--dry-run".into(),                       desc : "Print command without executing".into() },
       OptionEntry { name : "--trace".into(),                         desc : "Print command to stderr then execute (like set -x)".into() },
       OptionEntry { name : "--file <PATH>".into(),                   desc : "Pipe file content to subprocess stdin".into() },
@@ -153,6 +157,7 @@ fn claude_code_option_group() -> cli_fmt::help::OptionGroup
       OptionEntry { name : "--disallowed-tools <TOOLS>".into(),      desc : "Comma-separated tool blacklist".into() },
       OptionEntry { name : "--max-budget-usd <AMOUNT>".into(),       desc : "Max API spend in USD for this session".into() },
       OptionEntry { name : "--add-dir <PATH>".into(),                desc : "Additional directory Claude may access".into() },
+      OptionEntry { name : "--setting-sources <SRC>".into(),         desc : "Restrict which settings sources claude loads (e.g. \"user\" to skip cwd .claude/ hooks/skills/.mcp.json) [env: CLR_SETTING_SOURCES]".into() },
       OptionEntry { name : "--fallback-model <MODEL>".into(),        desc : "Fallback model when primary is unavailable".into() },
       OptionEntry { name : "--json-schema <SCHEMA>".into(),          desc : "JSON schema for structured output".into() },
       OptionEntry { name : "--mcp-config <PATH>".into(),             desc : "MCP server config file (repeatable)".into() },
@@ -391,6 +396,7 @@ pub( crate ) fn print_ask_help() -> !
   println!( "  --session-dir <PATH>               Session storage directory — DEPRECATED, inert (BUG-493); use --from" );
   println!( "  --from <DIR>                       Cross-load most-recent session from source directory (default: current directory) [env: CLR_FROM]" );
   println!( "  --keep-clone                       Keep the target's existing session copy on a --from re-clone (default: overwrite with a fresh copy) [env: CLR_KEEP_CLONE]" );
+  println!( "  --allow-workspace-mismatch         Override the pre-resume workspace-membership guard (BUG-320 follow-up)" );
   println!( "  --quiet                            Suppress non-fatal diagnostics (gate-wait, retry, keep-claudecode) [env: CLR_QUIET]" );
   println!( "  --args-file <PATH>                 Load clr params from JSON file (or stdin JSON); env: CLR_ARGS_FILE" );
   println!( "  --json-schema <SCHEMA>             JSON schema for structured output" );
@@ -452,6 +458,7 @@ pub( crate ) fn print_topic_help() -> !
   println!( "  --session-dir <PATH>               Session storage directory — DEPRECATED, inert (BUG-493); use --from" );
   println!( "  --from <DIR>                       Cross-load most-recent session from source directory (default: current directory) [env: CLR_FROM]" );
   println!( "  --keep-clone                       Keep the target's existing session copy on a --from re-clone (default: overwrite with a fresh copy) [env: CLR_KEEP_CLONE]" );
+  println!( "  --allow-workspace-mismatch         Override the pre-resume workspace-membership guard (BUG-320 follow-up)" );
   println!( "  --quiet                            Suppress non-fatal diagnostics (gate-wait, retry, keep-claudecode) [env: CLR_QUIET]" );
   println!( "  --args-file <PATH>                 Load clr params from JSON file (or stdin JSON); env: CLR_ARGS_FILE" );
   println!( "  --json-schema <SCHEMA>             JSON schema for structured output" );

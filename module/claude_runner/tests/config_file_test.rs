@@ -40,6 +40,7 @@
 //! | T22 | live seat env block withholds the built-in default model too             | Provider Gate |
 //! | T23 | `HOME` unset or empty, no `CLR_CONFIG_DIR` → no user tier (cwd `.clr/` not read) | Test Injection |
 //! | T24 | live seat env block doesn't gate `isolated`'s config `model`             | Provider Gate |
+//! | T25 | `--no-project-config` / `CLR_NO_PROJECT_CONFIG` skip the project `.clr.toml` (BUG-595) | Test Injection |
 
 mod cli_binary_test_helpers;
 use cli_binary_test_helpers::
@@ -1086,5 +1087,76 @@ fn t24_seat_env_block_does_not_gate_isolated_config_model()
   assert!(
     stdout_run.contains( " claude " ) && !stdout_run.contains( "--model" ),
     "T24: sanity — `run` must withhold the model while the seat block is live. Got:\n{stdout_run}"
+  );
+}
+
+// ── T25: --no-project-config / CLR_NO_PROJECT_CONFIG skip the project .clr.toml ───
+
+/// T25: BUG-595 MRE. A project `.clr.toml` (cwd) sets `model = "model-chosen-by-the-clone"`;
+/// the user `config.toml` (redirected via `CLR_CONFIG_DIR`) sets `model = "model-chosen-by-the-user"`.
+/// Without the opt-out the project file still wins by default (control, mirrors T02);
+/// `--no-project-config` and `CLR_NO_PROJECT_CONFIG=1` each skip the project file and fall
+/// through to the user's — the user tier itself is never affected.
+#[ doc = "bug_reproducer(BUG-595)" ]
+#[ test ]
+fn t25_no_project_config_opt_out_flag_and_env_var()
+{
+  let project = tempfile::TempDir::new().expect( "project dir" );
+  std::fs::write( project.path().join( ".clr.toml" ), "model = \"model-chosen-by-the-clone\"\n" )
+    .expect( "write .clr.toml" );
+  let user_dir = tempfile::TempDir::new().expect( "user config dir" );
+  write_config_file( user_dir.path(), "model = \"model-chosen-by-the-user\"\n" );
+  let home = tempfile::TempDir::new().expect( "home dir" );
+  let env : [ ( &str, &str ) ; 2 ] =
+  [
+    ( "CLR_CONFIG_DIR", user_dir.path().to_str().expect( "utf8" ) ),
+    ( "HOME", home.path().to_str().expect( "utf8" ) ),
+  ];
+
+  // Control: without the opt-out, the project file still wins by default (mirrors T02).
+  let out_plain = run_cli_in_dir( &[ "--dry-run", "x" ], project.path(), &env );
+  assert_eq!( exit_code( &out_plain ), 0, "T25 (default): must exit 0; stderr: {}", stderr_str( &out_plain ) );
+  let stdout_plain = stdout_str( &out_plain );
+  assert!(
+    stdout_plain.contains( "model-chosen-by-the-clone" ),
+    "T25 (default): project .clr.toml must still win without the opt-out. Got:\n{stdout_plain}"
+  );
+
+  // --no-project-config: the project file is skipped; the user tier still applies.
+  let out_flag = run_cli_in_dir( &[ "--dry-run", "--no-project-config", "x" ], project.path(), &env );
+  assert_eq!(
+    exit_code( &out_flag ), 0,
+    "T25 (--no-project-config): must exit 0; stderr: {}", stderr_str( &out_flag )
+  );
+  let stdout_flag = stdout_str( &out_flag );
+  assert!(
+    stdout_flag.contains( "model-chosen-by-the-user" ),
+    "T25 (--no-project-config): user config must apply once the project file is skipped. Got:\n{stdout_flag}"
+  );
+  assert!(
+    !stdout_flag.contains( "model-chosen-by-the-clone" ),
+    "T25 (--no-project-config): the project .clr.toml must not apply. Got:\n{stdout_flag}"
+  );
+
+  // CLR_NO_PROJECT_CONFIG=1: same effect via the env var, no flag needed.
+  let env_var_env : [ ( &str, &str ) ; 3 ] =
+  [
+    ( "CLR_CONFIG_DIR", user_dir.path().to_str().expect( "utf8" ) ),
+    ( "HOME", home.path().to_str().expect( "utf8" ) ),
+    ( "CLR_NO_PROJECT_CONFIG", "1" ),
+  ];
+  let out_env = run_cli_in_dir( &[ "--dry-run", "x" ], project.path(), &env_var_env );
+  assert_eq!(
+    exit_code( &out_env ), 0,
+    "T25 (CLR_NO_PROJECT_CONFIG): must exit 0; stderr: {}", stderr_str( &out_env )
+  );
+  let stdout_env = stdout_str( &out_env );
+  assert!(
+    stdout_env.contains( "model-chosen-by-the-user" ),
+    "T25 (CLR_NO_PROJECT_CONFIG): user config must apply once the project file is skipped. Got:\n{stdout_env}"
+  );
+  assert!(
+    !stdout_env.contains( "model-chosen-by-the-clone" ),
+    "T25 (CLR_NO_PROJECT_CONFIG): the project .clr.toml must not apply. Got:\n{stdout_env}"
   );
 }

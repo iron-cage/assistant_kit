@@ -89,6 +89,8 @@ The `run` token is optional — both forms are equivalent. When `run` appears as
 | [`--args-file`](../param/075_args_file.md) | [`FilePath`](../type/12_file_path.md) | — | Load clr params from JSON config file; stdin JSON auto-detected when no TTY |
 | [`--from`](../param/076_from.md) | [`DirectoryPath`](../type/02_directory_path.md) | cwd | Source directory for session cross-loading (`-c` transplant); see [User Story 028](../user_story/028_session_transplant.md) |
 | [`--keep-clone`](../param/089_keep_clone.md) | bool | false | Preserve an existing destination session copy on a `--from` transplant instead of the default re-clone |
+| [`--setting-sources`](../param/095_setting_sources.md) | string | — | Restrict which settings sources claude loads (e.g. `user` to skip cwd `.claude/` hooks/skills/`.mcp.json`); BUG-594 |
+| [`--no-project-config`](../param/096_no_project_config.md) | bool | false | Skip the cwd's `.clr.toml` project config for this run; user config tier unaffected; BUG-595 |
 
 **Algorithm (7 steps):**
 1. Parse flags; apply JSON config (from `--args-file`/`CLR_ARGS_FILE`/stdin) for unset parameters; apply CLR_* env var fallbacks for still-unset parameters; apply config-file defaults (project `.clr.toml` overriding the user `config.toml`: `$CLR_CONFIG_DIR/config.toml`, else `~/.clr/config.toml`) for still-unset parameters — this is the final configurable tier for every parameter including `--model`, below which only built-in defaults remain (`--model` → `DEFAULT_MODEL` = `claude-sonnet-5`, withheld together with the config-file model keys on a non-anthropic seat — [Provider Gate](../config_param.md#provider-gate)).

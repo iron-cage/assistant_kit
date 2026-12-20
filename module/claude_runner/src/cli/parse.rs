@@ -72,6 +72,7 @@ pub( crate ) struct CliArgs
   pub( crate ) strip_fences         : bool,
   pub( crate ) keep_claudecode      : bool,
   pub( crate ) keep_clone           : bool,
+  pub( crate ) allow_workspace_mismatch : bool,
   pub( crate ) topic               : Option< String >,
   pub( crate ) topic_mode           : Option< claude_topic_core::TopicMode >,
   pub( crate ) global               : bool,
@@ -110,6 +111,7 @@ pub( crate ) struct CliArgs
   pub( crate ) disallowed_tools        : Option< String >,
   pub( crate ) max_budget_usd          : Option< String >,
   pub( crate ) add_dir                 : Option< String >,
+  pub( crate ) setting_sources         : Option< String >,
   pub( crate ) fallback_model          : Option< String >,
   pub( crate ) output_style            : Option< String >,
   pub( crate ) summary_fields         : Option< String >,
@@ -117,6 +119,7 @@ pub( crate ) struct CliArgs
   pub( crate ) journal_dir            : Option< String >,
   pub( crate ) args_file              : Option< String >,
   pub( crate ) no_compact_window      : bool,
+  pub( crate ) no_project_config      : bool,
 }
 
 /// Consume the next argv element as a flag's value.
@@ -334,6 +337,18 @@ fn parse_value_flag(
     "--add-dir" =>
     {
       parsed.add_dir = Some( next_value( tokens, next, "--add-dir" )?.to_string() );
+    }
+    // Fix(BUG-594): adds the missing --setting-sources flag so a caller can stop claude
+    //   from loading cwd's .claude/ hooks, skills, and .mcp.json when cwd is untrusted
+    //   (e.g. a reviewed PR's clone).
+    // Root cause: parse_value_flag() had no --setting-sources arm at all — the flag was
+    //   simply unparseable, so it could never reach the claude subprocess.
+    // Pitfall: forward via with_setting_sources() (see builder.rs), not raw .with_arg()
+    //   pairs; and never add a config-file (.clr.toml) key for this value — a file in
+    //   that same untrusted cwd could otherwise re-enable its own hooks (config_param.md).
+    "--setting-sources" =>
+    {
+      parsed.setting_sources = Some( next_value( tokens, next, "--setting-sources" )?.to_string() );
     }
     "--fallback-model" =>
     {
@@ -626,6 +641,7 @@ pub( crate ) fn parse_args( tokens : &[ String ] ) -> Result< CliArgs >
       strip_fences         : false,
       keep_claudecode      : false,
       keep_clone           : false,
+      allow_workspace_mismatch : false,
       topic               : None,
       topic_mode           : None,
       global               : false,
@@ -664,6 +680,7 @@ pub( crate ) fn parse_args( tokens : &[ String ] ) -> Result< CliArgs >
       disallowed_tools        : None,
       max_budget_usd          : None,
       add_dir                 : None,
+      setting_sources         : None,
       fallback_model          : None,
       output_style            : None,
       summary_fields          : None,
@@ -671,6 +688,7 @@ pub( crate ) fn parse_args( tokens : &[ String ] ) -> Result< CliArgs >
       journal_dir             : None,
       args_file               : None,
       no_compact_window       : false,
+      no_project_config       : false,
     } );
   }
 
@@ -762,9 +780,19 @@ pub( crate ) fn parse_args( tokens : &[ String ] ) -> Result< CliArgs >
       {
         parsed.keep_clone = true;
       }
+      "--allow-workspace-mismatch" =>
+      {
+        parsed.allow_workspace_mismatch = true;
+      }
       "--no-compact-window" =>
       {
         parsed.no_compact_window = true;
+      }
+      // BUG-595 opt-out flag; root cause and fix live in config.rs's discover_config_paths()
+      // (Fix(BUG-595) there) — this arm only makes the switch reachable from argv.
+      "--no-project-config" =>
+      {
+        parsed.no_project_config = true;
       }
       "--quiet" =>
       {

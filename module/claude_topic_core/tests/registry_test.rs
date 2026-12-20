@@ -28,6 +28,7 @@
 //! | trg05 | Blank lines in the file | Skipped |
 //! | trg06 | Several names | First-recorded order |
 //! | trg07 | Two different bases | Independent files |
+//! | trg08 | An empty name | Refused, not listed |
 
 use std::path::Path;
 
@@ -83,7 +84,7 @@ fn trg03_newline_in_a_name_is_refused()
 
   record( Path::new( "/base" ), "one\ntwo" );
 
-  assert!( list( Path::new( "/base" ) ).is_empty() );
+  assert_eq!( list( Path::new( "/base" ) ), Vec::< String >::new() );
 }
 
 /// trg04: no fork topics recorded is an ordinary state, not an error.
@@ -93,7 +94,7 @@ fn trg04_unknown_base_lists_empty()
   let _guard = ENV_LOCK.lock().unwrap();
   let _root = isolated_root();
 
-  assert!( list( Path::new( "/never/recorded" ) ).is_empty() );
+  assert_eq!( list( Path::new( "/never/recorded" ) ), Vec::< String >::new() );
 }
 
 /// trg05: a blank line is not a topic named "".
@@ -136,4 +137,18 @@ fn trg07_bases_are_independent()
 
   assert_eq!( list( Path::new( "/one" ) ), vec![ "review".to_string() ] );
   assert_eq!( list( Path::new( "/two" ) ), vec![ "release".to_string() ] );
+}
+
+/// trg08: an empty name is refused, the same way a newline-containing one is
+/// (trg03) — without the check, it would be written as a blank line and then
+/// silently dropped by `list`'s own blank-line skip (trg05), with no warning.
+#[ test ]
+fn trg08_empty_name_is_refused()
+{
+  let _guard = ENV_LOCK.lock().unwrap();
+  let _root = isolated_root();
+
+  record( Path::new( "/base" ), "" );
+
+  assert_eq!( list( Path::new( "/base" ) ), Vec::< String >::new() );
 }

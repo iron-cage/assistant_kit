@@ -47,17 +47,20 @@
 //! | srv20 | A session the registry reports busy | Survives past `idle_timeout` |
 //! | srv21 | The table stays empty for `linger`; a spawn lands first | The daemon exits only once nothing resets the clock |
 //! | srv22 | Several sessions idle at once | At most one is released per tick |
+//! | srv23 | `remove_if`'s idle-check-and-remove raced against a concurrent `set_busy` | Never both succeed on the same session |
+//! | srv24 | The naive get-then-remove shape Gap 2 replaced, raced the same way | Drops a session marked busy in the gap, at least once |
 
 use core::sync::atomic::{ AtomicBool, Ordering };
 use core::time::Duration;
 use std::path::{ Path, PathBuf };
-use std::sync::{ Arc, Mutex };
+use std::sync::{ Arc, Barrier, Mutex };
 use std::thread::JoinHandle;
 use std::time::Instant;
 
 use claude_daemon_core::
 {
-  acquire, client, Daemon, Error, InstanceLock, Listener, Request, Response, Result,
+  acquire, client, Daemon, Error, HostedSession, InstanceLock, Listener, Request, Response,
+  Result, SessionTable,
 };
 use claude_pty_core::{ PtySession, SessionConfig };
 
@@ -1203,4 +1206,175 @@ fn srv22_idle_reaping_releases_at_most_one_session_per_tick()
   );
 
   harness.finish();
+}
+
+/// How many racing trials [`srv23_remove_if_idle_check_races_set_busy_without_losing_either`]
+/// and [`srv24_naive_get_then_remove_drops_a_session_marked_busy_in_the_gap`] each
+/// run. Any single trial's outcome depends on how the OS schedules two threads
+/// released together; repeating it is what turns "did not happen this time" into
+/// "cannot happen" (srv23) or "reliably does happen" (srv24). Matches the
+/// 20-iteration confidence bar TSK-561's own family of tasks settled on
+/// elsewhere (`task/claude_runner/verified/577_*.md`).
+const RACE_TRIALS : usize = 20;
+
+/// Host a long-lived child under `session_id`, directly on a bare
+/// [`SessionTable`] — the shape [`srv23_remove_if_idle_check_races_set_busy_without_losing_either`]
+/// and [`srv24_naive_get_then_remove_drops_a_session_marked_busy_in_the_gap`] need
+/// to race against, one level below the full [`Daemon`] this file otherwise tests
+/// through [`Harness`]. `reap_idle` itself is private to `Daemon`, and `Daemon`
+/// is documented single-threaded end to end — racing it directly would mean
+/// forcing concurrency onto a type that structurally forbids it. Racing the same
+/// table type and the same predicate it uses is what actually exercises the
+/// property the fix rests on.
+fn hosted_for_race( session_id : &str, cwd : &Path ) -> HostedSession
+{
+  let config = SessionConfig::new( "cat" ).cwd( cwd );
+  let pty = PtySession::spawn( &config ).expect( "spawn failed" );
+  HostedSession::adopt( session_id, cwd, pty ).expect( "adopt failed" )
+}
+
+/// srv23: `reap_idle`'s fixed shape — [`SessionTable::remove_if`] with the exact
+/// predicate it now uses — raced against a concurrent [`HostedSession::set_busy`]
+/// on the same session, released together by a [`Barrier`] so neither call can
+/// be mistaken for running first by construction. Repeated [`RACE_TRIALS`]
+/// times: in every trial the two outcomes are mutually exclusive — either the
+/// reap call sees the session first and removes it (the toucher then finds it
+/// already gone), or the toucher's write lands first and the reap call's
+/// predicate reads `busy() == true` and refuses to remove. What must never
+/// happen, and is what TSK-561's Gap 2 actually was, is both succeeding on the
+/// same trial: the toucher marking the session busy *and* the reap call removing
+/// it anyway because its idle check had already read a stale `false`.
+#[ test ]
+fn srv23_remove_if_idle_check_races_set_busy_without_losing_either()
+{
+  let idle_timeout = Duration::from_millis( 1 );
+  let dir = tempfile::tempdir().expect( "cannot create temp dir" );
+
+  for trial in 0..RACE_TRIALS
+  {
+    let mut table = SessionTable::new();
+    if let Some( mut replaced ) = table.insert( hosted_for_race( "conv-race", dir.path() ) )
+    {
+      replaced.shutdown().expect( "shutdown of an unexpectedly-replaced session failed" );
+    }
+    // Already past `idle_timeout` the instant the race starts — the race is
+    // entirely about whether `set_busy` lands before or after the atomic check,
+    // never about timing out a real clock mid-trial.
+    std::thread::sleep( Duration::from_millis( 2 ) );
+    let table = Arc::new( Mutex::new( table ) );
+    let barrier = Arc::new( Barrier::new( 2 ) );
+
+    let reaper = std::thread::spawn
+    ({
+      let table = Arc::clone( &table );
+      let barrier = Arc::clone( &barrier );
+      move ||
+      {
+        barrier.wait();
+        table.lock().expect( "poisoned" ).remove_if( "conv-race", | session |
+          !session.busy() && session.last_active().elapsed() >= idle_timeout )
+      }
+    });
+    let toucher = std::thread::spawn
+    ({
+      let table = Arc::clone( &table );
+      let barrier = Arc::clone( &barrier );
+      move ||
+      {
+        barrier.wait();
+        table.lock().expect( "poisoned" ).get_mut( "conv-race" ).map( | session | session.set_busy( true ) )
+      }
+    });
+
+    let removed = reaper.join().expect( "reaper thread panicked" );
+    let marked_busy = toucher.join().expect( "toucher thread panicked" ).is_ok();
+
+    assert!(
+      !( removed.is_some() && marked_busy ),
+      "trial {trial}: the session was both marked busy and removed as idle — Gap 2 reproduced",
+    );
+
+    let mut guard = table.lock().expect( "poisoned" );
+    if let Some( mut session ) = removed.or_else( || guard.remove( "conv-race" ).ok() )
+    {
+      session.shutdown().expect( "shutdown failed" );
+    }
+  }
+}
+
+/// srv24: the naive shape TSK-561's Gap 2 replaced — a separate read, then a
+/// separate remove — raced exactly the way `srv23` races the fix. A short sleep
+/// between the two separately-locked steps is deliberate here: it stands in for
+/// the daemon ever being driven by more than one thread, which is the only way
+/// this gap could open in practice (`reap_idle`'s own doc comment explains why
+/// today's single-threaded daemon cannot reach it as written) — the sleep turns
+/// a window that would otherwise be vanishingly rare into one this baseline can
+/// show reliably. The fix itself (`srv23`, and `reap_idle` in `src/serve.rs`)
+/// contains no such sleep and needs none, because `remove_if` has no gap to
+/// force open — this is a baseline demonstrating the historical bug, not the
+/// fix, and the no-sleep-fix rule governs the fix.
+#[ test ]
+fn srv24_naive_get_then_remove_drops_a_session_marked_busy_in_the_gap()
+{
+  let idle_timeout = Duration::from_millis( 1 );
+  let dir = tempfile::tempdir().expect( "cannot create temp dir" );
+  let mut reproduced = false;
+
+  for _trial in 0..RACE_TRIALS
+  {
+    let mut table = SessionTable::new();
+    if let Some( mut replaced ) = table.insert( hosted_for_race( "conv-race", dir.path() ) )
+    {
+      replaced.shutdown().expect( "shutdown of an unexpectedly-replaced session failed" );
+    }
+    std::thread::sleep( Duration::from_millis( 2 ) );
+    let table = Arc::new( Mutex::new( table ) );
+    let barrier = Arc::new( Barrier::new( 2 ) );
+
+    let reaper = std::thread::spawn
+    ({
+      let table = Arc::clone( &table );
+      let barrier = Arc::clone( &barrier );
+      move ||
+      {
+        barrier.wait();
+        let was_idle = table.lock().expect( "poisoned" ).get( "conv-race" )
+          .is_ok_and( | session | !session.busy() && session.last_active().elapsed() >= idle_timeout );
+        // The gap Gap 2 was named for: the lock from the read above is already
+        // released by the time this line runs, so a write landing here is
+        // invisible to the decision the read already made.
+        std::thread::sleep( Duration::from_millis( 20 ) );
+        if was_idle { table.lock().expect( "poisoned" ).remove( "conv-race" ).ok() } else { None }
+      }
+    });
+    let toucher = std::thread::spawn
+    ({
+      let table = Arc::clone( &table );
+      let barrier = Arc::clone( &barrier );
+      move ||
+      {
+        barrier.wait();
+        table.lock().expect( "poisoned" ).get_mut( "conv-race" ).map( | session | session.set_busy( true ) )
+      }
+    });
+
+    let removed = reaper.join().expect( "reaper thread panicked" );
+    let marked_busy = toucher.join().expect( "toucher thread panicked" ).is_ok();
+
+    if removed.is_some() && marked_busy
+    {
+      reproduced = true;
+    }
+
+    let mut guard = table.lock().expect( "poisoned" );
+    if let Some( mut session ) = removed.or_else( || guard.remove( "conv-race" ).ok() )
+    {
+      session.shutdown().expect( "shutdown failed" );
+    }
+  }
+
+  assert!(
+    reproduced,
+    "the naive get-then-remove sequence never dropped a busy session across {RACE_TRIALS} trials — baseline did not reproduce",
+  );
 }

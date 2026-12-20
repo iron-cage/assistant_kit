@@ -308,6 +308,9 @@ pub fn find_by_cwd< 'sessions >(
 /// The shape a stale socket leaves behind: the file is still there, so the
 /// failure is a refused connection rather than one that never found a path to
 /// connect to at all.
+// `core::io::ErrorKind` needs the unstable `core_io` feature (rust-lang/rust#154046) —
+// not available on stable, so clippy's std->core suggestion here does not compile (BUG-596).
+#[ allow( clippy::std_instead_of_core ) ]
 fn is_connection_refused( result : &claude_daemon_core::Result< serde_json::Value > ) -> bool
 {
   matches!(

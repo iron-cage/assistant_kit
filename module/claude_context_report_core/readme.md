@@ -2,7 +2,7 @@
 
 Ordered, weighted, redacted inventory of what a Claude Code session holds in context.
 
-**Status:** docs-only planned crate — specification complete, no manifest yet. Not a workspace member.
+**Status:** implemented — R1–R8 folding logic, workspace member. The CLI surface that consumes it (`clr context`) is tracked separately (task 565).
 
 ## What it is for
 
@@ -18,7 +18,7 @@ Producing the context report model. It does not parse session lines, does not de
 
 **Layer 0.** Its only workspace dependencies are Layer `*` primitives — `claude_storage_core` for session state and `json_redact` for credential detection — which is the same shape that places `claude_session_core` at Layer 0.
 
-```
+```text
 Layer 2  claude_runner (clr context)
 Layer 1  claude_daemon_core
               ↓

@@ -361,6 +361,38 @@ impl SessionTable
     out
   }
 
+  /// Atomically test `predicate` against the session named `session_id` and, only
+  /// if it returns `true`, remove and return that session — in one call, with no
+  /// point in between where another caller could act on this table.
+  ///
+  /// This is the primitive a shutdown-if-idle policy needs and `get`+`remove`
+  /// cannot give it: calling them separately leaves a window after the idle check
+  /// where another operation can mark the session busy again before the `remove`
+  /// lands, destroying a session that is no longer idle. Folding the check and the
+  /// removal into one `&mut self` method closes that window — whichever caller
+  /// holds the `&mut SessionTable` (behind whatever lock the caller wraps it in)
+  /// already holds exclusive access for the method's whole body, so the predicate
+  /// and the removal cannot be interleaved with anything else touching this table.
+  ///
+  /// Returns `None` both when `session_id` is unknown and when `predicate` returns
+  /// `false` — a false predicate is "not removed", not an error, matching the rest
+  /// of this table's idle-policy-friendly shape.
+  #[ inline ]
+  #[ must_use ]
+  pub fn remove_if< F >( &mut self, session_id : &str, predicate : F ) -> Option< HostedSession >
+  where
+    F : FnOnce( &HostedSession ) -> bool,
+  {
+    if self.sessions.get( session_id ).is_some_and( predicate )
+    {
+      self.sessions.remove( session_id )
+    }
+    else
+    {
+      None
+    }
+  }
+
   /// Remove every session whose child has already exited, ordered by id.
   ///
   /// A session outlives its child: the caller holds the handle, the pump keeps

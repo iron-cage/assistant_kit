@@ -300,7 +300,7 @@ fn pl14_zero_is_an_accepted_no_op()
   let out = base.run( &[ "pool", "--dry-run", "--count", "0" ] );
   assert_eq!( exit_code( &out ), 0, "stderr: {}", stderr_str( &out ) );
   assert_eq!( field( &out, "create" ).as_deref(), Some( "0" ) );
-  assert!( cmd_lines( &out ).is_empty() );
+  assert_eq!( cmd_lines( &out ), Vec::< String >::new() );
 }
 
 // pl15: a stray word is a typo, not prose — `pool` takes a number

@@ -212,6 +212,9 @@ pub fn try_lock( topic : &Topic ) -> Result< TopicLock, LockDenied >
 }
 
 /// One `create_new` attempt, stamping this process's identity into the file.
+// `core::io::ErrorKind` needs the unstable `core_io` feature (rust-lang/rust#154046) —
+// not available on stable, so clippy's std->core suggestion here does not compile (BUG-596).
+#[ allow( clippy::std_instead_of_core ) ]
 fn claim( path : &Path ) -> Result< TopicLock, LockDenied >
 {
   use std::io::Write as _;

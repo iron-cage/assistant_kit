@@ -23,6 +23,10 @@
 //! | ipc10 | No newline ever, across many small reads | `Err( LineTooLong )`, bounded memory |
 //! | ipc11 | A line that only *contains* the cap's worth across chunks | Accepted |
 
+// `BufReader`/`Read` have no `core` equivalent on stable Rust (io requires std) —
+// clippy's std->core suggestion here does not compile (BUG-596).
+#![ allow( clippy::std_instead_of_core ) ]
+
 use std::io::{ BufReader, Cursor };
 
 use daemon_kit::{ read_capped_line, Error, MAX_IPC_LINE_BYTES };

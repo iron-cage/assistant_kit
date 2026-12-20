@@ -266,6 +266,24 @@ pub fn render_headed_table( builder : RowBuilder, heading : Heading ) -> String
   ).unwrap_or_default()
 }
 
+/// Render a completed [`RowBuilder`] as a GitHub-flavoured Markdown table — no
+/// heading rule, since [`Heading`]'s `───` box-drawing rule is not valid Markdown.
+/// Callers wanting a title write their own `## Title` line ahead of this call.
+///
+/// Every emitted line starts with `|` — header, separator, and data rows alike —
+/// so a consumer piping through `grep -c '^|'` and subtracting 2 (header +
+/// separator) recovers the exact row count (`claude_context_report_core`'s own
+/// CLI contract names this as its row-count verification invariant).
+#[ must_use ]
+#[ allow( clippy::missing_inline_in_public_items ) ]
+pub fn render_md_table( builder : RowBuilder ) -> String
+{
+  Format::format(
+    &TableFormatter::with_config( TableConfig::markdown() ),
+    &builder.build_view(),
+  ).unwrap_or_default()
+}
+
 // Per-flag metadata in canonical display order (👈🏠🆕🖨🔌⚡🕰🐘🧟⚠🐳).
 // Only used on Linux because compute_flags is Linux-only.
 #[ cfg( target_os = "linux" ) ]

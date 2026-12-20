@@ -7,23 +7,23 @@
 - **In Scope**: CLR_* input vars for run/isolated/refresh, CLR_* runtime config overrides (`CLR_GATE_DIR`, `CLR_GATE_POLL_SECS`, `CLR_GATE_MAX_ATTEMPTS`, `CLR_GATE_STALE_SECS`, `CLR_CONFIG_DIR`, `CLR_QUERY_DIR`, `CLR_TOPIC_HOME`, `CLR_TOPIC_REGISTRY_DIR`), and the 5 `CLAUDE_CODE_*` subprocess variables `clr` injects by default (`CLAUDE_CODE_MAX_OUTPUT_TOKENS`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `CLAUDE_CODE_BASH_TIMEOUT`, `CLAUDE_CODE_BASH_MAX_TIMEOUT`, `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`), precedence, bool/parsed type semantics.
 - **Out of Scope**: CLI parameter descriptions (→ param/), subprocess behavior beyond env injection, config-file TOML key reference (→ [config_param.md](config_param.md)).
 
-### All Env Parameters (97 total)
+### All Env Parameters (99 total)
 
 | Category | Count | Purpose |
 |----------|-------|---------|
-| Input (CLR_*) — `run` subcommand | 66 | Caller env fallbacks for `run` parameters |
+| Input (CLR_*) — `run` subcommand | 68 | Caller env fallbacks for `run` parameters |
 | Input (CLR_*) — `isolated` and `refresh` subcommands | 13 | Caller env fallbacks for credential operation parameters |
 | Input (CLR_*) — `ps` subcommand | 5 | Caller env fallbacks for session listing display and flag thresholds |
 | Runtime config (CLR_*) | 8 | Runtime configuration overrides (not CLI parameter fallbacks) |
 | Subprocess (CLAUDE_CODE_*) — injected | 5 | Set by `clr` before spawning the `claude` subprocess |
 
-**Total:** 98 environment variables
+**Total:** 100 environment variables
 
 ---
 
 ### Env Param 1: CLR_* Input Parameters — `run` Subcommand
 
-Environment variable fallbacks for all 65 `run` subcommand parameters (63 standard + `CLR_ARGS_FILE` + `CLR_NO_COMPACT_WINDOW`).
+Environment variable fallbacks for all 67 `run` subcommand parameters (63 standard + `CLR_ARGS_FILE` + `CLR_NO_COMPACT_WINDOW` + `CLR_SETTING_SOURCES` + `CLR_NO_PROJECT_CONFIG`).
 `apply_env_vars()` in `src/cli/env.rs` reads these immediately after CLI parsing, before command
 dispatch. Each variable is applied **only when the corresponding CLI field is still at its
 zero/absent value** — the CLI flag always wins when both are present.
@@ -103,6 +103,8 @@ invalid values (parse failure → field stays at default). Exception: `CLR_RETRY
 | 65 | `CLR_GLOBAL` | [`--global`](param/087_global.md) | bool | `"global"` | Resolves `--topic`'s base to the global topic home instead of CWD; inert without a topic; an explicit `--dir` still outranks it. Where that home *is* comes from `CLR_TOPIC_HOME` (Env Param 12) |
 | 66 | `CLR_TOPIC_MODE` | [`--topic-mode`](param/088_topic_mode.md) | string | `"topic-mode"` | Forces `--topic`'s mechanism (`fork` or `dir`); applied when `--topic-mode` absent; invalid values silently ignored (same convention as `CLR_TOPIC`); inert without a topic |
 | 67 | `CLR_KEEP_CLONE` | [`--keep-clone`](param/089_keep_clone.md) | bool | `"keep-clone"` | Preserves an existing non-empty destination session copy on a `--from` transplant (mtime refresh only) instead of the default overwrite-with-fresh-copy; applied when `--keep-clone` absent |
+| 68 | `CLR_SETTING_SOURCES` | [`--setting-sources`](param/095_setting_sources.md) | string | — | Forwarded as-is to claude; no `--args-file`/JSON support (BUG-594) |
+| 69 | `CLR_NO_PROJECT_CONFIG` | [`--no-project-config`](param/096_no_project_config.md) | bool | — | Applied when `--no-project-config` absent; skips the cwd's `.clr.toml` project config tier entirely (BUG-595) |
 
 **Precedence (current — 5 levels):**
 

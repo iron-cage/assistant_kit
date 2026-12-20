@@ -63,6 +63,7 @@ Key: ✅ = supported, ⬜ = not injected/not applicable, ➖ = not accepted, `*`
 | `--disallowed-tools` | ✅ | ✅ | ✅ | ✅ | ➖ | forwarded to claude subprocess |
 | `--max-budget-usd` | ✅ | ✅ | ✅ | ✅ | ➖ | forwarded to claude subprocess |
 | `--max-turns` | ✅ | ✅ | ✅ | ✅ | ➖ | forwarded to claude subprocess |
+| `--setting-sources` | ✅ | ✅ | ✅ | ➖ | ➖ | restrict claude's settings sources (BUG-594); `isolated` keeps its own `--` passthrough for this instead |
 | **Journaling** | | | | | | |
 | `--journal` | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | `--journal-dir` | ✅ | ✅ | ✅ | ✅ | ✅ | |

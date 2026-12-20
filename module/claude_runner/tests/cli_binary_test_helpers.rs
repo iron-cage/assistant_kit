@@ -42,6 +42,7 @@
 //! | `wait_for_marker_in_files` | `concurrency_gate_ext_test` |
 //! | `DaemonGuard` | `daemon_command_test`, `sessions_command_test`, `chat_command_test` |
 //! | `spawn_real_daemon` | `ps_flags_test`, `interactive_handoff_test` |
+//! | `spawn_real_daemon_with_registration_delay` | `interactive_handoff_race_test` |
 //!
 //! # Testing Techniques
 //!
@@ -1178,6 +1179,33 @@ impl Drop for DaemonGuard
 #[ allow( dead_code ) ]
 pub fn spawn_real_daemon( home : &std::path::Path, path_val : &str ) -> ( std::path::PathBuf, Box< dyn FnOnce() + Send > )
 {
+  spawn_real_daemon_with_registration_delay( home, path_val, core::time::Duration::ZERO )
+}
+
+/// As [`spawn_real_daemon`], but each spawn's registry record is written only
+/// after `registration_delay` has elapsed since the child process started,
+/// rather than synchronously in the same call that starts it.
+///
+/// Exists to make the daemon's own `spawn()` → `await_session_id()` window
+/// (`claude_daemon_core/src/registration.rs`) wide enough to deliberately land a
+/// concurrent probe inside it — [`spawn_real_daemon`]'s own spawner writes the
+/// record before `PtySession::spawn()` even returns, so that window is at most a
+/// few scheduler ticks there and cannot be hit on purpose.
+///
+/// # Panics
+///
+/// As [`spawn_real_daemon`].
+#[ inline ]
+#[ must_use ]
+#[ allow( dead_code ) ]
+pub fn spawn_real_daemon_with_registration_delay
+(
+  home : &std::path::Path,
+  path_val : &str,
+  registration_delay : core::time::Duration,
+)
+-> ( std::path::PathBuf, Box< dyn FnOnce() + Send > )
+{
   use core::sync::atomic::{ AtomicBool, Ordering };
   use std::path::Path;
   use std::sync::Arc;
@@ -1210,8 +1238,25 @@ pub fn spawn_real_daemon( home : &std::path::Path, path_val : &str ) -> ( std::p
       pty.pid(),
       cwd.display(),
     );
-    std::fs::write( sessions_dir.join( format!( "{}.json", pty.pid() ) ), record )
-      .expect( "writing the registry record failed" );
+    let record_path = sessions_dir.join( format!( "{}.json", pty.pid() ) );
+    if registration_delay.is_zero()
+    {
+      std::fs::write( &record_path, record ).expect( "writing the registry record failed" );
+    }
+    else
+    {
+      // Off the daemon's own serving thread: the daemon is single-threaded
+      // (`serve.rs`'s own module doc) and is about to block this same call
+      // inside `await_session_id`'s poll loop — sleeping here instead would
+      // just move the delay into that wait without ever releasing the daemon
+      // to the probe the test means to race against it.
+      let delayed_path = record_path.clone();
+      std::thread::spawn( move ||
+      {
+        std::thread::sleep( registration_delay );
+        std::fs::write( &delayed_path, record ).expect( "writing the delayed registry record failed" );
+      } );
+    }
     Ok( pty )
   } );
 

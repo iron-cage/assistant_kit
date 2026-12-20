@@ -48,12 +48,22 @@ fn registry_file( canonical_base : &Path ) -> Option< PathBuf >
 /// failed on its own terms; a listing-index write must never change that.
 ///
 /// A name containing a newline is refused, because it would corrupt the
-/// one-name-per-line format. Such a topic still works as a session; it just
-/// cannot be listed by name, and therefore cannot be reached by any command that
-/// enumerates topics rather than being handed one.
+/// one-name-per-line format. An empty name is refused for the same reason this
+/// crate's other name-recognizing functions refuse one ([`crate::identity::topic_name_of`]):
+/// a blank line in the file is indistinguishable from formatting, so
+/// [`list`] always skips it — an empty name would be accepted here silently,
+/// written, and then never come back, with no warning telling the caller why.
+/// Such a topic still works as a session; it just cannot be listed by name, and
+/// therefore cannot be reached by any command that enumerates topics rather than
+/// being handed one.
 #[ inline ]
 pub fn record( canonical_base : &Path, topic : &str )
 {
+  if topic.is_empty()
+  {
+    eprintln!( "[Runner] warning: topic name is empty; not recorded in the topics registry" );
+    return;
+  }
   if topic.contains( '\n' )
   {
     eprintln!( "[Runner] warning: topic name contains a newline; not recorded in the topics registry" );

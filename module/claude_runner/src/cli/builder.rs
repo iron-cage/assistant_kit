@@ -277,6 +277,54 @@ fn session_file_path( storage : &std::path::Path, id : &str ) -> Option< std::pa
     } )
 }
 
+/// Blocking pre-spawn workspace-membership guard (BUG-320 follow-up, TSK-562).
+///
+/// `claude_storage_core::encode_path`'s own doc calls it a *lossy* encoding: `_`,
+/// `.`, `-`, and `/` all collapse to `-`, so two distinct real directories (e.g.
+/// `/proj/foo_bar` and `/proj/foo-bar`) can land in the same session storage
+/// bucket. `session_exists`/`most_recent_session_in_dir` only scan that bucket by
+/// name — they never confirm the session they find actually belongs to the
+/// directory asking for it. This reads the matched session's own first-recorded
+/// `cwd` (written by `claude` itself into the transcript, independent of the
+/// bucket path) and compares it against `target_dir` — the directory this
+/// invocation is about to hand `claude` as its real CWD. A confirmed divergence
+/// blocks with `exit(1)`, naming both directories; `--allow-workspace-mismatch`
+/// (checked by the caller before this is even called) is the explicit override.
+///
+/// Fails open on anything it cannot determine — missing file, read error, or no
+/// `cwd` recorded in the transcript at all (older/foreign session formats). A
+/// confirmed divergence is required to block; inability to verify one is not
+/// evidence that one exists, and this guard must add zero friction to the
+/// overwhelmingly common same-directory case (TSK-562 AF2).
+fn check_workspace_membership( storage : &std::path::Path, id : &SessionId, target_dir : &std::path::Path )
+{
+  let Some( session_file ) = session_file_path( storage, id.as_str() ) else { return };
+  let Ok( mut session ) = claude_storage_core::Session::load( &session_file ) else { return };
+  let Ok( stats ) = session.stats() else { return };
+  let Some( recorded ) = stats.cwd else { return };
+  let recorded_path = std::path::PathBuf::from( &recorded );
+  let recorded_canon = recorded_path.canonicalize().unwrap_or_else( | _ | recorded_path.clone() );
+  let target_canon = target_dir.canonicalize().unwrap_or_else( | _ | target_dir.to_path_buf() );
+  if recorded_canon == target_canon
+  {
+    return;
+  }
+  eprintln!
+  (
+    "Error: workspace-membership guard (BUG-320 follow-up) — refusing to resume {id}\n\
+     The matched session was recorded as created in:\n  {recorded}\n\
+     but this invocation is about to continue it in:\n  {target}\n\
+     This usually means two different directories encode to the same Claude\n\
+     session storage bucket (the encoding collapses '_', '.', '-', and '/' to one\n\
+     form) — continuing would hand this invocation someone else's conversation.\n\
+     Pass --allow-workspace-mismatch to resume anyway, or --new-session to start fresh.",
+    id = id.as_str(),
+    recorded = recorded_canon.display(),
+    target = target_canon.display(),
+  );
+  std::process::exit( 1 );
+}
+
 /// Bump `path`'s mtime by rewriting its first byte in place (read, seek back, write).
 ///
 /// `File::set_modified` needs Rust 1.75; the workspace MSRV is 1.74 — this is the
@@ -565,14 +613,18 @@ pub( crate ) fn build_claude_command( cli : &CliArgs )
   // Fork mode never transplants: source and topic session live in the SAME storage
   // (that is the whole point — identical directory, identical cache prefix), and the
   // fork itself is claude's own `--fork-session`, not a file copy.
+  //
+  // Also the directory TSK-562's workspace-membership guard below checks the
+  // matched session against — both describe the same question ("where will claude
+  // actually run"), so both must read it from this one binding.
+  let target_dir = effective_working_dir.as_deref().map_or_else(
+    || std::env::current_dir().unwrap_or_else( | _ | std::path::PathBuf::from( "." ) ),
+    std::path::Path::to_path_buf,
+  );
   let transplant = if fork.is_some() { None }
   else if let Some( id ) = &expected_id
   {
     let src_storage = &session_from_dir;
-    let target_dir = effective_working_dir.as_deref().map_or_else(
-      || std::env::current_dir().unwrap_or_else( | _ | std::path::PathBuf::from( "." ) ),
-      std::path::Path::to_path_buf,
-    );
     let target_storage =
       claude_storage_core::scope_for( &physical_abs( &target_dir ) ).claude_session_dir;
     if target_storage == *src_storage { None }
@@ -650,8 +702,27 @@ pub( crate ) fn build_claude_command( cli : &CliArgs )
       }
     }
   }
-  else if expected_id.is_some() && resume_allowed
+  else if let ( Some( id ), true ) = ( &expected_id, resume_allowed )
   {
+    // Pitfall: only run the guard when NO transplant is planned. `transplant.is_some()`
+    //   means session_from_dir (this session's real storage) and target_dir's own storage
+    //   are two DIFFERENT buckets by design — BUG-490's own cross-directory continuation
+    //   (explicit --from, or the implicit ambient-cwd fallback a few lines above this
+    //   when the target has no history of its own). That is intentional cross-loading,
+    //   not the lossy-encoding collision this guard exists to catch; comparing the
+    //   session's recorded cwd against target_dir in that case is comparing two
+    //   directories that were never supposed to match, and blocked a legitimate,
+    //   pre-existing feature (caught by env_var_test.rs's e08 regressing under full
+    //   verification — CLR_DIR pointing at a fresh directory falls back to the ambient
+    //   cwd's own session by design).
+    // Pitfall: also skip entirely under --dry-run. Dry-run's own contract (BUG-231) is
+    //   side-effect-free preview — it must never fail just because the real run, if it
+    //   happened, would have been blocked; the whole point of letting someone preview
+    //   first is to see that before deciding whether to actually run.
+    if !cli.allow_workspace_mismatch && !cli.dry_run && transplant.is_none()
+    {
+      check_workspace_membership( &session_from_dir, id, &target_dir );
+    }
     builder = builder.with_continue_conversation( true );
   }
   if !cli.no_skip_permissions
@@ -801,6 +872,10 @@ pub( crate ) fn build_claude_command( cli : &CliArgs )
   if let Some( ref dir ) = cli.add_dir
   {
     builder = builder.with_arg( "--add-dir" ).with_arg( dir.as_str() );
+  }
+  if let Some( ref sources ) = cli.setting_sources
+  {
+    builder = builder.with_setting_sources( sources.as_str() );
   }
   if let Some( ref model ) = cli.fallback_model
   {

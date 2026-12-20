@@ -30,7 +30,7 @@
 
 use std::path::Path;
 
-use claude_topic_core::{ enumerate, enumerate_live, topic_dir, TopicMode };
+use claude_topic_core::{ enumerate, enumerate_live, topic_dir, Topic, TopicMode };
 use tempfile::TempDir;
 
 /// Serializes the tests that mutate process-wide env vars.
@@ -115,7 +115,7 @@ fn ten01_unentered_directory_is_listed_but_not_live()
   assert_eq!( all[ 0 ].mode, TopicMode::Dir );
   assert_eq!( all[ 0 ].sessions, 0 );
 
-  assert!( enumerate_live( sandbox.base() ).is_empty() );
+  assert_eq!( enumerate_live( sandbox.base() ), Vec::< Topic >::new() );
 }
 
 /// ten02: a fork topic with a conversation behind it is addressable.
@@ -142,7 +142,7 @@ fn ten03_fork_topic_with_an_empty_session_is_not_live()
   sandbox.fork_topic( "review", Some( "" ) );
 
   assert_eq!( enumerate( sandbox.base() ).len(), 1 );
-  assert!( enumerate_live( sandbox.base() ).is_empty() );
+  assert_eq!( enumerate_live( sandbox.base() ), Vec::< Topic >::new() );
 }
 
 /// ten04: the same name in both mechanisms is two topics, and collapsing them
@@ -189,7 +189,7 @@ fn ten06_missing_base_enumerates_empty()
   let _guard = ENV_LOCK.lock().unwrap();
   let sandbox = Sandbox::new();
 
-  assert!( enumerate( &sandbox.base().join( "nope" ) ).is_empty() );
+  assert_eq!( enumerate( &sandbox.base().join( "nope" ) ), Vec::< Topic >::new() );
 }
 
 /// ten07: only a fork topic has a name-derived id to resume; a dir topic's
@@ -226,5 +226,5 @@ fn ten08_registry_entry_without_a_file_lists_with_zero_sessions()
   let all = enumerate( sandbox.base() );
   assert_eq!( all.len(), 1 );
   assert_eq!( all[ 0 ].sessions, 0 );
-  assert!( enumerate_live( sandbox.base() ).is_empty() );
+  assert_eq!( enumerate_live( sandbox.base() ), Vec::< Topic >::new() );
 }

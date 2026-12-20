@@ -2,10 +2,12 @@
 
 ### Scope
 
-- **Purpose**: Document the diagnostic warning emitted when the session resumed by `claude -c` differs from the session that was expected based on pre-spawn storage inspection.
-- **Responsibility**: State when the warning fires, what it means, what it does NOT do (never fails the run), and the implementation mechanism.
-- **In Scope**: `expected_session_id` capture in `build_claude_command()`, `extract_session_id()` call on success path in `run_print_mode()`, stderr warning format, non-fatal semantics.
-- **Out of Scope**: The `-c` injection decision (→ `invariant/001_default_flags.md`), continuation detection algorithm (→ `claude_storage_core/docs/feature/004_continuation_detection.md`), BUG-320 root cause analysis (closed — → `task/claude_runner/bug/320_clr_dir_daemon_env_session_contamination.md`).
+- **Purpose**: Document the two layers that guard `claude -c` session continuation against resuming the wrong conversation: a non-blocking post-execution diagnostic (the original layer), and a blocking pre-spawn guard (TSK-562) that stops the wrong session from ever being handed to `claude` in the first place.
+- **Responsibility**: State when each layer fires, what each means, what each does NOT do, and the implementation mechanism for both.
+- **In Scope**: `expected_session_id` capture in `build_claude_command()`, `extract_session_id()` call on success path in `run_print_mode()`, stderr warning format, non-fatal semantics (non-blocking layer); `check_workspace_membership()`'s recorded-cwd-vs-target-dir comparison, `--allow-workspace-mismatch` override, blocking semantics (blocking layer, TSK-562).
+- **Out of Scope**: The `-c` injection decision (→ `invariant/001_default_flags.md`), continuation detection algorithm (→ `claude_storage_core/docs/feature/004_continuation_detection.md`), BUG-320 root cause analysis (closed — → `task/claude_runner/bug/320_clr_dir_daemon_env_session_contamination.md`), `claude_storage_core::encode_path`'s lossy-encoding algorithm itself (→ `claude_storage_core/src/path.rs`; this doc only documents that it is lossy and what claude_runner does about it).
+
+### Layer 1 — Non-Blocking Post-Execution Diagnostic
 
 ### Invariant Statement
 
@@ -74,7 +76,7 @@ The warning is intentionally non-fatal. Reasons:
 - The wrong session has already responded; aborting discards a completed response.
 - The mismatch does not indicate data corruption — only a wrong session was loaded.
 - The user can retry with `--new-session` if the wrong context is detected.
-- Future work may introduce a pre-spawn probe (dry-run `-c` to verify UUID before commit), but this would require a second invocation and is YAGNI until the warning confirms the bug is reproducible.
+- A dry-run `-c` probe to verify the UUID before commit was the speculated future option here and remains correctly un-built as literally described (it would cost a second invocation) — but TSK-562 closed the actual gap this layer left open via a cheaper mechanism that needs no second invocation at all: see Layer 2 below.
 
 ### Permanent Design Decision — `-c` Always Preferred Over `--resume <uuid>`
 
@@ -93,20 +95,40 @@ Reasons:
 **BUG-320 (diagnostic hardening — closed 2026-06-29) — `clr -c` resumed wrong session via daemon `CLR_DIR` env contamination (H6):**
 Daemon inherited `CLR_DIR=<wrong-project>` from launching shell; `parse.rs:313` substituted it as effective dir override; `claude -c` resumed the wrong project's session. Fix is in wplan_daemon (BUG-1129). This warning provides independent observability for any future mismatch regardless of cause. Root cause: `task/claude_runner/bug/320_clr_dir_daemon_env_session_contamination.md`.
 
+### Layer 2 — Blocking Pre-Spawn Workspace-Membership Guard (TSK-562)
+
+**Invariant Statement:** Before `build_claude_command()` injects `-c` for a non-fork invocation (the same `expected_id.is_some() && resume_allowed` condition Layer 1 observes), the runner MUST load the matched session's own first-recorded `cwd` (written by `claude` into the transcript at session-creation time, independent of the storage bucket path) and compare it against the directory this invocation is about to hand `claude` as its real working directory. On a confirmed divergence, the runner MUST refuse to inject `-c` and MUST exit non-zero with a message naming both directories, unless `--allow-workspace-mismatch` was given. Inability to determine the recorded `cwd` (missing file, read error, no `cwd` field at all) MUST NOT block — only a confirmed divergence does.
+
+**Why this is a different mechanism from Layer 1, not a tightening of it:** Layer 1 compares the UUID `clr` *expected* claude to resume against the UUID claude *actually* resumed — both numbers come from `clr`'s own prediction and claude's own after-the-fact report; a UUID-contaminated effective directory (BUG-320's own CLR_DIR mechanism) produces no divergence here, because the wrong UUID is consistently predicted *and* consistently resumed. Layer 2 instead checks whether the matched session file itself actually belongs to the directory being resolved, using a signal (`Session::stats().cwd`) that is written independently of the storage bucket lookup. The gap it closes is `claude_storage_core::encode_path`'s own documented *lossy* encoding (`path.rs`: `_`, `.`, `-`, and `/` all collapse to `-`) — two distinct real directories (e.g. `foo_bar` and `foo-bar`) can share one storage bucket, so a lookup keyed purely on the encoded bucket name can silently return a session that was never created in the directory asking for it. This is a defense-in-depth layer independent of BUG-320's own wplan_daemon fix (BUG-1129), per this task's own Out-of-Scope: it was not built to catch CLR_DIR contamination specifically, and empirically does not (BUG-320's own incident produces no divergence under this check, since the contaminated effective directory and the resumed session's recorded `cwd` agree with each other — only with the operator's actual intent).
+
+| Condition | Behavior |
+|-----------|----------|
+| No qualifying session matched (`expected_id` is `None`), or fork-mode topic | Guard does not run |
+| `--allow-workspace-mismatch` given | Guard does not run; `-c` injected unconditionally (loud opt-out — the flag itself is the loud signal, matching this invariant's own non-silent-bypass requirement) |
+| Matched session's recorded `cwd` cannot be determined (file missing/unreadable, no `cwd` field) | Fails open — `-c` injected, no block, no warning |
+| Matched session's recorded `cwd` canonicalizes to the same directory as the resolved target | Silent success — zero added friction (TSK-562 AF2) |
+| Matched session's recorded `cwd` diverges from the resolved target | Blocks: `Error: workspace-membership guard (BUG-320 follow-up) — refusing to resume <uuid>` naming both directories on stderr; `exit(1)`; `-c` never injected |
+
+**Baseline Gate (M1):** run once, empirically, against this code with the guard's call site temporarily commented out — the exact bucket-collision scenario (`foo_bar`/`foo-bar` siblings) reproduced silently: no workspace-membership warning anywhere in stderr, `clr` proceeded all the way to actually attempting `claude -c` against the wrong session. (The attempt then failed for an unrelated reason — the test harness's `/bin/sleep`-as-`claude` stand-in does not understand `--dangerously-skip-permissions` — but the divergence itself produced zero signal, which is the property M1 checks.)
+
 ### Sources
 
 | File | Notes |
 |------|-------|
-| `../../src/cli/builder.rs` | `session_exists()` returning `Option<SessionId>`; `build_claude_command()` returning `(ClaudeCommand, Option<SessionId>)` |
+| `../../src/cli/builder.rs` | `session_exists()` returning `Option<SessionId>`; `build_claude_command()` returning `(ClaudeCommand, Option<SessionId>)`; `check_workspace_membership()` (Layer 2, TSK-562) |
 | `../../src/cli/summary.rs` | `extract_session_id(stdout) -> Option<String>` |
-| `../../src/cli/execution.rs` | Comparison + warning emission on success path in `run_print_mode()` |
+| `../../src/cli/execution.rs` | Comparison + warning emission on success path in `run_print_mode()` (Layer 1) |
+| `../../src/cli/parse.rs` | `--allow-workspace-mismatch` flag (Layer 2) |
+| `../../../claude_storage_core/src/session.rs` | `Session::stats()`'s `cwd` extraction (first-entry-wins) that Layer 2 reads |
+| `../../../claude_storage_core/src/path.rs` | `encode_path()` — the documented lossy encoding Layer 2 defends against |
 
 ### Tests
 
 | File | Notes |
 |------|-------|
-| `../../tests/session_verification_test.rs` | `sv1`–`sv4`: match/mismatch/no-session/non-result-type coverage |
-| `../../tests/summary_unit_test.rs` | `extract_session_id` unit tests (result type, non-result type, absent field) |
+| `../../tests/session_verification_test.rs` | `sv1`–`sv4`: match/mismatch/no-session/non-result-type coverage (Layer 1) |
+| `../../tests/summary_unit_test.rs` | `extract_session_id` unit tests (result type, non-result type, absent field) (Layer 1) |
+| `../../tests/workspace_membership_guard_test.rs` | `wsg01`–`wsg03`: collision blocked, matching-directory zero-friction, override bypass (Layer 2, TSK-562) |
 
 ### Invariants
 

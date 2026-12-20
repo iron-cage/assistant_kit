@@ -27,6 +27,7 @@ members = [
   "module/claude_profile_core",
   "module/claude_version_core",
   "module/claude_storage_core",
+  "module/claude_context_report_core",
   "module/claude_topic_core",
   "module/claude_storage",
   "module/claude_profile",
@@ -198,6 +199,11 @@ default-features = false
 [workspace.dependencies.claude_storage_core]
 path = "module/claude_storage_core"
 version = "=1.5.1"
+default-features = false
+
+[workspace.dependencies.claude_context_report_core]
+path = "module/claude_context_report_core"
+version = "=0.1.0"
 default-features = false
 
 [workspace.dependencies.claude_topic_core]

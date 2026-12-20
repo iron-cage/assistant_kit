@@ -94,6 +94,8 @@
 | 092_concurrency.md | `--concurrency` / `-j` parameter spec (the fan-out commands' bound) |
 | 093_count.md | `--count` parameter spec (`pool`'s target topic count) |
 | 094_prefix.md | `--prefix` parameter spec (which pool `pool` fills) |
+| 095_setting_sources.md | `--setting-sources` parameter spec (restrict claude's settings sources; BUG-594) |
+| 096_no_project_config.md | `--no-project-config` flag spec (skip cwd's `.clr.toml`; BUG-595) |
 
 ### Retired Parameter IDs
 
@@ -127,7 +129,7 @@ Positionals are likewise specified by the command that takes them — `kill <PID
 `query <PID> <METHOD> [ARGS...]`, `daemon [SUBCOMMAND]`, `chat <MESSAGE>`.
 `[MESSAGE]` ([001](001_message.md)) predates that line.
 
-### All Parameters (90 total; 2 deprecated)
+### All Parameters (92 total; 2 deprecated)
 
 | # | Parameter | Type | Default | Valid Values | Description | Used In |
 |---|-----------|------|---------|--------------|-------------|---------|
@@ -221,10 +223,12 @@ Positionals are likewise specified by the command that takes them — `kill <PID
 | 92 | `--concurrency` | usize | 4 | Non-negative integer | Most fan-out children in flight at once (alias: `-j`); clamped to `1..=` the number of children | 2 cmds |
 | 93 | `--count` | usize | required | Non-negative integer | How many pool topics must exist after `pool` runs; a target, never an increment; also accepted positionally | 1 cmd |
 | 94 | `--prefix` | string | `t` | Non-empty; no `/` or newline; not `-`-leading or digit-trailing | Which pool `pool` fills, and therefore which existing topics count toward `--count` | 1 cmd |
+| 95 | `--setting-sources` | string | — | Any value claude accepts (e.g. `user`) | Restrict which settings sources claude loads; opts an untrusted cwd's `.claude/` hooks/skills/`.mcp.json` out (BUG-594) | 3 cmds |
+| 96 | `--no-project-config` | bool | false | present/absent | Skip the cwd's `.clr.toml` project config for this run; user config tier unaffected (BUG-595) | 3 cmds |
 
-**Total:** 90 parameters (param 12 deprecated → replaced by 74; net count unchanged for that swap; params 75–77 added; params 78–80 added for the `clr tools` filter/projection redesign; params 81–85 added for `--input-format` and gate tuning knobs; param 86 added for the stdin opt-out; param 87 added for the global topic base; param 88 added for the fork/dir topic mechanism override; param 89 added for the `--from` re-clone opt-out; params 90–92 added for the `delegate`/`broadcast` forwarding commands; params 93–94 added for the `pool` provisioning command)
+**Total:** 92 parameters (param 12 deprecated → replaced by 74; net count unchanged for that swap; params 75–77 added; params 78–80 added for the `clr tools` filter/projection redesign; params 81–85 added for `--input-format` and gate tuning knobs; param 86 added for the stdin opt-out; param 87 added for the global topic base; param 88 added for the fork/dir topic mechanism override; param 89 added for the `--from` re-clone opt-out; params 90–92 added for the `delegate`/`broadcast` forwarding commands; params 93–94 added for the `pool` provisioning command; param 95 added for the `--setting-sources` opt-out (BUG-594); param 96 added for the `--no-project-config` opt-out (BUG-595))
 
-**Groups:** Parameters 2–4, 17, 23, 24, 61–67, and 81 form [Claude-Native Flags](../param_group/01_claude_native_flags.md). Parameters 5–11, 13, 14, 18, 21, 22, 25–36, 40–57, 70–76, 82–86 form [Runner Control](../param_group/02_runner_control.md). Parameters 15–16 form [System Prompt](../param_group/03_system_prompt.md). Parameters 19–20 form [Credential Operations](../param_group/04_credential_operations.md). Parameters 58–60, 68–69 form [Session Listing](../param_group/05_session_listing.md). Parameter 77 (and `--timeout`, `--trace`, `--dry-run`, `--journal`, `--journal-dir`) form [Running Commands](../param_group/06_running_commands.md). Parameters 78–80 (plus shared members 59 `--columns` and 69 `--inspect`) form [Tool Listing](../param_group/07_tool_listing.md).
+**Groups:** Parameters 2–4, 17, 23, 24, 61–67, 81, and 95 form [Claude-Native Flags](../param_group/01_claude_native_flags.md). Parameters 5–11, 13, 14, 18, 21, 22, 25–36, 40–57, 70–76, 82–86 form [Runner Control](../param_group/02_runner_control.md). Parameters 15–16 form [System Prompt](../param_group/03_system_prompt.md). Parameters 19–20 form [Credential Operations](../param_group/04_credential_operations.md). Parameters 58–60, 68–69 form [Session Listing](../param_group/05_session_listing.md). Parameter 77 (and `--timeout`, `--trace`, `--dry-run`, `--journal`, `--journal-dir`) form [Running Commands](../param_group/06_running_commands.md). Parameters 78–80 (plus shared members 59 `--columns` and 69 `--inspect`) form [Tool Listing](../param_group/07_tool_listing.md). Parameter 96 belongs to no parameter group — a `clr`-internal config-loading switch never forwarded to claude.
 
 ### Navigation
 
@@ -318,6 +322,8 @@ Positionals are likewise specified by the command that takes them — `kill <PID
 - [`--concurrency`](092_concurrency.md)
 - [`--count`](093_count.md)
 - [`--prefix`](094_prefix.md)
+- [`--setting-sources`](095_setting_sources.md)
+- [`--no-project-config`](096_no_project_config.md)
 
 ### Quick Reference
 
@@ -327,4 +333,4 @@ Positionals are likewise specified by the command that takes them — `kill <PID
 
 **Most used parameters:** `--model` (model selection), `--dir` (project targeting), `--topic` (session isolation by task name), `--dry-run` (debugging), `--new-session` (fresh start), `--interactive` (TTY passthrough with prompt), `--file` (stdin from file), `--strip-fences` (extract code block content).
 
-**Commands by parameter count:** `run` = 67, `ask` = 67, `topic` = 67, `topics` = 4, `ps` = 5, `isolated` = 18, `refresh` = 8, `kill` = 0, `tools` = 5, `help` = 0.
+**Commands by parameter count:** `run` = 69, `ask` = 69, `topic` = 69, `topics` = 4, `ps` = 5, `isolated` = 18, `refresh` = 8, `kill` = 0, `tools` = 5, `help` = 0.

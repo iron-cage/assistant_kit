@@ -286,6 +286,9 @@ impl OutputPump
           // A signal landing mid-read is not the stream ending, so this arm goes
           // round again. Treating it as an ending would silently stop pumping a
           // live session — the arm below is what that would fall into.
+          // `core::io::ErrorKind` needs the unstable `core_io` feature (rust-lang/rust#154046) —
+          // not available on stable, so clippy's std->core suggestion here does not compile (BUG-596).
+          #[ allow( clippy::std_instead_of_core ) ]
           Err( error ) if error.kind() == std::io::ErrorKind::Interrupted => {},
           // Anything else means the terminal is gone. On Linux a master whose
           // slave has closed reports `EIO` rather than end-of-file, so this arm

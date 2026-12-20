@@ -24,6 +24,7 @@ mod query;
 mod daemon;
 mod chat;
 mod sessions;
+mod context;
 mod summary;
 mod json_config;
 mod json_config_isolated;
@@ -80,6 +81,7 @@ pub( super ) use query::{ dispatch_query, run_query_daemon };
 pub( super ) use daemon::{ dispatch_daemon, run_daemon_serve, SERVE_TOKEN as DAEMON_SERVE_TOKEN };
 pub( super ) use chat::dispatch_chat;
 pub( super ) use sessions::dispatch_sessions;
+pub( super ) use context::dispatch_context;
 
 pub( super ) use parse::parse_args;
 pub( super ) use env::apply_env_vars;
@@ -137,7 +139,7 @@ pub( super ) fn handle_dry_run( builder : &ClaudeCommand, prep : &builder::RunPr
 // Fix(BUG-212): `run` was absent; typing `clr running` produced no helpful error.
 // Root cause: list was never updated when `run` became an explicit subcommand.
 // Pitfall: update both this list and the dispatch match in lib.rs when adding a subcommand.
-const KNOWN_SUBCOMMANDS : &[ &str ] = &[ "run", "ask", "isolated", "refresh", "help", "ps", "kill", "tools", "scope", "query", "topic", "topics", "pool", "delegate", "broadcast", "daemon", "chat", "sessions" ];
+const KNOWN_SUBCOMMANDS : &[ &str ] = &[ "run", "ask", "isolated", "refresh", "help", "ps", "kill", "tools", "scope", "query", "topic", "topics", "pool", "delegate", "broadcast", "daemon", "chat", "sessions", "context" ];
 
 // Fix(BUG-225): Guard against typos/truncations of known subcommand names.
 // Root cause: `run_cli()` dispatched subcommands by exact string match only — any
@@ -540,7 +542,7 @@ pub( super ) fn dispatch_run( tokens : &[ String ] ) -> !
   // fallback that previously ran after this tier, since it was a no-op for anyone using
   // config.toml's `model` key (set on `parsed.model` right here, falling back to the
   // level-5 built-in DEFAULT_MODEL unless the Provider Gate withholds both).
-  match config::load_config()
+  match config::load_config( cli.no_project_config )
   {
     Ok( config ) =>
     {

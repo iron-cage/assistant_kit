@@ -93,6 +93,7 @@ pub fn run_cli()
     dispatch_tools, dispatch_scope, dispatch_topic, dispatch_topics, dispatch_query, run_query_daemon, guard_unknown_subcommand,
     dispatch_pool, dispatch_delegate, dispatch_broadcast,
     dispatch_daemon, run_daemon_serve, DAEMON_SERVE_TOKEN, dispatch_chat, dispatch_sessions,
+    dispatch_context,
   };
 
   let tokens : Vec< String > = std::env::args().skip( 1 ).collect();
@@ -143,6 +144,7 @@ pub fn run_cli()
     Some( "daemon" )   => dispatch_daemon( &tokens ),
     Some( "chat" )     => dispatch_chat( &tokens ),
     Some( "sessions" ) => dispatch_sessions( &tokens ),
+    Some( "context" )  => dispatch_context( &tokens ),
     Some( "__query_daemon" ) => run_query_daemon( &tokens ),
     Some( t ) if t == DAEMON_SERVE_TOKEN => run_daemon_serve(),
     _                  => {}

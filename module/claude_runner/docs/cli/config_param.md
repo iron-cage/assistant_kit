@@ -18,6 +18,14 @@
 
 Both files are optional. A missing file at either location is silently treated as empty — no error. When both files set the same key, **the project file wins**. Merging happens on raw TOML tables before the typed deserialize step, so an absent key is never confused with an explicit `false` for `bool` fields.
 
+**Turning the project file off (BUG-595):** `--no-project-config` / `CLR_NO_PROJECT_CONFIG` make `discover_config_paths()` resolve the project path to `None` outright — the file is never read, not merely read-then-discarded — for a run started in a working directory the caller doesn't trust (e.g. a reviewed pull request's clone). The user tier and every higher-precedence tier are completely unaffected; without the opt-out, nothing changes and the project file still wins as above. See [param/096_no_project_config.md](param/096_no_project_config.md). There is no analogous opt-out for the user tier itself — `config.toml` is the user's own file, not one a working directory can impose.
+
+```sh
+printf 'model = "model-from-the-clone"\n' > .clr.toml
+clr --dry-run "task"                       # project file applies: --model model-from-the-clone
+clr --no-project-config --dry-run "task"   # project file skipped: falls through to the user tier / built-in default
+```
+
 **Full 5-level precedence chain:**
 
 1. CLI flag (wins unconditionally when provided)
@@ -141,6 +149,7 @@ The following categories of `CliArgs` fields are excluded by the Eligibility Rul
 | One-shot behavior flags | `--dry-run`, `--new-session`, `--interactive`, `--trace` | Meaningless as a persistent default |
 | Call-specific values | `--expect`, `--expect-strategy`, `--topic`, `--topic-mode`, `--session-dir`, `--from`, `--keep-clone`, `--add-dir`, `--dir` | Tied to one task's working context |
 | Meta and self-referential | `--help`, `--args-file` | `--help` exits before resolution; `--args-file` chaining is not supported |
+| Security-sensitive | `--setting-sources`, `--no-project-config` | A project `.clr.toml` beats the user's `config.toml` on the same key (above) — a config key would let the directory under review turn either opt-out back on, defeating it; see [param/095_setting_sources.md](param/095_setting_sources.md) (BUG-594) and [param/096_no_project_config.md](param/096_no_project_config.md) (BUG-595). `--no-project-config` is additionally self-referential: a file can't decide whether it is read. |
 
 All other `CliArgs` fields not listed in [Eligible Parameters](#eligible-parameters-41-total) above (e.g. `--verbose`, `--no-skip-permissions`, `--no-ultrathink`, `--keep-claudecode`, `--strip-fences`, `--system-prompt`, `--append-system-prompt`, `--output-format`, `--max-turns`) are simply not part of this task's scope — extending config-file coverage to additional parameters is a separate follow-up if a concrete need arises.
 
@@ -232,4 +241,4 @@ Run `./verb/test_only t10_clr_config_dir t23_no_home bug007` here to see this cr
 
 | File | Relationship |
 |------|--------------|
-| `../../tests/config_file_test.rs` | T01–T24: precedence (CLI/JSON/env/config/default), project-over-user, `CLR_CONFIG_DIR` scope, malformed TOML, unknown key, dry-run reflection, invalid `output_style`/`journal`/`summary_fields` rejection, config-only `gate_poll_secs`/`gate_max_attempts` timing (T16), provider gate — live-env suppression, no-pin no-op, CLI-wins, trace note, stale-pin MRE (T17–T21, BUG-548), built-in default model withheld too (T22), no user tier and no cwd `.clr/config.toml` with no `CLR_CONFIG_DIR` and `HOME` unset or empty (T23, BUG-007), `isolated`'s config model not gated by a live seat env block (T24) |
+| `../../tests/config_file_test.rs` | T01–T25: precedence (CLI/JSON/env/config/default), project-over-user, `CLR_CONFIG_DIR` scope, malformed TOML, unknown key, dry-run reflection, invalid `output_style`/`journal`/`summary_fields` rejection, config-only `gate_poll_secs`/`gate_max_attempts` timing (T16), provider gate — live-env suppression, no-pin no-op, CLI-wins, trace note, stale-pin MRE (T17–T21, BUG-548), built-in default model withheld too (T22), no user tier and no cwd `.clr/config.toml` with no `CLR_CONFIG_DIR` and `HOME` unset or empty (T23, BUG-007), `isolated`'s config model not gated by a live seat env block (T24), `--no-project-config` / `CLR_NO_PROJECT_CONFIG` skip the project file while the user tier still applies (T25, BUG-595) |

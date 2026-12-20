@@ -31,6 +31,8 @@
 //! | tab15 | `exited` on a child that ran to completion | `Ok( Some )`, without waiting for it |
 //! | tab16 | `take_exited` with nothing dead | Empty, live sessions untouched |
 //! | tab17 | `take_exited` with one dead among two live | Only the dead one comes back, ordered |
+//! | tab18 | `remove_if`, true predicate, N real racing threads | Exactly one winner, the rest see `None` |
+//! | tab19 | `remove_if`, false predicate, N real racing threads | Zero winners; the session survives |
 //!
 //! Wire-shape coverage — whether a `SessionSummary` built from this table's
 //! accessors actually matches the hosted session (`session_id`, pid, cwd) — lives
@@ -40,6 +42,7 @@
 
 use core::time::Duration;
 use std::path::Path;
+use std::sync::{ Arc, Barrier, Mutex };
 use std::time::Instant;
 
 use child_supervisor::{ Error, HostedSession, SessionTable };
@@ -447,4 +450,89 @@ fn tab17_take_exited_removes_only_the_dead_one()
 
   dead[ 0 ].shutdown().expect( "shutdown of the reaped session failed" );
   drain( &mut table );
+}
+
+/// How many threads race `remove_if` in [`tab18_remove_if_true_predicate_exactly_one_winner`]
+/// and [`tab19_remove_if_false_predicate_never_removes`].
+const RACERS : usize = 8;
+
+/// tab18: under real concurrent racing, exactly one caller removes the session
+/// when the predicate holds for all of them.
+///
+/// The race is forced structurally with a [`Barrier`], never by sleeping: every
+/// racer blocks on it and is released in the same instant, so which thread's
+/// `remove_if` call actually runs first is left to the scheduler rather than to a
+/// timing window this test happened to hit. `SessionTable` itself holds no lock —
+/// wrapping it in a `Mutex` here is exactly the shape a caller like
+/// `claude_daemon_core::serve` uses, and `remove_if`'s atomicity claim is that
+/// whoever holds that lock for the call's duration sees the check and the removal
+/// as one step, never interleaved with another racer's.
+#[ test ]
+fn tab18_remove_if_true_predicate_exactly_one_winner()
+{
+  let dir = tempfile::tempdir().expect( "cannot create temp dir" );
+  let mut table = SessionTable::new();
+  insert( &mut table, hosted( "conv-race", dir.path() ) );
+  let table = Arc::new( Mutex::new( table ) );
+  let barrier = Arc::new( Barrier::new( RACERS ) );
+
+  let results : Vec< Option< HostedSession > > = std::thread::scope( | scope |
+  {
+    let handles : Vec< _ > = ( 0..RACERS )
+      .map( | _ |
+      {
+        let table = Arc::clone( &table );
+        let barrier = Arc::clone( &barrier );
+        scope.spawn( move ||
+        {
+          barrier.wait();
+          table.lock().expect( "poisoned" ).remove_if( "conv-race", | _ | true )
+        })
+      })
+      .collect();
+
+    handles.into_iter().map( | h | h.join().expect( "racer thread panicked" ) ).collect()
+  });
+
+  let mut winners : Vec< HostedSession > = results.into_iter().flatten().collect();
+  assert_eq!( winners.len(), 1, "exactly one of {RACERS} racers should have removed the session" );
+  assert!( table.lock().expect( "poisoned" ).is_empty(), "the session should be gone from the table" );
+
+  winners.remove( 0 ).shutdown().expect( "shutdown of the winning session failed" );
+}
+
+/// tab19: under the same structural race, a false predicate never removes —
+/// every racer sees `None` and the session is still hosted afterward.
+#[ test ]
+fn tab19_remove_if_false_predicate_never_removes()
+{
+  let dir = tempfile::tempdir().expect( "cannot create temp dir" );
+  let mut table = SessionTable::new();
+  insert( &mut table, hosted( "conv-race", dir.path() ) );
+  let table = Arc::new( Mutex::new( table ) );
+  let barrier = Arc::new( Barrier::new( RACERS ) );
+
+  let results : Vec< Option< HostedSession > > = std::thread::scope( | scope |
+  {
+    let handles : Vec< _ > = ( 0..RACERS )
+      .map( | _ |
+      {
+        let table = Arc::clone( &table );
+        let barrier = Arc::clone( &barrier );
+        scope.spawn( move ||
+        {
+          barrier.wait();
+          table.lock().expect( "poisoned" ).remove_if( "conv-race", | _ | false )
+        })
+      })
+      .collect();
+
+    handles.into_iter().map( | h | h.join().expect( "racer thread panicked" ) ).collect()
+  });
+
+  assert!( results.iter().all( Option::is_none ), "a false predicate must never remove the session" );
+
+  let mut guard = table.lock().expect( "poisoned" );
+  assert_eq!( guard.len(), 1, "the session should still be hosted" );
+  drain( &mut guard );
 }

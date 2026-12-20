@@ -105,10 +105,27 @@ fn seat_env_model() -> Option< String >
 /// exists on disk. Project-level is `.clr.toml` in the current directory;
 /// user-level is whatever `claude_runner_core::user_config_path()` resolves
 /// (`$CLR_CONFIG_DIR/config.toml`, else `$HOME/.clr/config.toml`, else no user tier).
-pub( crate ) fn discover_config_paths() -> ( Option< PathBuf >, Option< PathBuf > )
+///
+/// Fix(BUG-595): `no_project_config` (`--no-project-config` / `CLR_NO_PROJECT_CONFIG`)
+/// forces the project path to `None` regardless of whether `.clr.toml` exists on
+/// disk — an untrusted cwd (e.g. a reviewed PR's clone) must not be able to inject
+/// config defaults with no opt-out. The user tier is never affected.
+/// Root cause: this function previously took no input and read cwd's `.clr.toml`
+/// unconditionally whenever the file existed — nothing could tell it to skip it.
+/// Pitfall: force the project path to `None` outright (never read-then-discard), and
+/// never expose this switch itself as a config-file key — a file can't decide whether
+/// it is read.
+pub( crate ) fn discover_config_paths( no_project_config : bool ) -> ( Option< PathBuf >, Option< PathBuf > )
 {
-  let project = PathBuf::from( ".clr.toml" );
-  let project = if project.is_file() { Some( project ) } else { None };
+  let project = if no_project_config
+  {
+    None
+  }
+  else
+  {
+    let project = PathBuf::from( ".clr.toml" );
+    if project.is_file() { Some( project ) } else { None }
+  };
 
   // Fix(BUG-007): share core's resolver instead of a private `user_config_dir()` copy.
   // Root cause: the private copy honored `CLR_CONFIG_DIR` but `clr isolated`'s lookup in
@@ -138,9 +155,11 @@ fn read_toml_table( path : &std::path::Path ) -> Result< toml::Table >
 /// compatibility) — `serde`'s default struct deserialization does not reject
 /// them. A missing file is treated as an empty table, not an error; only a
 /// present-but-malformed file is an error.
-pub( crate ) fn load_config() -> Result< ConfigDefaults >
+///
+/// `no_project_config`: forwarded to [`discover_config_paths`] — see BUG-595 note there.
+pub( crate ) fn load_config( no_project_config : bool ) -> Result< ConfigDefaults >
 {
-  let ( project_path, user_path ) = discover_config_paths();
+  let ( project_path, user_path ) = discover_config_paths( no_project_config );
 
   let mut merged = toml::Table::new();
   if let Some( path ) = &user_path

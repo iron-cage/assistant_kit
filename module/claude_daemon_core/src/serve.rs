@@ -296,6 +296,15 @@ where
   /// that reads as a hung daemon. `tick` is far shorter than `idle_timeout` by
   /// design, so a backlog drains long before anyone notices it existed. See
   /// `docs/feature/010_session_reaping.md`.
+  ///
+  /// The idle check and the removal go through [`SessionTable::remove_if`] as
+  /// one call rather than a separate read followed by a separate remove: this
+  /// daemon is single-threaded and already holds `&mut self` for this whole
+  /// method, so nothing can observe or act on the session table between two
+  /// separate calls here either way — but `remove_if` makes that guarantee a
+  /// property of the table itself rather than of this caller's discipline,
+  /// which is what closes TSK-561's Gap 2 for any future caller of the same
+  /// shape, not only this one.
   fn reap_idle( &mut self )
   {
     if self.idle_timeout.is_zero()
@@ -303,15 +312,17 @@ where
       return;
     }
 
+    let idle_timeout = self.idle_timeout;
     let idle = self.sessions.session_ids().into_iter().find( | id |
     {
       self.sessions.get( id ).is_ok_and( | session |
-        !session.busy() && session.last_active().elapsed() >= self.idle_timeout )
+        !session.busy() && session.last_active().elapsed() >= idle_timeout )
     } );
 
     if let Some( id ) = idle
     {
-      if let Ok( mut session ) = self.sessions.remove( &id )
+      if let Some( mut session ) = self.sessions.remove_if( &id, | session |
+        !session.busy() && session.last_active().elapsed() >= idle_timeout )
       {
         drop( session.shutdown() );
       }

@@ -320,6 +320,27 @@ impl Bands
     self.thresholds
   }
 
+  /// Parse a `--bands` spec: four comma-separated byte thresholds, e.g.
+  /// `"1000,5000,20000,100000"`. Whitespace around a number is tolerated;
+  /// anything else — wrong field count, a non-integer field — is `None`.
+  ///
+  /// Thresholds need not already be ascending; [`Bands::new`] sorts them.
+  #[ inline ]
+  #[ must_use ]
+  pub fn parse( text : &str ) -> Option< Self >
+  {
+    let fields : Vec< &str > = text.split( ',' ).collect();
+    let [ a, b, c, d ] : [ &str; 4 ] = fields.try_into().ok()?;
+    let thresholds =
+    [
+      a.trim().parse().ok()?,
+      b.trim().parse().ok()?,
+      c.trim().parse().ok()?,
+      d.trim().parse().ok()?,
+    ];
+    Some( Self::new( thresholds ) )
+  }
+
   /// Which weight position `bytes` falls into.
   #[ inline ]
   #[ must_use ]
@@ -541,4 +562,43 @@ pub struct ContextReport
   pub lines_read : u64,
   /// Tokens the harness last reported remaining, when it reported any.
   pub tokens_remaining : Option< u64 >,
+}
+
+#[ cfg( test ) ]
+mod tests
+{
+  use super::*;
+
+  #[ test ]
+  fn parse_accepts_four_ascending_fields()
+  {
+    assert_eq!( Bands::parse( "1000,5000,20000,100000" ), Some( Bands::new( [ 1_000, 5_000, 20_000, 100_000 ] ) ) );
+  }
+
+  #[ test ]
+  fn parse_sorts_non_ascending_fields()
+  {
+    assert_eq!( Bands::parse( "100000,1000,20000,5000" ), Some( Bands::new( [ 1_000, 5_000, 20_000, 100_000 ] ) ) );
+  }
+
+  #[ test ]
+  fn parse_tolerates_surrounding_whitespace()
+  {
+    assert_eq!( Bands::parse( " 1 , 2 , 3 , 4 " ), Some( Bands::new( [ 1, 2, 3, 4 ] ) ) );
+  }
+
+  #[ test ]
+  fn parse_rejects_wrong_field_count()
+  {
+    assert_eq!( Bands::parse( "1,2,3" ), None );
+    assert_eq!( Bands::parse( "1,2,3,4,5" ), None );
+    assert_eq!( Bands::parse( "" ), None );
+  }
+
+  #[ test ]
+  fn parse_rejects_non_integer_field()
+  {
+    assert_eq!( Bands::parse( "1,2,three,4" ), None );
+    assert_eq!( Bands::parse( "1,2,-3,4" ), None );
+  }
 }

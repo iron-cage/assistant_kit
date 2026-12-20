@@ -3,8 +3,9 @@
 Interaction tests for Group 1 (Claude-Native Flags): `--print`, `--model`, `--verbose`,
 `--effort`, `--no-persist`, `--json-schema`, `--mcp-config`, plus 7 new passthrough params
 `--output-format`, `--max-turns`, `--allowed-tools`, `--disallowed-tools`, `--max-budget-usd`,
-`--add-dir`, `--fallback-model`, and `--input-format` (14th member; per-parameter coverage in
-[081_input_format.md](../param/081_input_format.md), no combined-forwarding corner case yet).
+`--add-dir`, `--fallback-model`, `--input-format` (14th member; per-parameter coverage in
+[081_input_format.md](../param/081_input_format.md), no combined-forwarding corner case yet),
+and `--setting-sources` (15th member; BUG-594).
 Tests validate these flags coexist correctly and are forwarded to the claude subprocess.
 
 **Source:** [param_group/01_claude_native_flags.md](../../../../docs/cli/param_group/01_claude_native_flags.md)
@@ -19,14 +20,15 @@ Tests validate these flags coexist correctly and are forwarded to the claude sub
 | CC-4 | None of the group flags set → only defaults injected | Default |
 | CC-5 | `--no-persist` + `--json-schema` + `--mcp-config` → all forwarded | Combined |
 | CC-6 | All 7 new passthrough params forwarded together | Combined |
+| CC-7 | `--setting-sources` coexists with `--model` (BUG-594) | Interaction |
 
 ## Test Coverage Summary
 
 - Combined: 3 tests (CC-1, CC-5, CC-6)
-- Interaction: 2 tests (CC-2, CC-3)
+- Interaction: 3 tests (CC-2, CC-3, CC-7)
 - Default: 1 test (CC-4)
 
-**Total:** 6 corner cases
+**Total:** 7 corner cases
 
 ## Test Cases
 ---
@@ -86,6 +88,16 @@ Tests validate these flags coexist correctly and are forwarded to the claude sub
 - **Given:** clean environment
 - **When:** `clr --dry-run --output-format json --max-turns 5 --allowed-tools "Read,Edit" --disallowed-tools "Bash" --max-budget-usd 5.00 --add-dir /tmp --fallback-model sonnet "Fix bug"`
 - **Then:** Assembled command contains `--output-format json`, `--max-turns 5`, `--allowed-tools Read,Edit`, `--disallowed-tools Bash`, `--max-budget-usd 5.00`, `--add-dir /tmp`, and `--fallback-model sonnet`; all seven coexist without conflict
+- **Exit:** 0
+- **Source:** [param_group/01_claude_native_flags.md](../../../../docs/cli/param_group/01_claude_native_flags.md)
+- **Commands:** run, ask
+---
+
+### CC-7: `--setting-sources` coexists with `--model` (BUG-594)
+
+- **Given:** clean environment
+- **When:** `clr --dry-run --setting-sources user --model opus "Fix bug"`
+- **Then:** Assembled command contains both `--setting-sources user` and `--model opus`; no conflict
 - **Exit:** 0
 - **Source:** [param_group/01_claude_native_flags.md](../../../../docs/cli/param_group/01_claude_native_flags.md)
 - **Commands:** run, ask

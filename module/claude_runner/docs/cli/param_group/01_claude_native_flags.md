@@ -16,7 +16,7 @@ to override or `--no-effort-max` (Runner Control) to suppress entirely.
 
 ### Semantic Coherence Test
 
-"Is this flag consumed by the claude subprocess?" — YES for all 14.
+"Is this flag consumed by the claude subprocess?" — YES for all 15.
 
 ### Why NOT X
 
@@ -47,10 +47,10 @@ clr -p "Fix bug" --model sonnet --verbose
 
 | # | Command | Membership | Excluded Params | Notes |
 |---|---------|------------|-----------------|-------|
-| 1 | [`run`](../command/01_run.md) | Full | — | All 14 params apply; default command |
-| 5 | [`ask`](../command/05_ask.md) | Full | — | All 14 params apply; only defaults differ |
-| 3 | [`isolated`](../command/03_isolated.md) | Partial (9/14) | `--print` (auto-injected), `--verbose`, `--output-format`, `--input-format`, `--fallback-model` | `--model`, `--effort`, `--json-schema`, `--mcp-config`, `--max-turns`, `--allowed-tools`, `--disallowed-tools`, `--max-budget-usd`, `--add-dir` apply as native flags (TSK-443) |
-| 11 | [`topic`](../command/11_topic.md) | Full | — | All 14 params apply; identical to `ask`'s Full membership — topic's only divergence (`--topic` default) lives in the Runner Control group, not here |
+| 1 | [`run`](../command/01_run.md) | Full | — | All 15 params apply; default command |
+| 5 | [`ask`](../command/05_ask.md) | Full | — | All 15 params apply; only defaults differ |
+| 3 | [`isolated`](../command/03_isolated.md) | Partial (9/15) | `--print` (auto-injected), `--verbose`, `--output-format`, `--input-format`, `--fallback-model`, `--setting-sources` (BUG-594; own `--` passthrough covers it) | `--model`, `--effort`, `--json-schema`, `--mcp-config`, `--max-turns`, `--allowed-tools`, `--disallowed-tools`, `--max-budget-usd`, `--add-dir` apply as native flags (TSK-443) |
+| 11 | [`topic`](../command/11_topic.md) | Full | — | All 15 params apply; identical to `ask`'s Full membership — topic's only divergence (`--topic` default) lives in the Runner Control group, not here |
 
 ### Referenced Parameters
 
@@ -70,6 +70,7 @@ clr -p "Fix bug" --model sonnet --verbose
 | [`--max-budget-usd`](../param/065_max_budget_usd.md) | f64 | — | Budget cap | Max dollar budget for session |
 | [`--add-dir`](../param/066_add_dir.md) | path | — | Directory expansion | Additional directory to access |
 | [`--fallback-model`](../param/067_fallback_model.md) | string | — | Model fallback | Fallback model when primary unavailable |
+| [`--setting-sources`](../param/095_setting_sources.md) | string | — | Settings source restriction | Restrict which settings sources claude loads (BUG-594) |
 
 ### Referenced Tests
 

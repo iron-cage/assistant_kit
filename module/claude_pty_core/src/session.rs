@@ -267,6 +267,9 @@ impl PtySession
   /// Returns [`Error::Os`] if the signal cannot be delivered for any reason other
   /// than the child having already exited.
   #[ inline ]
+  // `core::io::ErrorKind` needs the unstable `core_io` feature (rust-lang/rust#154046) —
+  // not available on stable, so clippy's std->core suggestion here does not compile (BUG-596).
+  #[ allow( clippy::std_instead_of_core ) ]
   pub fn kill( &mut self ) -> Result< () >
   {
     match self.child.kill()
