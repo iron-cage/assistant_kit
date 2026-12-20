@@ -38,7 +38,7 @@ use crate::cli_runner::{
   write_credentials, write_account, write_account_owner,
   write_account_quota_cache,
   require_live_api, write_account_with_token, live_active_token,
-  credential_store_dir,
+  credential_store_dir, this_host_slug,
   FAR_FUTURE_MS,
 };
 use tempfile::TempDir;
@@ -746,6 +746,10 @@ fn t534_build_pool( home : &std::path::Path )
 /// would, under the old Gate 11, have excluded every account and appended a
 /// "excluded by tag filter" note; with Gate 11 removed, plain `.usage`
 /// output is byte-identical whether the file is present or absent.
+///
+/// Filename built from `this_host_slug()` directly (task 535 removed
+/// `claude_profile_core::account::filter_filename()` along with the rest of
+/// the tag-filter module) — same `_filter_{slug}` convention that wrapper used.
 #[ test ]
 fn t534_stray_filter_file_is_inert()
 {
@@ -758,11 +762,12 @@ fn t534_stray_filter_file_is_inert()
   // excluded both accounts outright under the removed Gate 11 (neither can
   // carry "ci"; the CLI's own tags:: write path is gone along with the gate).
   let store = credential_store_dir( dir_b.path() );
+  let filter_filename = format!( "_filter_{}", this_host_slug() );
   std::fs::write(
-    store.join( claude_profile::account::filter_filename() ),
+    store.join( &filter_filename ),
     r#"{"include":["ci"],"exclude":[]}"#,
   ).unwrap();
-  assert!( store.join( claude_profile::account::filter_filename() ).exists(), "T3: stray filter file must exist before selecting" );
+  assert!( store.join( &filter_filename ).exists(), "T3: stray filter file must exist before selecting" );
 
   let out_a = run_cs_with_env( &[ ".usage" ], &[ ( "HOME", dir_a.path().to_str().unwrap() ) ] );
   let out_b = run_cs_with_env( &[ ".usage" ], &[ ( "HOME", dir_b.path().to_str().unwrap() ) ] );

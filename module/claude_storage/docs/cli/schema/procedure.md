@@ -4,12 +4,23 @@
 - **Trigger:** A command's output row shape is identified, named, or changed.
 - **Emits:** —
 
-**Note:** `type/procedure.md` and every other sibling `procedure.md` in `docs/cli/` cite a governing
-`cli_doc_des.rulebook.md § Entity Operations : Add {X}` operation. No `cli_doc_des.rulebook.md` was
-found anywhere on disk when this entity was created (2026-12-12) — this file's steps are therefore
-self-contained rather than a thin pointer. If that rulebook is created or located later, add the
-corresponding `Add Schema`/`Remove Schema` operations there and thin this file down to match its
-siblings.
+**Note (corrected 2026-12-12):** this entity was first written with a note claiming
+`cli_doc_des.rulebook.md` could not be found on disk. That was wrong — it exists at
+`/home/user1/pro/genai/dev/doc/cli_doc_des.rulebook.md`; the earlier search just never looked in
+`$GENAI`. Having since read it: `schema` is not one of its 14 canonical global entity types
+(`§ Completion Levels : Docs CLI Entities Table · OC081`), each of which carries a dedicated
+`Add`/`Remove` operation reached via the full `§ Architecture : Entity Type Extension Protocol ·
+OC144` (12 steps: class assignment, NxN matrix row, Attributes Table, canonical operations, etc.)
+— that heavier protocol governs adding a *global* entity type usable by every project on this
+rulebook. `schema` is a **project-specific entity**, registered the way OC081's own sentinel row
+(`—`) specifies: "in `readme.md` Responsibility Table." This crate already has direct precedent for
+exactly that lighter path — `pitfall/` is also absent from the canonical 14 and was integrated the
+same way (a `readme.md` Responsibility Table row, an `../readme.md`/`entity.md`/`doc_graph.yml`
+registration, no local Class/NxN-matrix/Attributes-Table apparatus anywhere in this crate's docs,
+confirmed by grep). `schema/`'s own registration mirrors `pitfall/`'s exactly. This file's steps
+stay self-contained rather than citing `Add {X}`/`Remove {X}` operation anchors, because no such
+canonical, OC-numbered operation exists for a project-specific entity — inventing one would
+misrepresent this as a global entity type when it is not.
 
 A command is a candidate for a schema instance when its output is genuinely row/record-shaped
 (one entry per X, with named fields) and that shape is worth naming precisely — not retrofitted

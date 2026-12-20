@@ -115,7 +115,6 @@ fn mre_bug229_strategy_metric_renew_exact_sub_shows_both_timers()
     owner                : String::new(),
       claim_lock : false, reserve : false,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
 
   let metric = strategy_metric( &aq, SortStrategy::Renew, PreferStrategy::Any, now);
@@ -179,7 +178,6 @@ fn mre_bug229_strategy_metric_renew_no_sub_shows_7d_only()
     owner                : String::new(),
       claim_lock : false, reserve : false,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
 
   let metric = strategy_metric( &aq, SortStrategy::Renew, PreferStrategy::Any, now);
@@ -944,7 +942,6 @@ fn mre_bug341_strategy_metric_renew_cache_refreshed_uses_org_created_at_estimate
     owner                : String::new(),
       claim_lock : false, reserve : false,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
 
   let metric = strategy_metric( &aq, SortStrategy::Renew, PreferStrategy::Any, now );
@@ -1013,7 +1010,6 @@ fn mre_bug341_strategy_metric_renews_cache_refreshed_uses_org_created_at_estimat
     owner                : String::new(),
       claim_lock : false, reserve : false,
     inference_provider : String::new(),
-    tags : Vec::new(),
   };
 
   let metric = strategy_metric( &aq, SortStrategy::Renews, PreferStrategy::Any, now );

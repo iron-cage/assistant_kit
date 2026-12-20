@@ -1,5 +1,7 @@
 # Schema: Identity Tag Filter — `_filter_{host}_{user}`
 
+> **REMOVED (task 535, 2026-12-12):** The per-Identity Tag Filter file (`_filter_{host}_{user}`) and its reader/writer in `claude_profile_core` are removed — account reservation is standardized on `claim_lock` ([Feature 070](../feature/070_account_claim_and_reservation_control.md)) instead of tag-based pool partitioning (task 534 removed the CLI surface; this task removed the core file format's only reader, `filter.rs`). A stray `_filter_*` file left on disk from before this removal is now inert — ignored by every store scan. Content below describes the removed schema for historical reference only.
+
 ### Scope
 
 - **Purpose**: Define the per-Identity tag filter file format and naming convention.

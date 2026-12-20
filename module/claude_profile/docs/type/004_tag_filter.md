@@ -1,5 +1,7 @@
 # Type: Tag Filter
 
+> **REMOVED (task 535, 2026-12-12):** Tag Filter is removed along with [Tag (003)](003_tag.md) — account reservation is standardized on `claim_lock` ([Feature 070](../feature/070_account_claim_and_reservation_control.md)) instead of tag-based pool partitioning (task 534 removed the CLI surface; this task removed `filter.rs`, the file format's only reader). Content below describes the removed type for historical reference only.
+
 ### Scope
 
 - **Purpose**: Define Tag Filter — the per-Identity include/exclude tag set pair that gates rotation eligibility.

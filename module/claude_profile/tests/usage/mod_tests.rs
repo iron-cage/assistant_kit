@@ -129,7 +129,6 @@ fn test_render_json_error_account()
       host : String::new(), role : String::new(), renewal_at : None,
       cached : false, cache_age_secs : None, is_owned : true, owner : String::new(), claim_lock : false, reserve : false,
       inference_provider : String::new(),
-      tags : Vec::new(),
           org_created_at : None,
     },
   ];
@@ -152,7 +151,6 @@ fn test_render_json_escapes_quotes_in_name()
       host : String::new(), role : String::new(), renewal_at : None,
       cached : false, cache_age_secs : None, is_owned : true, owner : String::new(), claim_lock : false, reserve : false,
       inference_provider : String::new(),
-      tags : Vec::new(),
           org_created_at : None,
     },
   ];
@@ -196,7 +194,6 @@ fn test_render_json_ft8_mixed_ok_and_err_both_present()
       claim_lock           : false,
       reserve              : false,
       inference_provider   : String::new(),
-      tags : Vec::new(),
           org_created_at : None,
     },
     AccountQuota
@@ -220,7 +217,6 @@ fn test_render_json_ft8_mixed_ok_and_err_both_present()
       claim_lock           : false,
       reserve              : false,
       inference_provider   : String::new(),
-      tags : Vec::new(),
           org_created_at : None,
     },
   ];
