@@ -28,6 +28,7 @@ use claude_profile_core::account::trace_ts;
 /// - Exit 3 (via `process::exit`): `claude` exited without updating `~/.claude/.credentials.json`
 ///   (login abandoned or timed out).
 #[ inline ]
+#[ allow( clippy::too_many_lines ) ]
 pub fn account_relogin_routine( cmd : VerifiedCommand, _ctx : ExecutionContext ) -> Result< OutputData, ErrorData >
 {
   let trace            = crate::output::parse_int_flag( &cmd, "trace", 0 )? != 0;
