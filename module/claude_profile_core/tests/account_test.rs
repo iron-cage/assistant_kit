@@ -1066,7 +1066,7 @@ fn t535_save_writes_no_tags_key()
 
 // ── BUG-604 — brand-new anthropic account names are ASCII-lowercased on save ───
 
-/// bug_reproducer(BUG-604): save() of a brand-new anthropic account name with mixed-case
+/// bug_reproducer(BUG-604): `save()` of a brand-new anthropic account name with mixed-case
 /// letters writes the credential file under the ASCII-lowercased name, not the raw input —
 /// so `Alice@Acme.COM` and a later `alice@acme.com` land in the same store slot instead of
 /// splitting into two.

@@ -49,6 +49,13 @@ claude_quota          = { workspace = true, optional = true, features = [ "enabl
 data_fmt              = { workspace = true, optional = true }
 claude_journal        = { workspace = true, optional = true }
 json_redact           = { workspace = true, optional = true }
+# Fix(BUG-606): account_relogin.rs parses live oauth credential JSON to verify
+#   session identity before persisting it — library code, not test-only, so it
+#   cannot rely on the dev-dependency below (invisible to the lib target itself).
+# Pitfall: this crate's "zero third-party deps for core" invariant (see top
+#   comment) means this must stay optional + feature-gated like the other CLI
+#   deps above, never a plain unconditional dependency.
+serde_json            = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true
@@ -82,6 +89,7 @@ enabled = [
   "data_fmt/terminal_size",
   "dep:claude_journal",
   "dep:json_redact",
+  "dep:serde_json",
 ]
 # Exposes pub test_bridge module for integration tests in tests/usage/.
 # Requires enabled so claude_quota types are available.

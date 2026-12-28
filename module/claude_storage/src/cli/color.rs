@@ -24,6 +24,8 @@ fn enabled() -> bool
 /// instead of going through the env/TTY auto-detection in `enabled()`. `pub`
 /// (not `pub(super)`, unlike the role-specific helpers below) specifically so
 /// `tests/` — an external consumer of this crate — can call it directly.
+#[ inline ]
+#[ must_use ]
 pub fn wrap( code : &str, text : &str, enabled : bool ) -> String
 {
   if enabled
