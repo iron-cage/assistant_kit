@@ -1177,6 +1177,17 @@ impl Drop for DaemonGuard
 #[ inline ]
 #[ must_use ]
 #[ allow( dead_code ) ]
+// Fix(BUG-602): clippy >=1.100 (container's floating rust:slim base) flags
+// this #[must_use] as double_must_use (treats the boxed FnOnce as already
+// must-use); clippy 1.97 (this host's pinned toolchain) demands the opposite
+// via must_use_candidate if it's removed. Root cause: Box<dyn FnOnce> has no
+// inherent must-use in Rust's type system and a plain tuple doesn't propagate
+// one from its elements, so #[must_use] here is the only thing that actually
+// warns a caller who discards the teardown closure — kept + allowed rather
+// than removed so both toolchains stay clean under -D warnings.
+// Pitfall: don't apply clippy's own "remove must_use" suggestion verbatim —
+// it fixes one toolchain's lint and silently reopens the other's.
+#[ allow( clippy::double_must_use ) ]
 pub fn spawn_real_daemon( home : &std::path::Path, path_val : &str ) -> ( std::path::PathBuf, Box< dyn FnOnce() + Send > )
 {
   spawn_real_daemon_with_registration_delay( home, path_val, core::time::Duration::ZERO )
@@ -1198,6 +1209,9 @@ pub fn spawn_real_daemon( home : &std::path::Path, path_val : &str ) -> ( std::p
 #[ inline ]
 #[ must_use ]
 #[ allow( dead_code ) ]
+// Fix(BUG-602): see the comment on `spawn_real_daemon` above — same
+// cross-toolchain double_must_use/must_use_candidate conflict, same fix.
+#[ allow( clippy::double_must_use ) ]
 pub fn spawn_real_daemon_with_registration_delay
 (
   home : &std::path::Path,
