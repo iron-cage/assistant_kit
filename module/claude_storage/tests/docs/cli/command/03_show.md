@@ -26,6 +26,7 @@ Integration tests for the `.show` command. Tests verify project view, session vi
 | INT-19 | fields:: + index:: composed project one message's requested attributes | Field Projection |
 | INT-20 | fields:: applies to the project-overview tail window, not just session-detail | Field Projection |
 | INT-24 | A user entry holding only a successful tool result is named, not left blank | Content Rendering |
+| INT-25 | fields::all on a realistic (user-role) tool_result stays one flattened content line | Field Projection |
 
 ## Test Coverage Summary
 
@@ -35,7 +36,7 @@ Integration tests for the `.show` command. Tests verify project view, session vi
 - Combined: 1 test (INT-4)
 - Display Mode: 3 tests (INT-5, INT-6, INT-12)
 - Exit Codes: 3 tests (INT-7, INT-16, INT-18)
-- Field Projection: 5 tests (INT-13, INT-14, INT-15, INT-19, INT-20)
+- Field Projection: 6 tests (INT-13, INT-14, INT-15, INT-19, INT-20, INT-25)
 - Content Rendering: 1 test (INT-24)
 - Message Selection: 1 test (INT-17)
 
@@ -313,3 +314,19 @@ CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .show last::2
 - Exit code: 0
 - `.tail` folds a successful `tool_result` onto the `⚙` line of the call it answers, so it never prints one alone. `.show`'s chat-log view has no call to fold onto — suppressing the block there left two lines that said nothing, and no way to distinguish an empty entry from a broken one
 - **Source:** [command/03_show.md](../../../../docs/cli/command/03_show.md)
+
+---
+
+### INT-25: fields::all on a realistic (user-role) tool_result stays one flattened content line
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .show session_id::sess fields::all index::2
+```
+
+**Expected behavior:**
+- Fixture: a two-entry session — an assistant `tool_use` entry, then a *separate* user entry carrying the `tool_result` answering it (the shape every real Claude Code session actually has, distinct from INT-15's synthetic same-message fixture)
+- Output shows `content · <flattened result text>` for the user entry; none of the `content.tool_result.tool_use_id`/`content.tool_result.content`/`content.tool_result.is_error` sub-field keys appear anywhere — that breakout is wired to the assistant-entry branch only (`src/cli/show.rs`'s `push_content_field`), and a real tool_result never arrives on an assistant entry
+- Exit code: 0
+- Found during task 529 Round 3's live DX walkthrough: `docs/cli/param/32_fields.md` previously promised `tool_use_id`/`is_error` breakout for "tool-result" without this role qualifier; corrected to match `docs/cli/type/15_field_selector.md`'s already-correct wording
+- **Source:** [command/03_show.md](../../../../docs/cli/command/03_show.md); [param/32_fields.md](../param/32_fields.md) EC-14
