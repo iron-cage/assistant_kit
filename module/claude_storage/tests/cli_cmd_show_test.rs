@@ -1512,6 +1512,77 @@ fn int_15_fields_all_shows_every_dropped_attribute()
   assert!( s.contains( "content.thinking.signature · sig-fa-3" ), "T03: thinking signature must appear; got:\n{s}" );
 }
 
+/// INT-25/EC-14: `fields::all` on a *realistic* `tool_result` — attached to a
+/// `user` entry, as every real Claude Code session actually shapes it —
+/// stays a single flattened `content` line; the `content.tool_result.*`
+/// sub-field breakout (proven by T03 above) never fires, because that
+/// breakout is wired to the `assistant`-entry branch only.
+///
+/// ## Purpose
+/// T03 above proves `content.tool_result.tool_use_id`/`content`/`is_error`
+/// render correctly — but only via a synthetic fixture that puts the
+/// `tool_result` block inside the *same* assistant message as its own
+/// `tool_use` (`write_full_attribute_session`'s entry 3). Round 3 of task
+/// 529's DX walkthrough (live `clg` binary, synthetic project fixture) found
+/// no existing test ever exercises the shape every real session actually
+/// has: `tool_use` on one assistant entry, `tool_result` replying on the
+/// *next*, separate `user` entry. Confirmed live: `fields::all`/`fields::content`
+/// on that realistic entry shows only `content · <flattened text>`, never the
+/// `content.tool_result.*` keys — consistent with `push_content_field`'s own
+/// doc comment (`src/cli/show.rs`) that the sub-field breakout is "an
+/// assistant-entry contract," but previously unproven for the role that
+/// actually carries real tool-result data.
+///
+/// ## Coverage
+/// Two-entry session: assistant `tool_use`, then a separate user `tool_result`
+/// answering it. Run `fields::all index::2` (the user entry). Assert the
+/// flattened `content` line appears with the result text, and that none of
+/// the three `content.tool_result.*` sub-field keys appear anywhere in stdout.
+///
+/// ## Validation Strategy
+/// `index::2` isolates the user entry so the assistant entry's own (correct)
+/// `content.tool_use.*` lines can't accidentally satisfy the "sub-field key
+/// absent" assertion by appearing from the wrong entry.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/03_show.md` INT-25; `tests/docs/cli/param/32_fields.md` EC-14;
+/// doc fix: `docs/cli/param/32_fields.md` (role-scoped the `tool_use_id`/`is_error` promise
+/// to match `docs/cli/type/15_field_selector.md`'s already-correct wording)
+#[ test ]
+fn int_25_fields_all_tool_result_on_user_entry_stays_flattened()
+{
+  let root = TempDir::new().unwrap();
+  let dir = root.path().join( "projects" ).join( "realistic-tr" );
+  std::fs::create_dir_all( &dir ).unwrap();
+  let path = dir.join( "sess.jsonl" );
+  let mut file = std::fs::File::create( &path ).unwrap();
+  use std::io::Write as _;
+  writeln!( file, r#"{{"type":"assistant","uuid":"rt-1","parentUuid":null,"timestamp":"2025-12-01T00:00:00.000Z","cwd":"/tmp","sessionId":"sess","version":"2.0.31","gitBranch":"main","userType":"external","isSidechain":false,"requestId":"req-rt-1","message":{{"model":"claude-rt","id":"msg-rt-1","role":"assistant","content":[{{"type":"tool_use","id":"toolu-rt-1","name":"read_file","input":{{"path":"/tmp/x"}}}}]}}}}"# ).unwrap();
+  writeln!( file, r#"{{"type":"user","uuid":"rt-2","parentUuid":"rt-1","timestamp":"2025-12-01T00:00:05.000Z","cwd":"/tmp","sessionId":"sess","version":"2.0.31","gitBranch":"main","userType":"external","isSidechain":false,"message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"toolu-rt-1","content":"file contents ok","is_error":false}}]}}}}"# ).unwrap();
+  drop( file );
+
+  let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
+    .arg( ".show" )
+    .arg( "session_id::sess" )
+    .arg( "project::realistic-tr" )
+    .arg( "fields::all" )
+    .arg( "index::2" )
+    .output()
+    .unwrap();
+
+  common::assert_exit( &out, 0 );
+  let s = common::stdout( &out );
+  assert!(
+    s.contains( "content · file contents ok" ),
+    "INT-25: realistic user-role tool_result must render as one flattened content line; got:\n{s}"
+  );
+  assert!(
+    !s.contains( "content.tool_result.tool_use_id" ) && !s.contains( "content.tool_result.content" ) && !s.contains( "content.tool_result.is_error" ),
+    "INT-25: the assistant-only content.tool_result.* sub-field breakout must never appear for a realistic user-role tool_result; got:\n{s}"
+  );
+}
+
 /// T04/INT-16/EC-4: `fields::` with an invalid token is rejected.
 ///
 /// ## Purpose
