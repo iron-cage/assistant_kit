@@ -1066,7 +1066,7 @@ fn t535_save_writes_no_tags_key()
 
 // ── BUG-604 — brand-new anthropic account names are ASCII-lowercased on save ───
 
-/// bug_reproducer(BUG-604): save() of a brand-new anthropic account name with mixed-case
+/// bug_reproducer(BUG-604): `save()` of a brand-new anthropic account name with mixed-case
 /// letters writes the credential file under the ASCII-lowercased name, not the raw input —
 /// so `Alice@Acme.COM` and a later `alice@acme.com` land in the same store slot instead of
 /// splitting into two.
@@ -1208,4 +1208,67 @@ fn mre_bug_608_list_blocks_on_concurrent_writer_holding_lock()
     blocked_for >= HOLD,
     "BUG-608: list() must block until a concurrent writer's lock is released — returned after {blocked_for:?}, hold was {HOLD:?}"
   );
+}
+
+// ── BUG-606 — live_oauth_email() extraction, the identity check account_relogin relies on ──
+
+/// bug_reproducer(BUG-606): `live_oauth_email()` must correctly extract
+/// `oauthAccount.emailAddress` from `~/.claude.json` — this is the sole piece of BUG-606's
+/// fix that is unit-testable without a real interactive OAuth login; the caller
+/// (`claude_profile::account_relogin_routine`) compares this value against the target
+/// account name and refuses to save on a mismatch, but exercising that full call path
+/// requires a live browser login and is covered instead by manual case IT-18.
+///
+/// # Root Cause
+/// Before BUG-606, no code anywhere read the live session's own identity before persisting
+/// it under a caller-supplied name — a content-diff on the credentials file was the only
+/// gate. This function is the new identity read that closes that gap.
+///
+/// # Why Not Caught
+/// N/A — new function, no prior behavior to have missed.
+///
+/// # Fix Applied
+/// `claude_profile_core::account::live_oauth_email()` reads `paths.claude_json_file()` and
+/// extracts `oauthAccount.emailAddress` via `serde_json`, returning `None` on any read/parse/
+/// shape failure rather than panicking — `claude_profile` itself has zero third-party
+/// dependencies and calls this function rather than parsing JSON inline (see BUG-612's
+/// sibling architectural note in `account_relogin.rs`).
+///
+/// # Prevention
+/// Covers: exact match, case-insensitive match (the caller's own comparison is
+/// `eq_ignore_ascii_case`), a live session naming a *different* account, and a missing
+/// `~/.claude.json` — each exercised directly against the real function, real file I/O, and
+/// real `serde_json` parsing (synthetic fixture content, not a mocked function).
+///
+/// # Pitfall
+/// `claude_json_file()` resolves at `$HOME/.claude.json` (HOME level) — not
+/// `$HOME/.claude/claude.json` — same pitfall already documented at `mre_bug_219_*` above;
+/// writing the fixture one directory level too deep makes this test trivially pass by
+/// reading nothing rather than by covering the real path.
+#[ doc = "bug_reproducer(BUG-606)" ]
+#[ test ]
+fn mre_bug_606_live_oauth_email_extracts_and_detects_mismatch()
+{
+  let tmp = TempDir::new().unwrap();
+
+  // No ~/.claude.json at all — must degrade to None, not panic.
+  let paths_missing = ClaudePaths::with_home( tmp.path() );
+  assert_eq!( account::live_oauth_email( &paths_missing ), None,
+    "BUG-606: a missing ~/.claude.json must yield None, not panic" );
+
+  std::fs::write(
+    tmp.path().join( ".claude.json" ),
+    r#"{"oauthAccount":{"emailAddress":"Alice@Example.com"},"commands":{}}"#,
+  ).unwrap();
+  let paths = ClaudePaths::with_home( tmp.path() );
+
+  let live = account::live_oauth_email( &paths );
+  assert_eq!( live.as_deref(), Some( "Alice@Example.com" ),
+    "BUG-606: must extract the exact emailAddress string, unmodified" );
+
+  // The caller's own comparison is case-insensitive — confirm the extracted value supports it.
+  assert!( live.as_deref().unwrap().eq_ignore_ascii_case( "alice@example.com" ),
+    "BUG-606: caller relies on case-insensitive comparison against the extracted email" );
+  assert!( !live.as_deref().unwrap().eq_ignore_ascii_case( "bob@example.com" ),
+    "BUG-606: a live session naming a different account must not compare equal" );
 }

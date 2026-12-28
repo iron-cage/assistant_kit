@@ -21,6 +21,7 @@ Edge case tests for the `fields::` parameter on `.show`. Tests validate the attr
 | EC-11 | Assistant-only field on a `user` entry renders as `—` | Edge Case |
 | EC-12 | Composed with `index::` narrows projection to exactly one message | Composition |
 | EC-13 | User-only field (`thinking_level`) on an `assistant` entry renders as `—` | Edge Case |
+| EC-14 | `all` on a realistic (user-role) tool_result stays one flattened content line | Edge Case |
 
 ## Test Coverage Summary
 
@@ -30,9 +31,9 @@ Edge case tests for the `fields::` parameter on `.show`. Tests validate the attr
 - Normalization: 1 test (EC-8)
 - Default: 1 test (EC-9)
 - Composition: 2 tests (EC-10, EC-12)
-- Edge Case: 2 tests (EC-11, EC-13)
+- Edge Case: 3 tests (EC-11, EC-13, EC-14)
 
-**Total:** 13 edge cases
+**Total:** 14 edge cases
 
 ## Test Cases
 
@@ -178,3 +179,14 @@ Edge case tests for the `fields::` parameter on `.show`. Tests validate the attr
 - **Then:** stdout shows `thinking_level · —` for that entry — no error, no panic; mirrors EC-11's role-gap rendering in the opposite direction (user-only field on an assistant entry, rather than assistant-only field on a user entry)
 - **Exit:** 0
 - **Source:** [param/32_fields.md](../../../../docs/cli/param/32_fields.md); same test as [type/15_field_selector.md](../type/15_field_selector.md) role-gap coverage (`fields_user_only_field_on_assistant_entry_renders_em_dash`)
+
+---
+
+### EC-14: `all` on a realistic (user-role) tool_result stays one flattened content line
+
+- **Commands:** `.show`
+- **Given:** a two-entry session — an assistant `tool_use` entry, then a separate user entry carrying the `tool_result` answering it (the shape every real session has, distinct from EC-3's synthetic same-message fixture)
+- **When:** `clg .show session_id::ID fields::all index::2`
+- **Then:** stdout shows `content · <flattened result text>` for the user entry; none of the `content.tool_result.*` sub-field keys appear — that breakout only fires for a `tool_result` block attached to an assistant entry, which never happens with real data
+- **Exit:** 0
+- **Source:** [param/32_fields.md](../../../../docs/cli/param/32_fields.md); same test as [command/03_show.md INT-25](../command/03_show.md) (`int_25_fields_all_tool_result_on_user_entry_stays_flattened`)
