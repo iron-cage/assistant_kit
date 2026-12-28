@@ -638,3 +638,22 @@ pub fn session_token( creds : &str, key : &str ) -> Option< String >
   let holder = value.get( "claudeAiOauth" ).filter( | v | v.is_object() ).unwrap_or( &value );
   holder.get( key )?.as_str().filter( | t | !t.is_empty() ).map( String::from )
 }
+
+/// Read the live `~/.claude.json` session's `oauthAccount.emailAddress`, if present.
+/// `None` when the file is missing, isn't JSON, or carries no `oauthAccount.emailAddress`.
+#[ inline ]
+#[ must_use ]
+pub fn live_oauth_email( paths : &ClaudePaths ) -> Option< String >
+{
+  // Fix(BUG-606): shared entry point for reading the live session's own identity, used by
+  //   account_relogin to refuse persisting a login completed under the wrong account.
+  // Root cause: `claude_profile` declares zero third-party dependencies and cannot call
+  //   `serde_json` directly; this logic must live in `claude_profile_core`, which already
+  //   depends on it, rather than duplicating the parse inline at each caller.
+  // Pitfall: this mirrors the `oauthAccount.emailAddress` read already inlined in `save()`
+  //   above — do not add a third inline copy; route any future caller through this function.
+  let live_text = std::fs::read_to_string( paths.claude_json_file() ).unwrap_or_default();
+  serde_json::from_str::< serde_json::Value >( &live_text )
+    .ok()
+    .and_then( | v | v.get( "oauthAccount" )?.get( "emailAddress" )?.as_str().map( str::to_string ) )
+}
