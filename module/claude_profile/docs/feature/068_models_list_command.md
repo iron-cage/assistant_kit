@@ -13,7 +13,7 @@
 
 **Live mode** (default, `offline::0`):
 
-Obtains the active account's OAuth token from `claude_profile_core::account`, then calls `claude_quota::fetch_models(token)`. The function performs a paginated HTTP fetch from `https://api.anthropic.com/v1/models` with the same headers as existing quota functions (`Authorization: Bearer {token}`, `anthropic-version: 2023-06-01`, `anthropic-beta: oauth-2025-04-20`). Returns the full `data[]` array across all pages (limit=1000 in the first request to avoid multiple round-trips for the current catalog size).
+Obtains the active account's token via `fetch_active_token()` (`src/commands/models.rs`), which reads the persistent credential store directly and rejects a locally-expired token (`expiresAt` in the past) with an actionable message before ever calling the network — it does not attempt a live refresh (BUG-602). The resulting token is passed to `claude_quota::fetch_models(token)`, which performs a paginated HTTP fetch from `https://api.anthropic.com/v1/models` with the same headers as existing quota functions (`Authorization: Bearer {token}`, `anthropic-version: 2023-06-01`, `anthropic-beta: oauth-2025-04-20`). Returns the full `data[]` array across all pages (limit=1000 in the first request to avoid multiple round-trips for the current catalog size). A live `HTTP 401` (token rejected despite passing the local check) gets the same actionable message rather than a bare passthrough.
 
 **Offline mode** (`offline::1`):
 
@@ -91,7 +91,7 @@ Derived from `contract/claude_code/docs/model/readme.md`. Contains 6 entries, al
 | `src/commands/models.rs` | `.models` command handler |
 | `src/registry.rs` | Registration of `.models` command and parameters |
 | `claude_quota/src/lib.rs` | `fetch_models()` HTTP function; `STATIC_MODELS` constant; `ModelInfo` type |
-| `claude_profile_core/src/account/refresh.rs` | OAuth token retrieval for live mode |
+| `claude_profile_core/src/token.rs` | `parse_expires_at()` — local staleness check `fetch_active_token()` runs before the live call (BUG-602) |
 
 ### Tests
 

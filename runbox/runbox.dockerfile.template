@@ -159,6 +159,26 @@
 #   cross-check the cited file's committed content before attributing.
 ARG CHEF_IMAGE=docker.io/lukemathwalker/cargo-chef:0.1.77-rust-slim@sha256:d1f5e967fcecfdff94f3e71db056079f40cbced4e08f73cdf22bab2fe3da3efd
 
+# ── Global build arg: final-stage base image (must precede all FROM instructions) ─
+#
+# Fix(BUG-602, BUG-613): pinned by tag + digest instead of the floating
+#   `rust:slim`.  The floating tag drifted from clippy 0.1.100/rustc 1.100.0
+#   (build 0ef1bc386, 2026-11-09) to clippy 0.1.100/rustc 1.100.1 (build
+#   20ddd0171, 2026-11-25) within hours during this same investigation — fast
+#   enough that even a single day's cached local image can disagree with a
+#   fresh pull.  Each drift silently introduced newly-firing clippy lints
+#   (double_must_use, assert_is_empty) against source that had not changed,
+#   failing `-D warnings` gates with no repo diff to explain why.
+# Root cause: `docker.io/rust:slim` is a floating tag with no stated update
+#   cadence; unlike CHEF_IMAGE above (pinned since BUG-1380), nothing had
+#   pinned this stage's own base before now.
+# Pitfall: bump tag AND digest together when a deliberate toolchain upgrade is
+#   wanted; don't let a routine edit silently re-float this by dropping the
+#   digest suffix. Re-verify the full workspace (`./verb/lint`, `./verb/test`)
+#   after any bump — a newer toolchain can introduce lints this pin was not
+#   checked against.
+ARG RUST_SLIM_IMAGE=docker.io/rust:slim@sha256:ad7ede69a91f2774ba938f9beeb7971568f056854f269b7be7b27cfb4d72062e
+
 # ── Base: cargo-chef installed once, reused by planner and cook ───────────────
 #
 # Use the pre-built multi-arch image (linux/amd64 + linux/arm64) rather than
@@ -242,7 +262,7 @@ RUN [ -n "$CARGO_BUILD_JOBS" ] || unset CARGO_BUILD_JOBS; \
 # Gets precompiled dep artifacts from cook (avoids recompiling external crates).
 # Workspace crates compile at container start, driven by the caller's payload.
 
-FROM docker.io/rust:slim AS final
+FROM $RUST_SLIM_IMAGE AS final
 
 # System utilities required by tests and compilation:
 #   git          — used by git_tools module for repository operations
