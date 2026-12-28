@@ -9,7 +9,7 @@ Model discovery command.
 List available Claude API models with capabilities. By default queries the live `GET /v1/models` endpoint using the current account's OAuth token. Use `offline::1` for the static workspace catalog when no credentials are active.
 
 -- **Parameters:** [`format::`](../param/002_format.md), [`offline::`](../param/065_offline.md), [`name::`](../param/001_name.md)
--- **Exit:** 0 (success) | 1 (error: no active token in live mode, API failure)
+-- **Exit:** 0 (success) | 2 (runtime: no active account; active account has no valid access token; active account's saved token is locally expired; live API rejects the token with `HTTP 401`; other API failure)
 
 **Syntax:**
 
@@ -28,8 +28,8 @@ clp .models name::claude-opus     # filter by ID substring
 | [`name::`](../param/001_name.md) | `string` | *(empty)* | Substring filter on model ID (case-insensitive) |
 
 **Algorithm (live mode, 3 steps):**
-1. Obtain OAuth token from current account via `claude_profile_core::account::get_current_token()`.
-2. Call `claude_quota::fetch_models(token)` — HTTP GET to `https://api.anthropic.com/v1/models`; collect all pages (limit=1000 per page).
+1. Obtain the active account's token via `fetch_active_token()` (`src/commands/models.rs`): resolve the active account name, read `{name}.credentials.json` from the persistent store, and compare its `expiresAt` against the current time BEFORE returning — a locally-expired token short-circuits with an actionable message (`.usage refresh::1` or `offline::1`) instead of reaching the network call.
+2. Call `claude_quota::fetch_models(token)` — HTTP GET to `https://api.anthropic.com/v1/models`; collect all pages (limit=1000 per page). A live `HTTP 401` (token rejected despite passing the local expiry check — clock skew, server-side revocation) gets the same actionable message rather than a bare passthrough.
 3. Apply `name::` filter if set; render in `format::`.
 
 **Algorithm (offline mode, 2 steps):**
@@ -67,7 +67,7 @@ clp .models offline::1 format::json
 ```
 
 **Notes:**
-- Live mode requires an active account credential. Without credentials, exit 1 with a message suggesting `offline::1`.
+- Live mode requires an active account credential with a locally-unexpired token. Without an active account, without a valid access token, or with a token whose own `expiresAt` has already passed, exit 2 with a message naming `.usage refresh::1` and `offline::1` as remediations (BUG-602).
 - Live mode shows invite-only models accessible to the token-holder's account (e.g., `claude-fable-5` if the account has access). Offline mode shows only the static workspace catalog.
 - `name::` on `.models` filters on the model `id` field, not `display_name`.
 - `.models` is read-only; use `.model scope::subprocess model::VALUE` to pin a model for clr subprocesses.
