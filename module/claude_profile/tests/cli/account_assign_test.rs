@@ -35,6 +35,8 @@
 //! | FT-07 | `ft07_unclaim_removed_toggle` | FT-10 | `unclaim::1 name::X` → exit 1 REMOVED_TOGGLE | N |
 //! | BUG-603a | `bug603_assign_nonboolean_value_shows_removed_message` | FT-10 | `assign::bob@laptop name::X` → exit 1 REMOVED message, not Boolean-coercion error (BUG-603) | N |
 //! | BUG-603b | `bug603_unclaim_nonboolean_value_shows_removed_message` | FT-10 | `unclaim::bob@laptop name::X` → exit 1 REMOVED message, not Boolean-coercion error (BUG-603) | N |
+//! | BUG-603c | `bug603_usage_assign_nonboolean_value_does_not_coerce_error` | FT-10 | Same registration fix via `.usage` — silently ignored, never a Boolean-coercion error (BUG-603) | N |
+//! | BUG-603d | `bug603_usage_unclaim_nonboolean_value_does_not_coerce_error` | FT-10 | Same registration fix via `.usage` — silently ignored, never a Boolean-coercion error (BUG-603) | N |
 //! | FT-07b | `ft07b_assignee_unassign_dry_run` | FT-07 | `assignee::devuser@devbox dry::1` (no name) → `[dry-run]` preview | P |
 //! | FT-10 | `ft10_active_removed_toggle_migration_message` | FT-10 | `active::devuser@devbox name::X` → exit 1 REMOVED_TOGGLE | N |
 //! | FT-11 | `ft11_assignee_does_not_modify_owner` | FT-11 | `assignee::...` does NOT touch `owner` field | P |
@@ -451,6 +453,58 @@ fn bug603_unclaim_nonboolean_value_shows_removed_message()
   assert!(
     !err.contains( "Cannot coerce" ),
     "BUG-603: must not fall through to a generic Boolean-coercion error; got:\n{err}",
+  );
+}
+
+// test_kind: bug_reproducer(BUG-603)
+/// `.usage` registers `assign::`/`unclaim::` with the same `bfs()` kind as
+/// `.accounts` (`src/registry.rs` — both registration sites share the
+/// `bfd()`→`bfs()` fix), but `usage_routine` has no `assign`/`unclaim`
+/// handling of its own — unlike `.accounts`, a value here is never turned
+/// into a REMOVED message, only silently ignored (the same inert-param shape
+/// Feature 037 documents for `.usage`-only params registered on `.accounts`,
+/// in reverse). The regression this guards is narrower than the `.accounts`
+/// pair above: not "shows REMOVED", but "never resurfaces the framework-level
+/// Boolean-coercion crash the `bfd()`→`bfs()` fix at this registration site
+/// exists to prevent".
+#[ test ]
+fn bug603_usage_assign_nonboolean_value_does_not_coerce_error()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  write_account( dir.path(), "alice@corp.com", "max", "tier4", 9_999_999_999_999, false );
+
+  let out = run_cs_with_env(
+    &[ ".usage", "assign::bob@laptop", "name::alice@corp.com" ],
+    &[ ( "HOME", home ) ],
+  );
+
+  let err = stderr( &out );
+  assert!(
+    !err.contains( "Cannot coerce" ),
+    "BUG-603: .usage registers assign:: with the same bfs() kind as .accounts; a non-boolean value must not trigger the framework Boolean-coercion error; got:\n{err}",
+  );
+}
+
+// test_kind: bug_reproducer(BUG-603)
+/// Same as `bug603_usage_assign_nonboolean_value_does_not_coerce_error` for
+/// `unclaim::` — see that test's doc comment for the full rationale.
+#[ test ]
+fn bug603_usage_unclaim_nonboolean_value_does_not_coerce_error()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  write_account( dir.path(), "alice@corp.com", "max", "tier4", 9_999_999_999_999, false );
+
+  let out = run_cs_with_env(
+    &[ ".usage", "unclaim::bob@laptop", "name::alice@corp.com" ],
+    &[ ( "HOME", home ) ],
+  );
+
+  let err = stderr( &out );
+  assert!(
+    !err.contains( "Cannot coerce" ),
+    "BUG-603: .usage registers unclaim:: with the same bfs() kind as .accounts; a non-boolean value must not trigger the framework Boolean-coercion error; got:\n{err}",
   );
 }
 
