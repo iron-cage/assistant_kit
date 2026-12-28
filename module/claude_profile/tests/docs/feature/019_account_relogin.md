@@ -42,7 +42,7 @@ Feature behavioral requirement test cases for `docs/feature/019_account_relogin.
 | FT-11 | Ownership check fires before `dry::1` — exits 1 regardless of dry-run | AC-11 | Ownership Guard |
 | FT-12 | Browser login as a different account is refused; stored credentials untouched | AC-12 | Identity Guard |
 
-**Total:** 11 FT cases
+**Total:** 12 FT cases
 
 ---
 
