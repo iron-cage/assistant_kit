@@ -392,7 +392,7 @@ fn ft07_unclaim_removed_toggle()
 /// (`.accounts` and `.usage`), matching `for`/`active`.
 ///
 /// ## Prevention
-/// Every REMOVED_TOGGLE param test must include at least one non-`0`/`1`
+/// Every `REMOVED_TOGGLE` param test must include at least one non-`0`/`1`
 /// value, not only the boolean-safe case.
 ///
 /// ## Pitfall
