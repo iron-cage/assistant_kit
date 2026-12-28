@@ -351,9 +351,11 @@ fn ov_8_empty_storage_renders_summary_only()
 
   common::assert_exit( &out, 0 );
   let s = common::stdout( &out );
-  assert!( s.contains( "0 projects" ), "must report zero projects; got:\n{s}" );
-  assert!( !s.contains( "PROJECT" ), "must not draw a header over zero rows; got:\n{s}" );
-  assert!( !s.contains( "LAST" ), "must not draw a header over zero rows; got:\n{s}" );
+  // AF2: byte-exact golden comparison, not scattered substring checks — the
+  // empty-storage case has no relative-time or path fields (this crate's only
+  // two genuinely non-deterministic output fields), so a literal full-output
+  // match is safe here, unlike for a populated fixture.
+  assert_eq!( s, "0 projects · 0 conversations\n\n", "must match the full output exactly; got:\n{s:?}" );
 }
 
 // ─── OV-9 ─────────────────────────────────────────────────────────────────────

@@ -21,7 +21,6 @@
 
 mod storage;
 mod scope;
-mod color;
 mod status;
 mod list;
 mod show;
@@ -34,7 +33,7 @@ mod usage;
 mod rollup;
 mod cost;
 
-// The five modules below are `#[ doc( hidden ) ] pub` rather than private
+// The six modules below are `#[ doc( hidden ) ] pub` rather than private
 // because their units are exercised by integration tests, and every test in
 // this crate lives under `tests/` — which links the library as an external
 // consumer and therefore cannot see a private module. `doc( hidden )` is the
@@ -45,6 +44,8 @@ mod cost;
 // Do not "clean up" these back to private without first moving the
 // corresponding tests, or the test files stop compiling.
 
+#[ doc( hidden ) ]
+pub mod color;
 #[ doc( hidden ) ]
 pub mod format;
 #[ doc( hidden ) ]

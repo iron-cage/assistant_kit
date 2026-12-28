@@ -837,6 +837,61 @@ fn int_16_empty_blocks_render_nothing()
   assert_eq!( rule_lines( &text ), 1, "INT-16: the empty-only turn must be dropped:\n{text}" );
 }
 
+/// T05: A non-empty `Thinking` block renders the `Thinking ·` header.
+///
+/// ## Purpose
+/// INT-16 (above) proves the empty case prints nothing; this is the positive
+/// counterpart — a real thinking block must actually show its header and body,
+/// not just "not be suppressed like the empty case."
+///
+/// ## Coverage
+/// Exit 0; output contains the literal `Thinking ·` header followed by the
+/// reasoning text on the next line.
+#[ test ]
+fn t05_non_empty_thinking_block_renders_header_and_body()
+{
+  let lines = vec!
+  [
+    assistant_entry( 1, "msg_reasoning", r#"[{"type":"thinking","thinking":"REASONINGTEXT","signature":"sig"}]"# ),
+  ];
+
+  let out = tail_over( &lines, &[] );
+  let text = common::stdout( &out );
+
+  common::assert_exit( &out, 0 );
+  assert!( text.contains( "Thinking ·\nREASONINGTEXT" ), "T05: expected header directly above body:\n{text}" );
+}
+
+/// T01: `NO_COLOR=1` produces zero ANSI escape bytes.
+///
+/// ## Purpose
+/// Every other integration test already runs color-free because piped stdout
+/// is never a terminal (`color::enabled()`'s TTY check alone disables it) —
+/// so none of them actually exercise the `NO_COLOR` branch specifically. This
+/// sets it explicitly so a future change to the TTY check alone can't silently
+/// leave `NO_COLOR` unhonored without any test noticing.
+#[ test ]
+fn t01_no_color_env_var_produces_zero_ansi_bytes()
+{
+  let lines = vec!
+  [
+    assistant_entry( 1, "msg_reasoning", r#"[{"type":"thinking","thinking":"REASONINGTEXT","signature":"sig"}]"# ),
+  ];
+  let fixture = Fixture::new( &lines );
+
+  let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", fixture.root.path() )
+    .env( "NO_COLOR", "1" )
+    .current_dir( fixture.cwd.path() )
+    .arg( ".tail" )
+    .output()
+    .unwrap();
+  let text = common::stdout( &out );
+
+  common::assert_exit( &out, 0 );
+  assert!( !text.contains( '\u{1b}' ), "T01: NO_COLOR=1 must suppress every ANSI byte:\n{text:?}" );
+}
+
 /// INT-17: Long turns fold by default and unfold under `full::1`.
 ///
 /// ## Purpose

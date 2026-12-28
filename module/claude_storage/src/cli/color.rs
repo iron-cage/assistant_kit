@@ -19,9 +19,14 @@ fn enabled() -> bool
   std::env::var_os( "NO_COLOR" ).is_none() && std::io::stdout().is_terminal()
 }
 
-fn wrap( code : &str, text : &str ) -> String
+/// The color-emission decision, as an explicit, testable function — callers
+/// that need to force a specific outcome (tests) pass `enabled` directly
+/// instead of going through the env/TTY auto-detection in `enabled()`. `pub`
+/// (not `pub(super)`, unlike the role-specific helpers below) specifically so
+/// `tests/` — an external consumer of this crate — can call it directly.
+pub fn wrap( code : &str, text : &str, enabled : bool ) -> String
 {
-  if enabled()
+  if enabled
   {
     format!( "{code}{text}{RESET}" )
   }
@@ -34,19 +39,19 @@ fn wrap( code : &str, text : &str ) -> String
 /// Colorize a role label (e.g. `User:`, `Assistant`).
 pub( super ) fn role( text : &str ) -> String
 {
-  wrap( CYAN, text )
+  wrap( CYAN, text, enabled() )
 }
 
 /// Colorize a field-name label (e.g. `timestamp`, `content.text`).
 pub( super ) fn field_name( text : &str ) -> String
 {
-  wrap( YELLOW, text )
+  wrap( YELLOW, text, enabled() )
 }
 
 /// Colorize an error marker (e.g. `Tool error`).
 pub( super ) fn error_marker( text : &str ) -> String
 {
-  wrap( RED, text )
+  wrap( RED, text, enabled() )
 }
 
 /// Colorize a role label by who is speaking — the two roles get distinct hues
@@ -55,19 +60,19 @@ pub( super ) fn speaker( entry_type : claude_storage_core::EntryType, text : &st
 {
   match entry_type
   {
-    claude_storage_core::EntryType::User => wrap( GREEN, text ),
-    claude_storage_core::EntryType::Assistant => wrap( CYAN, text ),
+    claude_storage_core::EntryType::User => wrap( GREEN, text, enabled() ),
+    claude_storage_core::EntryType::Assistant => wrap( CYAN, text, enabled() ),
   }
 }
 
 /// Colorize secondary chrome (rule lines, relative times, continuation hints).
 pub( super ) fn muted( text : &str ) -> String
 {
-  wrap( DIM, text )
+  wrap( DIM, text, enabled() )
 }
 
 /// Colorize a tool invocation line.
 pub( super ) fn tool( text : &str ) -> String
 {
-  wrap( YELLOW, text )
+  wrap( YELLOW, text, enabled() )
 }
