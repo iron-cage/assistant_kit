@@ -24,6 +24,16 @@ mod generated
   // (dep/l1_imp.rulebook.md § Strict Workspace Lint Inheritance) are not needed.
   #![ allow( missing_docs ) ]
   #![ allow( clippy::unreadable_literal ) ]
+  // Fix(BUG-614): clippy 1.100.1's `used_underscore_items` flags every
+  // generated `_<NAME>` static — unilang's generate_static_registry_source()
+  // prefixes names with `_` by its own published-crate convention; this
+  // workspace has no control over that naming and no local fork to patch.
+  // Pitfall: don't try to rename individual generated statics via a build.rs
+  // string-patch like the existing show_version_in_help workaround above —
+  // the names are PHF-map keys internally cross-referenced elsewhere in the
+  // same generated source, so a partial rename risks silently breaking a
+  // lookup rather than just a lint.
+  #![ allow( clippy::used_underscore_items ) ]
   include!( concat!( env!( "OUT_DIR" ), "/static_commands.rs" ) );
 }
 #[ cfg( feature = "enabled" ) ]

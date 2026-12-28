@@ -260,7 +260,7 @@ fn inst08_list_available_empty_when_source_absent()
   // No source/rules dir created.
 
   let available = list_available( &paths, ArtifactKind::Rule ).unwrap();
-  assert!( available.is_empty() );
+  assert_eq!( available, Vec::< String >::new() );
 }
 
 // ── inst09 ────────────────────────────────────────────────────────────────────
