@@ -24,6 +24,12 @@ fn enabled() -> bool
 /// instead of going through the env/TTY auto-detection in `enabled()`. `pub`
 /// (not `pub(super)`, unlike the role-specific helpers below) specifically so
 /// `tests/` — an external consumer of this crate — can call it directly.
+// Fix(BUG-615): clippy flagged this as the one genuinely `pub` function in
+//   this file (its `pub(super)` siblings never trigger `missing_inline_in_public_items`
+//   or `must_use_candidate`, which only fire on fully-public items).
+// Root cause: never checked by clippy at this exact finding before the toolchain pin.
+// Pitfall: don't add #[inline]/#[must_use] to the pub(super) siblings too —
+//   they're not public, so clippy won't ask for it and it'd be a no-op addition.
 #[ inline ]
 #[ must_use ]
 pub fn wrap( code : &str, text : &str, enabled : bool ) -> String

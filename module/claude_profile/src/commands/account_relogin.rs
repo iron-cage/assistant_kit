@@ -27,6 +27,15 @@ use claude_profile_core::account::trace_ts;
 ///   `claude` binary cannot be spawned; or save fails.
 /// - Exit 3 (via `process::exit`): `claude` exited without updating `~/.claude/.credentials.json`
 ///   (login abandoned or timed out).
+// Fix(BUG-616): this handler couldn't be reached by clippy at all until the
+//   sibling serde_json dependency-scoping defect was fixed, which is when
+//   this pre-existing 113/100-line finding first surfaced.
+// Root cause: a sequential, multi-step CLI handler (validate -> switch ->
+//   spawn -> verify identity -> save -> restore) genuinely needs this many
+//   lines; every sibling handler in this directory carries the same allow.
+// Pitfall: don't split this into helpers just to dodge the line count — the
+//   steps share too much local state (name, paths, credential_store,
+//   original_active) for a split to avoid an equally-awkward parameter bundle.
 #[ inline ]
 #[ allow( clippy::too_many_lines ) ]
 pub fn account_relogin_routine( cmd : VerifiedCommand, _ctx : ExecutionContext ) -> Result< OutputData, ErrorData >
