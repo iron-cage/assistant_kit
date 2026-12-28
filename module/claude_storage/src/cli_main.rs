@@ -16,6 +16,14 @@ mod generated
 {
   #![ allow( missing_docs ) ]
   #![ allow( clippy::unreadable_literal ) ]
+  // unilang's codegen names every static command definition with a leading underscore
+  // (e.g. `_COST_CMD`) and then references it from the aggregated lookup table — the
+  // exact mismatch this lint flags. The naming comes from `unilang::multi_yaml`'s
+  // `generate_static_registry_source()` (external crate, not vendored here), so it
+  // can't be changed from this repo; suppressing it here, scoped to just the
+  // generated module, is this project's established pattern for codegen lint noise
+  // (see the two `allow`s above).
+  #![ allow( clippy::used_underscore_items ) ]
   include!( concat!( env!( "OUT_DIR" ), "/static_commands.rs" ) );
 }
 use generated::AGGREGATED_COMMANDS;
@@ -481,14 +489,12 @@ fn execute_oneshot( registry : CommandRegistry, args : Vec< String >, binary : &
     }
     process::exit( 0 );
   }
-  else
+
+  if let Some( error ) = result.error
   {
-    if let Some( error ) = result.error
-    {
-      eprintln!( "{}", extract_user_message( &error ) );
-    }
-    process::exit( 1 );
+    eprintln!( "{}", extract_user_message( &error ) );
   }
+  process::exit( 1 );
 }
 
 /// Run the `claude_storage` CLI.
