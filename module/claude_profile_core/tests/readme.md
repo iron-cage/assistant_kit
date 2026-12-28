@@ -13,4 +13,5 @@ Unit tests for the `claude_profile_core` crate.
 | `account_quota_cache_test.rs` | Per-host quota cache tree and history ring (TSK-500/502) |
 | `account_backend_test.rs` | Backend/redirect accounts, Kimi tier env vars, JSON field parsing |
 | `account_refresh_test.rs` | Failure-path unit tests for `refresh_account_token`   |
+| `account_renewal_test.rs` | `parse_from_now_delta` overflow guard and non-regression (BUG-607) |
 | `account_fixture/` | Shared credential-store fixture builders for account test binaries |

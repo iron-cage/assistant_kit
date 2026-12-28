@@ -225,11 +225,45 @@ fn arn20_all_three_conflict_exits_1()
   );
 }
 
+/// Reproduces `at::not-a-date` being silently accepted and stored verbatim (BUG-605).
+///
+/// # Root Cause
+/// `account_renewal_routine()` (`claude_profile::commands::account_renewal`) never
+/// validated `at::`'s value — only that `at::`/`from_now::`/`clear::` weren't
+/// combined — so `RenewalOperation::At` stored any string as-is. The eventual
+/// consumer, `usage::format::renewal_secs()`, silently converts any parse failure
+/// into the same `None` as "no renewal override set" (via `parse_iso_secs(..)?`),
+/// so the malformed value was not just stored wrong — it was indistinguishable from
+/// absent at every later read, exit 0 the whole way.
+///
+/// # Why Not Caught
+/// This test itself previously asserted the bug as correct behavior (it was named
+/// `arn21_at_invalid_iso_stored_verbatim` and asserted exit 0 + verbatim storage of
+/// "not-a-date"), and `tests/docs/cli/param/49_at.md` EC-6 had an explicit
+/// "Spec describes aspirational behavior; actual behavior diverges" note recording
+/// the same known gap — so the drift was documented but nothing enforced closing it.
+///
+/// # Fix Applied
+/// `account_renewal_routine()` now rejects `at::` when `at_value_is_plausible()`
+/// returns `false`, exiting 1 with `ErrorCode::ArgumentTypeMismatch` before building
+/// the `RenewalOperation`. `at_value_is_plausible()` accepts the full ISO-8601 form
+/// (via the same `usage::parse_iso_secs` parser `renewal_secs()` reads with, bumped
+/// from private to `pub(crate)` for this reuse) or a bare `YYYY-MM-DD` date (EC-3's
+/// own pre-existing, separately-tracked verbatim-storage behavior, deliberately left
+/// unchanged by this fix) — and nothing else.
+///
+/// # Prevention
+/// A value accepted at write-time but silently collapsed to "absent" at read-time
+/// reports success while doing nothing; validate at the point of acceptance using
+/// the same parser the eventual consumer uses, not a second one that can drift.
+///
+/// # Pitfall
+/// "Exits 0" is not evidence a value was understood — it can just as easily mean a
+/// downstream `?`/`.unwrap_or_default()` quietly absorbed a parse failure.
+#[ doc = "bug_reproducer(BUG-605)" ]
 #[ test ]
-fn arn21_at_invalid_iso_stored_verbatim()
+fn arn21_at_invalid_iso_exits_1_with_parse_error()
 {
-  // `at::` accepts any string verbatim — validation happens only at render time.
-  // A non-ISO value like "not-a-date" is stored as-is; exit 0.
   let dir   = TempDir::new().unwrap();
   let home  = dir.path().to_str().unwrap();
   let store = dir.path().join( ".persistent" ).join( "claude" ).join( "credential" );
@@ -240,12 +274,15 @@ fn arn21_at_invalid_iso_stored_verbatim()
     &[ ".account.renewal", "name::test@example.com", "at::not-a-date" ],
     &[ ( "HOME", home ) ],
   );
-  assert_exit( &out, 0 );
-
-  let content = std::fs::read_to_string( store.join( "test@example.com.json" ) ).unwrap();
+  assert_exit( &out, 1 );
   assert!(
-    content.contains( r#""_renewal_at": "not-a-date""# ),
-    "malformed at:: value must be stored verbatim, got: {content}",
+    stderr( &out ).contains( "at::" ),
+    "stderr must name the rejected at:: param, got: {}", stderr( &out ),
+  );
+
+  assert!(
+    !store.join( "test@example.com.json" ).exists(),
+    "no {{name}}.json should be written when at:: is rejected",
   );
 }
 
@@ -616,7 +653,9 @@ fn arn22_at_explicit_utc_offset_accepted()
 ///
 /// Note: the implementation stores `at::` values verbatim — "2026-06-29" is stored as-is
 /// (not normalized to "2026-06-29T00:00:00Z"). The spec describes aspirational normalization;
-/// actual behavior is verbatim storage consistent with `arn21`.
+/// actual behavior is verbatim storage. This bare-date form is deliberately still accepted by
+/// BUG-605's `at_value_is_plausible()` validation gate (added in `arn21`) — only structurally
+/// unparseable values like `arn21`'s "not-a-date" are rejected, not this one.
 ///
 /// Spec: [`tests/docs/cli/param/049_at.md` EC-3]
 #[ test ]

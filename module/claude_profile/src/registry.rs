@@ -83,8 +83,16 @@ pub fn register_commands( registry : &mut unilang::registry::CommandRegistry )
       trc(),
       fmt(),
       // Mutation params
-      bfd( "assign",  "REMOVED — use assignee::USER@MACHINE name::X (or assignee::0 name::X for current machine)" ),
-      bfd( "unclaim", "REMOVED — use owner::0 name::X instead (or owner::0 alone to batch-clear)" ),
+      // Fix(BUG-603): registered via bfs() (Kind::String) instead of bfd() (Kind::Boolean).
+      // Root cause: Kind::Boolean made the unilang framework coerce the raw CLI value to
+      //   bool BEFORE the routine's own REMOVED-param check ran, so any non-"0"/"1" value
+      //   (e.g. the realistic pre-removal "assign::bob@laptop") hit a generic type-coercion
+      //   error instead of the migration message — unreachable for the exact input the
+      //   message exists to help with.
+      // Pitfall: a REMOVED/deprecated param's Kind must accept the full pre-removal input
+      //   shape, or the framework's own validation can shadow the routine's migration check.
+      bfs( "assign",  "REMOVED — use assignee::USER@MACHINE name::X (or assignee::0 name::X for current machine)" ),
+      bfs( "unclaim", "REMOVED — use owner::0 name::X instead (or owner::0 alone to batch-clear)" ),
       reg_arg_opt( "owner", Kind::String ).with_description( "Set or clear account ownership: USER@MACHINE identity to set; sentinel value \"0\" clears ownership (owner::0)" ),
       bfs( "force",   "Bypass G8 ownership gate on owner:: (default 0)" ),
       bfs( "lock",    "Set (\"1\") or clear (\"0\") claim-lock: excludes from unattended rotation and explicit-switch targets; ungated (Feature 070)" ),
@@ -282,8 +290,16 @@ pub fn register_commands( registry : &mut unilang::registry::CommandRegistry )
       // Mutation params (Feature 037 — unified with .accounts)
       nam(),
       dry(),
-      bfd( "assign",  "REMOVED — use assignee::USER@MACHINE name::X (or assignee::0 name::X for current machine)" ),
-      bfd( "unclaim", "REMOVED — use owner::0 name::X instead (or owner::0 alone to batch-clear)" ),
+      // Fix(BUG-603): registered via bfs() (Kind::String) instead of bfd() (Kind::Boolean).
+      // Root cause: Kind::Boolean made the unilang framework coerce the raw CLI value to
+      //   bool BEFORE the routine's own REMOVED-param check ran, so any non-"0"/"1" value
+      //   (e.g. the realistic pre-removal "assign::bob@laptop") hit a generic type-coercion
+      //   error instead of the migration message — unreachable for the exact input the
+      //   message exists to help with.
+      // Pitfall: a REMOVED/deprecated param's Kind must accept the full pre-removal input
+      //   shape, or the framework's own validation can shadow the routine's migration check.
+      bfs( "assign",  "REMOVED — use assignee::USER@MACHINE name::X (or assignee::0 name::X for current machine)" ),
+      bfs( "unclaim", "REMOVED — use owner::0 name::X instead (or owner::0 alone to batch-clear)" ),
       reg_arg_opt( "owner", Kind::String ).with_description( "Set or clear account ownership: USER@MACHINE identity to set; sentinel value \"0\" clears ownership (owner::0)" ),
       bfs( "force",   "Bypass G8 ownership gate on owner:: (default 0)" ),
       bfs( "lock",    "Set (\"1\") or clear (\"0\") claim-lock: excludes from unattended rotation and explicit-switch targets; ungated (Feature 070)" ),

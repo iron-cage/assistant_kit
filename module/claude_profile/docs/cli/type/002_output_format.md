@@ -2,7 +2,7 @@
 
 **Purpose:** Selects between human-readable text, compact table, and machine-parseable JSON output. Enables pipeline composition via `format::json | jq`; enables at-a-glance multi-account comparison via `format::table`.
 
-**Fundamental Type:** Enum — 3 variants (`src/output.rs:13-21`). The three `.usage`-only modes (`Value`/`Tsv`/`Plain`) belong to a separate, differently-named enum, `UsageOutputFormat` (`src/usage/types.rs:340-352`) — not to `OutputFormat` itself.
+**Fundamental Type:** Enum — 3 variants (`src/output.rs:13-21`). The three `.usage`-only modes (`Value`/`Tsv`/`Plain`) belong to a separate, differently-named enum, `UsageOutputFormat` (`src/usage/types.rs:444-457`) — not to `OutputFormat` itself.
 
 **Constants (`OutputFormat`, `src/output.rs:13-21` — used by `.accounts`, `.paths`, `.credentials.status`, `.account.limits`):**
 - `TEXT` — human-readable labeled output (default)
@@ -10,7 +10,7 @@
 - `TABLE` — compact aligned table (`.accounts` only)
 - `DEFAULT = Text`
 
-**Constants (`UsageOutputFormat`, `src/usage/types.rs:340-352` — `.usage` only, separate enum):**
+**Constants (`UsageOutputFormat`, `src/usage/types.rs:444-457` — `.usage` only, separate enum):**
 - `TEXT` — human-readable table (default)
 - `JSON` — machine-readable JSON array
 - `TSV` — tab-separated values with header row, plain-text status labels

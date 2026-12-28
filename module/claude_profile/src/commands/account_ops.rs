@@ -429,7 +429,10 @@ pub fn account_save_routine( cmd : VerifiedCommand, _ctx : ExecutionContext ) ->
   // Validate name before dry-run check so dry-run rejects invalid names instead of reporting
   // "[dry-run] would save" for names that would fail. AC-15: an already-saved account's name
   // is not re-validated against a newly requested backend's stricter shape rule on re-save.
-  crate::account::validate_name_for_save( &name, backend, &credential_store )
+  // Fix(BUG-604): validate_name_for_save() now also returns the name save() will actually use
+  //   (ASCII-lowercased for a brand-new anthropic account) — discarded here since this call is
+  //   purely for the fail-fast validation side effect; save() re-derives and uses it itself.
+  let _ = crate::account::validate_name_for_save( &name, backend, &credential_store )
     .map_err( | e | io_err_to_error_data( &e, "account save" ) )?;
 
   // Feature 071: parse base_url::/api_key::/redirect_model:: before the dry-run check, so

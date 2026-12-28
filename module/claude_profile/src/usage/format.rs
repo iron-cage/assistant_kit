@@ -204,7 +204,15 @@ fn date_to_unix( year : u64, month : u64, day : u64 ) -> u64
 /// Parse an ISO-8601 UTC timestamp (`"YYYY-MM-DDTHH:MM:SSZ"`) to Unix seconds.
 ///
 /// Returns `None` on parse failure or year before 1970.
-fn parse_iso_secs( s : &str ) -> Option< u64 >
+// Fix(BUG-605): bumped from private to `pub(crate)` so `account_renewal_routine()`
+//   can validate `at::` at write-time using the SAME parser `renewal_secs()` later
+//   reads with, rather than duplicating ISO-8601 parsing logic in commands/.
+// Root cause: no validator existed at the `at::` write site at all — any string was
+//   stored verbatim, and only the read side ever attempted to parse it.
+// Pitfall: a value accepted at write-time but rejected at read-time is a silent
+//   no-op, not an error — validate with the actual consumer's own parser, not a
+//   second one that might drift out of sync with it.
+pub( crate ) fn parse_iso_secs( s : &str ) -> Option< u64 >
 {
   // Fix(audit-iso-char-boundary): `.get(range)` instead of `s[range]` — indexing panics
   //   when a slice boundary lands inside a multi-byte UTF-8 character.

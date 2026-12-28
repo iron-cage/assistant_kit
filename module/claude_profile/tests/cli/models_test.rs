@@ -29,8 +29,10 @@
 //! | FT-08 | `ft08_name_filter_no_match`            | `offline::1 name::zz_no_match` — empty output; exits 0          | P   |
 //! | FT-09 | `ft09_models_in_help_output`           | `.models` appears in `clp .help` output                         | P   |
 //! | FT-10 | `ft10_name_filter_substring`           | `offline::1 name::claude-opus` — substring match; haiku/sonnet absent | P |
+//! | mre_bug602 | `mre_bug_602_expired_saved_token_gives_actionable_error` | live mode, expired saved token → actionable error, exit 2 | N |
 
-use crate::cli_runner::{ run_cs, stdout, assert_exit };
+use crate::cli_runner::{ run_cs, run_cs_with_env, stdout, stderr, assert_exit, PAST_MS };
+use tempfile::TempDir;
 
 // ── IT: Integration Tests ─────────────────────────────────────────────────────
 
@@ -337,4 +339,69 @@ fn ft10_name_filter_substring()
       "FT-10: all returned IDs must contain 'claude-opus'; got line: {line:?}",
     );
   }
+}
+
+// ── MRE: Bug Reproducers ───────────────────────────────────────────────────────
+
+/// bug_reproducer(BUG-602): `.models` live mode (no `offline::1`) on an active account whose
+/// saved-store token is locally expired gives an actionable "expired" error instead of a bare,
+/// unexplained `HTTP 401`.
+///
+/// # Root Cause
+/// `fetch_active_token()` read the active account's `{name}.credentials.json` and extracted the
+/// access token with no comparison against its own `expiresAt` field — a stale stored token was
+/// sent straight to the live API, which only Anthropic's server could then reject, producing a
+/// bare `HTTP 401` with no indication of what was wrong or how to fix it.
+///
+/// # Why Not Caught
+/// This file's own header notes "All tests use `offline::1` to avoid network dependency in CI" —
+/// every existing IT/FT case exercises the offline static-catalog path exclusively, so the live
+/// token-resolution branch in `fetch_active_token()` had no test coverage at all, offline or live.
+///
+/// # Fix Applied
+/// `fetch_active_token()` now reads `expiresAt` via `claude_profile_core::token::parse_expires_at`
+/// and compares it against the current time before returning the token; a past `expiresAt` now
+/// short-circuits with an actionable message naming both remediations (`.usage refresh::1`,
+/// `offline::1`) instead of reaching the network call at all.
+///
+/// # Prevention
+/// This MRE drives the actual `clp` binary against a sandboxed account store holding a token with
+/// a known-past `expiresAt` and asserts both the exit code and the exact actionable message, so a
+/// regression silencing the staleness check back to a bare passthrough fails this test immediately.
+///
+/// # Pitfall
+/// The expiry check must run BEFORE `extract_access_token()`'s own "no token at all" branch — an
+/// account with both an expired `expiresAt` AND a present `accessToken` (this fixture's case) must
+/// report "expired", not silently fall through to the token and reach the network.
+#[ doc = "bug_reproducer(BUG-602)" ]
+#[ test ]
+fn mre_bug_602_expired_saved_token_gives_actionable_error()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  let name = "stale@example.com";
+
+  // write_account()'s own credential_json() carries no `accessToken` field, which would
+  // mask this fix behind the OTHER sibling branch ("no valid access token"); build the
+  // fixture directly so it matches the bug's real-world shape: a present, well-formed
+  // token whose `expiresAt` has simply passed (exactly what `.accounts` showed as
+  // `Expires: expired` in the original report).
+  let credential_store = dir.path().join( ".persistent" ).join( "claude" ).join( "credential" );
+  std::fs::create_dir_all( &credential_store ).unwrap();
+  std::fs::write(
+    credential_store.join( format!( "{name}.credentials.json" ) ),
+    format!( r#"{{"oauthAccount":{{"subscriptionType":"max","rateLimitTier":"tier4"}},"expiresAt":{PAST_MS},"accessToken":"sk-ant-oat01-stale"}}"# ),
+  ).unwrap();
+  std::fs::write(
+    credential_store.join( claude_profile::account::active_marker_filename() ),
+    name,
+  ).unwrap();
+
+  let out = run_cs_with_env( &[ ".models" ], &[ ( "HOME", home ) ] );
+  assert_exit( &out, 2 );
+  let err = stderr( &out );
+  assert!(
+    err.contains( "expired" ) && err.contains( "refresh::1" ) && err.contains( "offline::1" ),
+    "BUG-602: expired saved token must give an actionable expiry message, got:\n{err}",
+  );
 }

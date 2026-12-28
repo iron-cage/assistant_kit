@@ -4,7 +4,7 @@
 
 - **Purpose**: Test cases for browser re-authentication of a named account.
 - **Source**: `docs/feature/019_account_relogin.md`
-- **Covers**: AC-01 through AC-11
+- **Covers**: AC-01 through AC-12
 
 Feature behavioral requirement test cases for `docs/feature/019_account_relogin.md`. Each FT case maps to one or more acceptance criteria.
 
@@ -23,6 +23,7 @@ Feature behavioral requirement test cases for `docs/feature/019_account_relogin.
 | FT-09 | `claude` exits without credential change → diagnostic + exit 3 | AC-09 |
 | FT-10 | Non-owned account: `.account.relogin` exits 1 with ownership violation message | AC-10 |
 | FT-11 | Ownership check fires before `dry::1` — exits 1 even with `dry::1` set | AC-11 |
+| FT-12 | Browser login completing as a different account is refused, stored credentials untouched | AC-12 |
 
 ### Test Case Index
 
@@ -39,6 +40,7 @@ Feature behavioral requirement test cases for `docs/feature/019_account_relogin.
 | FT-09 | No credential change → diagnostic stderr + exit 3 | AC-09 | Abandoned Login |
 | FT-10 | Non-owned account exits 1 with ownership violation message | AC-10 | Ownership Guard |
 | FT-11 | Ownership check fires before `dry::1` — exits 1 regardless of dry-run | AC-11 | Ownership Guard |
+| FT-12 | Browser login as a different account is refused; stored credentials untouched | AC-12 | Identity Guard |
 
 **Total:** 11 FT cases
 
@@ -164,3 +166,15 @@ Feature behavioral requirement test cases for `docs/feature/019_account_relogin.
 - **Source fn:** `ft13_dry_run_does_not_skip_ownership` (in `account_ownership_test.rs`)
 - **Note:** G7 + dry-run ordering gate from Feature 036 AC-13. Ownership guard runs before `dry::1` evaluation.
 - **Source:** [019_account_relogin.md AC-11](../../../docs/feature/019_account_relogin.md)
+
+---
+
+### FT-12: Browser login as a different account is refused; stored credentials untouched
+
+- **Given:** `carol@example.com` is saved in the credential store with a real, valid session. The interactive browser login spawned by step 4 is completed as a *different* Anthropic account (e.g. a second account already logged into the same browser) instead of `carol@example.com`.
+- **When:** `clp .account.relogin name::carol@example.com`
+- **Then:** `~/.claude.json`'s `oauthAccount.emailAddress` no longer matches `carol@example.com` after the login. Exits 1. Stderr contains `"browser login completed as a different account"` naming the account actually logged into, and `"refusing to save it as 'carol@example.com'"`. `{credential_store}/carol@example.com.credentials.json` is byte-identical to its content before the command ran — `account::save()` is never called.
+- **Exit:** 1
+- **Source fn:** None — requires a real interactive OAuth session against two distinct accounts; not reproducible with synthetic fixtures. Manual only.
+- **Note:** BUG-606. Distinct from FT-10/FT-11's ownership guard (G7, Feature 036): that guard fires *before* any switch or spawn based on a stored `owner` field; this guard fires *after* a successful login, based on the live session's own claimed identity.
+- **Source:** [019_account_relogin.md AC-12](../../../docs/feature/019_account_relogin.md); manual procedure: `tests/manual/readme.md` IT-18.

@@ -41,6 +41,9 @@ pub( crate ) use fetch_cache::read_cached_quota;
 // registers no_color:: but previously never applied it — sole emoji→plain mapping.
 // BUG-582 — `shared_session_warning` is shared the same way, so both views warn alike.
 pub( crate ) use render::{ apply_no_color, shared_session_warning };
+// Fix(BUG-605): shared with `.account.renewal` (commands/account_renewal.rs), which
+// validates `at::` at write-time using the same parser `renewal_secs()` reads with.
+pub( crate ) use format::parse_iso_secs;
 pub use api::usage_routine;
 
 // ── Test support ──────────────────────────────────────────────────────────────

@@ -21,7 +21,8 @@ use claude_profile_core::account::trace_ts;
 /// # Errors
 ///
 /// - Exit 1: `name::` value is empty or contains invalid characters; ownership violation;
-///   or the named account has `backend: redirect`.
+///   the named account has `backend: redirect`; or the browser login completed as a
+///   different account than `name` (BUG-606) — the stored credentials are left untouched.
 /// - Exit 2: `name::` omitted and no active account; account not found; HOME unset;
 ///   `claude` binary cannot be spawned; or save fails.
 /// - Exit 3 (via `process::exit`): `claude` exited without updating `~/.claude/.credentials.json`
@@ -121,6 +122,46 @@ pub fn account_relogin_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
 
   if updated
   {
+    // Fix(BUG-606): verify the browser session that just completed actually belongs to
+    //   `name` before persisting it — "the file changed" only proves a login happened, never
+    //   which account it was for.
+    // Root cause: `updated` (content-diff) was the only gate before save(); BUG-582's
+    //   slots_holding_session guard inside save() only refuses a session already filed under
+    //   another stored name, and a brand-new browser login — which is what every relogin,
+    //   correct or mistaken, produces — always has zero existing holders and sails through.
+    // Pitfall: checking identity *inside* save() instead of here would wrongly reject
+    //   .account.save's own legitimate first-time bootstrap of a brand-new name, whose whole
+    //   point is accepting a live session under a name it doesn't match yet; the check only
+    //   belongs here, where re-authenticating an *existing* named account is the entire intent.
+    let live_text  = std::fs::read_to_string( paths.claude_json_file() ).unwrap_or_default();
+    let live_email = serde_json::from_str::< serde_json::Value >( &live_text )
+      .ok()
+      .and_then( | v | v.get( "oauthAccount" )?.get( "emailAddress" )?.as_str().map( str::to_string ) );
+    let live_is_name = live_email.as_deref().is_some_and( | email | email.eq_ignore_ascii_case( &name ) );
+
+    if !live_is_name
+    {
+      // Best-effort restore, same pattern as the spawn-error and normal-exit paths below —
+      // the switch_account() above already made `name` live; the browser login itself (not
+      // this process) then overwrote ~/.claude/'s live credentials with the wrong session.
+      if let Some( original ) = &original_active
+      {
+        if original != &name
+        {
+          let _ = crate::account::switch_account( original, &credential_store, &paths );
+        }
+      }
+      return Err( ErrorData::new(
+        ErrorCode::ArgumentTypeMismatch,
+        format!(
+          "browser login completed as a different account ('{live}') — refusing to save it as \
+           '{name}'; the stored credentials for '{name}' were not modified, but you may need \
+           to run `.account.use {name}` again if the live session now holds the wrong account",
+          live = live_email.as_deref().unwrap_or( "unknown — ~/.claude.json has no oauthAccount.emailAddress" ),
+        ),
+      ) );
+    }
+
     // Persist the refreshed credentials into the account store.
     // Pass owner: None — preserve existing owner field unchanged (background save).
     crate::account::save(

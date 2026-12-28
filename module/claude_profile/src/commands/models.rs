@@ -52,8 +52,25 @@ pub fn models_routine( cmd : VerifiedCommand, _ctx : ExecutionContext ) -> Resul
   else
   {
     let token = fetch_active_token()?;
+    // Fix(BUG-602): a token that passed the local `expiresAt` check above can still be
+    //   rejected live (clock skew, server-side revocation) — give the same actionable
+    //   remediation instead of letting QuotaError::HttpStatus(401)'s bare "HTTP 401"
+    //   (its Display contract, claude_quota::src/lib.rs) pass through unexplained.
+    // Root cause: the live-fetch error was stringified unconditionally with no branch
+    //   on the error variant, so every failure mode — including the specific, actionable
+    //   401 case — fell into the same generic InternalError passthrough.
+    // Pitfall: match on the QuotaError::HttpStatus variant itself, never a stringified
+    //   "401" substring — the same discipline `claude_quota`'s own fix comment mandates
+    //   for its Display contract.
     claude_quota::fetch_models( &token )
-      .map_err( | e | ErrorData::new( ErrorCode::InternalError, e.to_string() ) )?
+      .map_err( | e | match e
+      {
+        claude_quota::QuotaError::HttpStatus( 401 ) => ErrorData::new(
+          ErrorCode::InternalError,
+          "active account's token was rejected by the live API (expired or revoked) — run `.usage refresh::1` to refresh it, or use `offline::1` for the static catalog".to_string(),
+        ),
+        other => ErrorData::new( ErrorCode::InternalError, other.to_string() ),
+      } )?
   };
 
   // Apply name filter
@@ -81,6 +98,15 @@ pub fn models_routine( cmd : VerifiedCommand, _ctx : ExecutionContext ) -> Resul
 // ── Private helpers ───────────────────────────────────────────────────────────
 
 /// Get the OAuth access token for the active account.
+// Fix(BUG-602): added a local `expiresAt` staleness check ahead of the live call.
+// Root cause: the saved-account store's token was read and sent to the live API
+//   verbatim, with no comparison against its own `expiresAt` — a token that had
+//   gone stale since the account was last saved/refreshed produced a bare,
+//   unhelpful `HTTP 401` instead of an actionable diagnostic.
+// Pitfall: a live-API-calling command must check local staleness BEFORE the network
+//   call, not just surface whatever the server returns — the server's own error
+//   carries no actionable remediation, but the client already has the data to detect
+//   and explain the staleness itself.
 fn fetch_active_token() -> Result< String, ErrorData >
 {
   let store  = require_credential_store()?;
@@ -96,6 +122,24 @@ fn fetch_active_token() -> Result< String, ErrorData >
   let cred_path = store.join( format!( "{name}.credentials.json" ) );
   let cred_str  = std::fs::read_to_string( &cred_path )
     .map_err( | e | io_err_to_error_data( &e, ".models" ) )?;
+  if let Some( exp_ms ) = claude_profile_core::token::parse_expires_at( &cred_str )
+  {
+    use std::time::{ SystemTime, UNIX_EPOCH };
+    let now_ms = u64::try_from(
+      SystemTime::now().duration_since( UNIX_EPOCH ).unwrap_or_default().as_millis()
+    ).unwrap_or( u64::MAX );
+    if now_ms > exp_ms
+    {
+      let elapsed_s = ( now_ms - exp_ms ) / 1000;
+      return Err( ErrorData::new(
+        ErrorCode::InternalError,
+        format!(
+          "active account's saved token expired {}h {}m ago — run `.usage refresh::1` to refresh it, or use `offline::1` for the static catalog",
+          elapsed_s / 3600, ( elapsed_s % 3600 ) / 60,
+        ),
+      ) );
+    }
+  }
   extract_access_token( &cred_str )
     .ok_or_else( || ErrorData::new(
       ErrorCode::InternalError,

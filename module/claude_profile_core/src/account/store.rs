@@ -55,6 +55,19 @@ pub fn list( credential_store : &Path ) -> Result< Vec< Account >, std::io::Erro
 {
   if !credential_store.exists() { return Ok( Vec::new() ); }
 
+  // Fix(BUG-608): take the same exclusive lock every writer takes, for the duration of the
+  //   read loop below, so a concurrent save()/switch_account()/delete() can never be observed
+  //   mid-sequence (active marker read before a switch, per-account files read after it).
+  // Root cause: list() was the only consumer of this store with zero synchronization — every
+  //   mutator already serialized against every other mutator via lock_store(), but no one had
+  //   given the reader an equivalent wait-your-turn guarantee.
+  // Pitfall: a dedicated shared/read-lock variant would avoid blocking behind an in-progress
+  //   writer, but this store has no such variant today and nothing here needs one yet — the
+  //   existing exclusive lock already gives list() the one guarantee it actually needs (never
+  //   see a torn write), at the cost of brief contention on a path that is not hot enough to
+  //   justify building new locking primitives speculatively.
+  let _lock = lock_store( credential_store )?;
+
   let active   = read_active_marker( credential_store );
   // Pre-compute once — current_identity() reads env vars + resolves hostname.
   let identity = current_identity();
@@ -327,7 +340,12 @@ pub fn save(
 {
   // `_lock` must be a named binding — `let _ =` would drop (and release) immediately.
   let _lock = lock_store( credential_store )?;
-  validate_name_for_save( name, backend, credential_store )?;
+  // Fix(BUG-604): use the name validate_name_for_save() returns — ASCII-lowercased for a
+  //   brand-new anthropic account, unchanged otherwise — for every path built below, not the
+  //   raw caller-supplied `name`. Re-shadowed to `&str` immediately so every existing use of
+  //   `name` further down (by-value `&str` passes, format! calls) keeps compiling unchanged.
+  let name = validate_name_for_save( name, backend, credential_store )?;
+  let name = name.as_str();
   std::fs::create_dir_all( credential_store )?;
   let dest = credential_store.join( format!( "{name}.credentials.json" ) );
   let mut resaves_held_session = false;

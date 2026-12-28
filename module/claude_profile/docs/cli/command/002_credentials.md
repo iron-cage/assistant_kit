@@ -79,6 +79,7 @@ clp .credentials.status format::json
 
 **Notes:**
 - Field-presence params only affect text output. `format::json` always includes all fields regardless of field-presence params.
+- `format::json` additionally always includes `organization_role`, `workspace_uuid`, `workspace_name` — three fields read from the same active-account `{name}.json` snapshot as `org_uuid::`/`org_name::`, but with no opt-in toggle and no TEXT-mode rendering of their own (empty string when absent, e.g. for a personal account). This is a deliberate scope decision, not an oversight (BUG-611) — see [Org Identity Snapshot](../../feature/022_org_identity_snapshot.md)'s Out of Scope note and AC-09/AC-11 for the full field table and empty-value semantics.
 - `account::` reads the per-machine active marker; shows `N/A` on machines where no account has ever been saved.
 - `saved::` counts `*.credentials.json` files in the credential store; shows `0` when the credential store is absent.
 - `get::` extracts a single bare field value for scripting (mirrors `.usage`'s `get::` pattern); short-circuits normal rendering — an unrecognized field name exits 1 listing the valid set.
@@ -117,7 +118,7 @@ clp .credentials.status format::json
 | 2 | [Token Status](../../feature/006_token_status.md) | Token expiry classification algorithm powering the Token/Expires lines and `threshold::` |
 | 3 | [Rich Account Metadata](../../feature/014_rich_account_metadata.md) | Extended metadata fields surfaced by this command |
 | 4 | [Extended Snapshot Fields](../../feature/021_extended_snapshot_fields.md) | Opt-in snapshot fields (uuid, capabilities) |
-| 5 | [Org Identity Snapshot](../../feature/022_org_identity_snapshot.md) | Org identity fields (org_uuid, org_name) |
+| 5 | [Org Identity Snapshot](../../feature/022_org_identity_snapshot.md) | Org identity fields (`org_uuid::`/`org_name::` toggles plus always-on JSON-only `organization_role`/`workspace_uuid`/`workspace_name`) |
 | 6 | [Redirect Backend Accounts](../../feature/071_redirect_backend_accounts.md) | `static` token classification for `backend: redirect` accounts |
 
 ### Referenced User Stories

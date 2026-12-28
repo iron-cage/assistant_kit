@@ -163,13 +163,29 @@ pub fn parse_from_now_delta( s : &str ) -> Result< i64, String >
     {
       return Err( format!( "from_now:: missing unit after number {num} (use d, h, or m)" ) );
     }
-    match bytes[ pos ]
+    // Fix(BUG-607): `num * 86400`/`* 3600`/`* 60` were bare `i64` multiplies — a
+    //   value that parses fine on its own (e.g. 200_000_000_000_000, well under
+    //   i64::MAX) overflows once multiplied by the unit's seconds-per-unit factor,
+    //   wrapping silently in release (panicking in debug) instead of being rejected.
+    // Root cause: `.parse()` at line 160 only catches digit strings too long to fit
+    //   in i64 at all; it says nothing about values that fit but overflow once
+    //   multiplied — the multiply itself needs its own guard, which this crate
+    //   already established the pattern for in quota_cache.rs::parse_iso_utc_secs.
+    // Pitfall: any unit-conversion multiply on a user-supplied magnitude needs
+    //   checked_mul/checked_add, not bare operators — "the string parsed" is not
+    //   the same guarantee as "the converted value fits."
+    let secs_per_unit = match bytes[ pos ]
     {
-      b'd' => { total_secs += num * 86400; pos += 1; }
-      b'h' => { total_secs += num * 3600;  pos += 1; }
-      b'm' => { total_secs += num * 60;    pos += 1; }
+      b'd' => 86400_i64,
+      b'h' => 3600_i64,
+      b'm' => 60_i64,
       c    => return Err( format!( "from_now:: unknown unit '{}' (supported: d, h, m)", c as char ) ),
-    }
+    };
+    let component = num.checked_mul( secs_per_unit )
+      .ok_or_else( || "from_now:: numeric overflow".to_string() )?;
+    total_secs = total_secs.checked_add( component )
+      .ok_or_else( || "from_now:: numeric overflow".to_string() )?;
+    pos += 1;
   }
   Ok( sign * total_secs )
 }

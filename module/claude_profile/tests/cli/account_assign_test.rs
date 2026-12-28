@@ -33,6 +33,8 @@
 //! | FT-05 | `ft05_assign_removed_toggle` | FT-10 | `assign::1 name::X` → exit 1 REMOVED_TOGGLE | N |
 //! | FT-06 | `ft06_assign_and_for_removed_toggles` | FT-10 | `assign::1 for::bob@laptop name::X` → exit 1 | N |
 //! | FT-07 | `ft07_unclaim_removed_toggle` | FT-10 | `unclaim::1 name::X` → exit 1 REMOVED_TOGGLE | N |
+//! | BUG-603a | `bug603_assign_nonboolean_value_shows_removed_message` | FT-10 | `assign::bob@laptop name::X` → exit 1 REMOVED message, not Boolean-coercion error (BUG-603) | N |
+//! | BUG-603b | `bug603_unclaim_nonboolean_value_shows_removed_message` | FT-10 | `unclaim::bob@laptop name::X` → exit 1 REMOVED message, not Boolean-coercion error (BUG-603) | N |
 //! | FT-07b | `ft07b_assignee_unassign_dry_run` | FT-07 | `assignee::devuser@devbox dry::1` (no name) → `[dry-run]` preview | P |
 //! | FT-10 | `ft10_active_removed_toggle_migration_message` | FT-10 | `active::devuser@devbox name::X` → exit 1 REMOVED_TOGGLE | N |
 //! | FT-11 | `ft11_assignee_does_not_modify_owner` | FT-11 | `assignee::...` does NOT touch `owner` field | P |
@@ -364,6 +366,91 @@ fn ft07_unclaim_removed_toggle()
   assert!(
     err.contains( "REMOVED" ) && err.contains( "owner::0" ),
     "FT-07: stderr must contain REMOVED migration pointing to owner::0; got:\n{err}",
+  );
+}
+
+// ── BUG-603: non-boolean REMOVED-param value must still show migration message ──
+
+// test_kind: bug_reproducer(BUG-603)
+/// Reproduces `assign::bob@laptop` crashing through to a generic Boolean-coercion
+/// error instead of the REMOVED migration message (BUG-603).
+///
+/// ## Root Cause
+/// `assign`/`unclaim` were registered via `bfd()` (`Kind::Boolean`) while sibling
+/// REMOVED params `for`/`active` use `bfs()` (`Kind::String`). `Kind::Boolean`
+/// makes the unilang framework coerce the raw CLI value to bool BEFORE the
+/// routine's own REMOVED-param check runs, so any non-`0`/`1` value never
+/// reaches that check — `registry.rs:86-87` (pre-fix).
+///
+/// ## Why Not Caught
+/// FT-05/FT-07 above only ever exercise `assign::1`/`unclaim::1` — both
+/// Boolean-coercible — so neither test could distinguish `bfd()` from `bfs()`.
+/// No existing test used a realistic non-boolean legacy value.
+///
+/// ## Fix Applied
+/// `assign`/`unclaim` re-registered via `bfs()` at both call sites
+/// (`.accounts` and `.usage`), matching `for`/`active`.
+///
+/// ## Prevention
+/// Every REMOVED_TOGGLE param test must include at least one non-`0`/`1`
+/// value, not only the boolean-safe case.
+///
+/// ## Pitfall
+/// A REMOVED/deprecated param's registered `Kind` must accept the full
+/// pre-removal input shape, or the framework's own type coercion can shadow
+/// the routine's migration-message check for exactly the inputs it exists to help.
+#[ test ]
+fn bug603_assign_nonboolean_value_shows_removed_message()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  write_account( dir.path(), "alice@corp.com", "max", "tier4", 9_999_999_999_999, false );
+
+  let out = run_cs_with_env(
+    &[ ".accounts", "assign::bob@laptop", "name::alice@corp.com" ],
+    &[ ( "HOME", home ) ],
+  );
+  assert_exit( &out, 1 );
+
+  let err = stderr( &out );
+  assert!(
+    err.contains( "REMOVED" ) && err.contains( "assignee::" ),
+    "BUG-603: non-boolean assign:: value must show REMOVED migration message, not a coercion error; got:\n{err}",
+  );
+  assert!(
+    !err.contains( "Cannot coerce" ),
+    "BUG-603: must not fall through to a generic Boolean-coercion error; got:\n{err}",
+  );
+
+  let store = credential_store( dir.path() );
+  assert_eq!( active_marker_count( &store ), 0, "REMOVED_TOGGLE must write no marker files" );
+}
+
+// test_kind: bug_reproducer(BUG-603)
+/// Same as `bug603_assign_nonboolean_value_shows_removed_message` for `unclaim::`
+/// — see that test's doc comment for full Root Cause / Fix / Prevention / Pitfall;
+/// `unclaim`'s fix is the identical `bfd()`→`bfs()` change at the same call site.
+#[ test ]
+fn bug603_unclaim_nonboolean_value_shows_removed_message()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  write_account( dir.path(), "alice@corp.com", "max", "tier4", 9_999_999_999_999, false );
+
+  let out = run_cs_with_env(
+    &[ ".accounts", "unclaim::bob@laptop", "name::alice@corp.com" ],
+    &[ ( "HOME", home ) ],
+  );
+  assert_exit( &out, 1 );
+
+  let err = stderr( &out );
+  assert!(
+    err.contains( "REMOVED" ) && err.contains( "owner::0" ),
+    "BUG-603: non-boolean unclaim:: value must show REMOVED migration message, not a coercion error; got:\n{err}",
+  );
+  assert!(
+    !err.contains( "Cannot coerce" ),
+    "BUG-603: must not fall through to a generic Boolean-coercion error; got:\n{err}",
   );
 }
 

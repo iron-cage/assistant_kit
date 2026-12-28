@@ -147,6 +147,31 @@ clp .account.relogin name::carol@example.com
 
 Expected: stderr diagnostic "credentials unchanged"; exit 3 (not 0 or 2).
 
+### IT-18: Relogin completing as a different account is refused (BUG-606)
+
+Requires two distinct, real Anthropic-authenticated accounts able to appear in the same
+browser login picker — this is the one scenario that genuinely cannot be reproduced with
+synthetic fixtures, since the defect is specifically about *which real account* the
+interactive OAuth flow authenticates as.
+
+```
+clp .account.save name::carol@example.com   # carol's real session saved
+cp ~/.persistent/claude/credential/carol@example.com.credentials.json /tmp/carol-before.json
+clp .account.relogin name::carol@example.com
+# In the browser picker that opens, deliberately choose a DIFFERENT Anthropic account
+# than carol@example.com (e.g. a second account already logged into the same browser)
+```
+
+Expected: exit 1. Stderr contains `"browser login completed as a different account"` and
+names the account that was actually logged into, plus `"refusing to save it as
+'carol@example.com'"`. Verify the stored credential was never touched:
+```
+diff /tmp/carol-before.json ~/.persistent/claude/credential/carol@example.com.credentials.json
+```
+must report no differences. Note: the *live* `~/.claude/` session may now hold the wrong
+account regardless (the error message says so) — run `clp .account.use carol@example.com`
+(or whichever account was active before) to restore a known state afterward.
+
 ---
 
 ## Manual Testing Plan — Account Ownership (Feature 036)

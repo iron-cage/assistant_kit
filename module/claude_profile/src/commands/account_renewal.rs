@@ -74,6 +74,25 @@ pub fn account_renewal_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   // Build the renewal operation.
   let op = if let Some( ts ) = at_val
   {
+    // Fix(BUG-605): validate `at::` before accepting it — previously any string was
+    //   stored verbatim and a parse failure downstream collapsed silently into "no
+    //   override set." `at_value_is_plausible` accepts both the full ISO-8601 form
+    //   (via the same parser `renewal_secs()` reads with) and the bare `YYYY-MM-DD`
+    //   date-only form (`tests/docs/cli/param/49_at.md` EC-3 — a separate, already
+    //   pre-existing, out-of-scope normalization gap this fix deliberately leaves
+    //   alone, not a loophole: EC-3's own test already asserts verbatim storage).
+    // Root cause: `Renewal::Set`/`account_renewal()` never validated the value, only
+    //   that `at::`/`from_now::`/`clear::` weren't combined; the eventual consumer's
+    //   `?`-propagated parse failure was indistinguishable from "absent."
+    // Pitfall: a value accepted at write-time but silently ignored at read-time
+    //   reports success while doing nothing — validate at the point of acceptance.
+    if !at_value_is_plausible( &ts )
+    {
+      return Err( ErrorData::new(
+        ErrorCode::ArgumentTypeMismatch,
+        format!( "at:: '{ts}' is not a valid ISO-8601 UTC timestamp (expected YYYY-MM-DDTHH:MM:SSZ or YYYY-MM-DD, year >= 1970)" ),
+      ) );
+    }
     crate::account::RenewalOperation::At( ts )
   }
   else if let Some( delta_str ) = from_now_val
@@ -168,4 +187,25 @@ pub fn account_renewal_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   }
 
   Ok( OutputData::new( output, "text" ) )
+}
+
+/// Whether `ts` is acceptable as an `at::` value (BUG-605).
+///
+/// Accepts the full ISO-8601 form (anything `usage::parse_iso_secs` can parse — the
+/// same parser `renewal_secs()` reads with) or a bare `YYYY-MM-DD`-shaped date (10
+/// ASCII digits/dashes in `NNNN-NN-NN` positions, month/day values unchecked —
+/// `tests/docs/cli/param/49_at.md` EC-3's pre-existing, separately-tracked
+/// verbatim-storage behavior, deliberately left exactly as permissive as before by
+/// this fix). Rejects everything else, including strings whose length or separator
+/// placement doesn't match either accepted shape (e.g. `"not-a-date"`).
+#[ inline ]
+fn at_value_is_plausible( ts : &str ) -> bool
+{
+  if crate::usage::parse_iso_secs( ts ).is_some() { return true; }
+  let b = ts.as_bytes();
+  b.len() == 10
+    && b[ 4 ] == b'-' && b[ 7 ] == b'-'
+    && b[ 0..4 ].iter().all( u8::is_ascii_digit )
+    && b[ 5..7 ].iter().all( u8::is_ascii_digit )
+    && b[ 8..10 ].iter().all( u8::is_ascii_digit )
 }

@@ -35,6 +35,44 @@
 //! - **Pitfall:** Both operations are best-effort — `settings.json` handling must never cause
 //!   `save()` or `switch_account()` to return `Err`; credentials switch already succeeded.
 //!
+//! ## Fix Documentation — BUG-604
+//!
+//! - **Root Cause:** `validate_name()` checked only `@`-shape, never case; every account-name
+//!   comparison in this module (filenames, `list()`'s entries, lookups) used plain string
+//!   equality, so two differently-cased spellings of the same mailbox were silently treated
+//!   as distinct accounts with no cross-matching anywhere.
+//! - **Why Not Caught:** No existing test saved an account under a mixed-case name and
+//!   inspected the resulting filename — every fixture in this file already uses a lowercase
+//!   name throughout.
+//! - **Fix Applied:** `validate_name_for_save()` now returns the name `save()` should actually
+//!   use: ASCII-lowercased for a brand-new `Anthropic`-backend account, unchanged for an
+//!   already-existing account or a `Redirect` label. `save()` shadows its own `name` binding
+//!   with that returned value before constructing any path.
+//! - **Prevention:** `mre_bug_604_save_lowercases_brand_new_anthropic_account_name` asserts the
+//!   lowercase file exists and the raw mixed-case filename does not;
+//!   `bug_604_resave_of_existing_mixed_case_account_keeps_its_casing` guards the converse.
+//! - **Pitfall:** Only the brand-new + `Anthropic` case is normalized — re-normalizing on every
+//!   resave would retroactively split an already-established mixed-case account (one saved
+//!   before this fix shipped) into two files the moment its casing is retyped.
+//!
+//! ## Fix Documentation — BUG-608
+//!
+//! - **Root Cause:** `list()` never called `lock_store()` anywhere in its body, while `save()`,
+//!   `delete()`, and `switch_account()` all correctly serialized against each other via the
+//!   same exclusive `flock` — the reader side of the store had no synchronization at all, so a
+//!   concurrent `list()` could observe a torn, partially-written store mid-mutation.
+//! - **Why Not Caught:** Every existing `lock_store()` test (`m8_*`) exercises writer-vs-writer
+//!   contention only; none call `list()` while the lock is held.
+//! - **Fix Applied:** `list()` now opens with `let _lock = lock_store( credential_store )?;`,
+//!   held for the duration of its read loop — mirroring `save()`'s and `delete()`'s own first
+//!   line.
+//! - **Prevention:** `mre_bug_608_list_blocks_on_concurrent_writer_holding_lock` holds the lock
+//!   on one thread, calls `list()` on another, and asserts `list()` does not return before the
+//!   lock is released.
+//! - **Pitfall:** The store directory must exist before the lock is taken — `list()`'s own
+//!   early return for a missing store happens before its new lock call, so a never-created
+//!   store would trivially "pass" this test without ever exercising the lock.
+//!
 //! ## Test Matrix
 //!
 //! | Test | Scenario |
@@ -59,7 +97,10 @@
 //! | `m8_lock_store_release_frees_reacquire_and_names_lockfile` | Audit M8: after drop the lock is immediately reacquirable (release direction), and the lock file is the gitignored `-store.lock` |
 //! | `t535_legacy_tags_key_is_tolerated_on_load` | T1 (task 535): `{name}.json` with a legacy `"tags":[...]` key → `list()` loads it, every other field intact |
 //! | `t535_stray_filter_file_does_not_disturb_list` | T2 (task 535): stray `_filter_{host}_{user}` file beside the store → `list()` result identical to the no-file case |
-//! | `t535_save_writes_no_tags_key` | T3 (task 535): `save()` a fully-populated Redirect account → raw `{name}.json` text carries no `tags` key |
+//! | `t535_save_writes_no_tags_key` | T3 (task 535): `save()` a fully-populated Redirect account → raw `{name}.json` text carries no `tags` key
+//! | `mre_bug_604_save_lowercases_brand_new_anthropic_account_name` | brand-new `Alice@Acme.COM` anthropic save → stored under `alice@acme.com`, not the raw casing |
+//! | `bug_604_resave_of_existing_mixed_case_account_keeps_its_casing` | resave of an already-existing mixed-case account → same file updated, no lowercase sibling created |
+//! | `mre_bug_608_list_blocks_on_concurrent_writer_holding_lock` | `list()` on one thread blocks until a `lock_store()` held on another thread is released | |
 
 use tempfile::TempDir;
 use claude_profile_core::account;
@@ -1021,4 +1062,150 @@ fn t535_save_writes_no_tags_key()
 
   // AF-03: assert against the raw JSON text, not a re-parsed struct.
   assert!( !raw.contains( "\"tags\"" ), "T3: raw JSON must carry no tags key: {raw}" );
+}
+
+// ── BUG-604 — brand-new anthropic account names are ASCII-lowercased on save ───
+
+/// bug_reproducer(BUG-604): save() of a brand-new anthropic account name with mixed-case
+/// letters writes the credential file under the ASCII-lowercased name, not the raw input —
+/// so `Alice@Acme.COM` and a later `alice@acme.com` land in the same store slot instead of
+/// splitting into two.
+///
+/// # Root Cause
+/// `validate_name()` checked only `@`-shape, never case; every account-name comparison in
+/// this module used plain string equality, so two differently-cased spellings of the same
+/// mailbox were silently treated as distinct accounts.
+///
+/// # Why Not Caught
+/// No existing test saved an account under a mixed-case name and inspected the resulting
+/// filename — every fixture in this file already uses a lowercase name.
+///
+/// # Fix Applied
+/// `validate_name_for_save()` now returns the name `save()` should use: ASCII-lowercased for
+/// a brand-new `Anthropic`-backend account. `save()` shadows its own `name` binding with that
+/// returned value before building any path.
+///
+/// # Prevention
+/// This test asserts the lowercase file exists and the raw mixed-case filename does not.
+///
+/// # Pitfall
+/// Only the brand-new + Anthropic case is normalized — see
+/// `bug_604_resave_of_existing_mixed_case_account_keeps_its_casing` for why a resave must NOT
+/// re-normalize an already-established name.
+#[ doc = "bug_reproducer(BUG-604)" ]
+#[ test ]
+fn mre_bug_604_save_lowercases_brand_new_anthropic_account_name()
+{
+  let tmp        = TempDir::new().unwrap();
+  let store      = tmp.path().join( "store" );
+  let dot_claude = tmp.path().join( ".claude" );
+  std::fs::create_dir_all( &dot_claude ).unwrap();
+  std::fs::write( dot_claude.join( ".credentials.json" ), r#"{"accessToken":"tok"}"# ).unwrap();
+  let paths = ClaudePaths::with_home( tmp.path() );
+
+  account::save(
+    "Alice@Acme.COM", &store, &paths, true, None, None, None, None,
+    account::AccountBackend::Anthropic, None, None, None,
+  ).unwrap();
+
+  assert!(
+    store.join( "alice@acme.com.credentials.json" ).exists(),
+    "BUG-604: brand-new anthropic save must lowercase the account name",
+  );
+  assert!(
+    !store.join( "Alice@Acme.COM.credentials.json" ).exists(),
+    "BUG-604: the raw mixed-case filename must not also exist",
+  );
+}
+
+/// BUG-604 (pitfall guard): a resave of an account whose stored name is ALREADY mixed-case
+/// (as any account saved before this fix shipped could be) must keep that exact casing — a
+/// resave must never retroactively split an established account into a second, lowercased
+/// file just because its name is retyped.
+#[ test ]
+fn bug_604_resave_of_existing_mixed_case_account_keeps_its_casing()
+{
+  let tmp   = TempDir::new().unwrap();
+  let store = tmp.path().join( "store" );
+  std::fs::create_dir_all( &store ).unwrap();
+  // Simulate an account saved before this fix shipped: stored under its raw mixed-case name.
+  std::fs::write( store.join( "Bob@Example.COM.credentials.json" ), r#"{"accessToken":"old"}"# ).unwrap();
+
+  let dot_claude = tmp.path().join( ".claude" );
+  std::fs::create_dir_all( &dot_claude ).unwrap();
+  std::fs::write( dot_claude.join( ".credentials.json" ), r#"{"accessToken":"new"}"# ).unwrap();
+  let paths = ClaudePaths::with_home( tmp.path() );
+
+  account::save(
+    "Bob@Example.COM", &store, &paths, true, None, None, None, None,
+    account::AccountBackend::Anthropic, None, None, None,
+  ).unwrap();
+
+  let content = std::fs::read_to_string( store.join( "Bob@Example.COM.credentials.json" ) ).unwrap();
+  assert!(
+    content.contains( "new" ),
+    "BUG-604: resave of an already-existing mixed-case account must update its own file, got: {content}",
+  );
+  assert!(
+    !store.join( "bob@example.com.credentials.json" ).exists(),
+    "BUG-604: resave must not split an already-existing mixed-case account into a second lowercase file",
+  );
+}
+
+// ── BUG-608 — list() takes the same exclusive lock every writer takes ──────────
+
+/// bug_reproducer(BUG-608): `list()` must take the same exclusive lock every writer takes —
+/// a concurrent `list()` call must block until an in-progress `save()`/`switch_account()`/
+/// `delete()` releases the lock, never observe a torn, partially-written store.
+///
+/// # Root Cause
+/// `list()` never called `lock_store()` anywhere in its body, while `save()`, `delete()`, and
+/// `switch_account()` all correctly serialized against each other via the same exclusive
+/// `flock` — the reader side of the store had no synchronization at all.
+///
+/// # Why Not Caught
+/// Every existing `lock_store()` test (`m8_*`) exercises writer-vs-writer contention only;
+/// none call `list()` while the lock is held.
+///
+/// # Fix Applied
+/// `list()` now opens with `let _lock = lock_store( credential_store )?;`, held for the
+/// duration of its read loop — mirroring `save()`'s and `delete()`'s own first line.
+///
+/// # Prevention
+/// This test holds the lock on one thread, calls `list()` on another, and asserts `list()`
+/// does not return before the lock is released — the same blocking-direction proof
+/// `m8_lock_store_blocks_second_holder_until_release` uses for a second `lock_store()`.
+///
+/// # Pitfall
+/// The store directory must exist before the lock is taken — `list()`'s own early return for
+/// a missing store happens before its new lock call, so a never-created store would trivially
+/// "pass" this test without ever exercising the lock.
+#[ doc = "bug_reproducer(BUG-608)" ]
+#[ test ]
+fn mre_bug_608_list_blocks_on_concurrent_writer_holding_lock()
+{
+  let tmp   = TempDir::new().unwrap();
+  let store = tmp.path().join( "store" );
+  std::fs::create_dir_all( &store ).unwrap();
+
+  let t0          = std::time::Instant::now();
+  let writer_lock = account::lock_store( &store ).unwrap();
+
+  let store_b = store.clone();
+  let reader  = std::thread::spawn( move ||
+  {
+    account::list( &store_b ).unwrap();
+    std::time::Instant::now()
+  } );
+
+  const HOLD : core::time::Duration = core::time::Duration::from_millis( 300 );
+  std::thread::sleep( HOLD );
+  drop( writer_lock );
+
+  let returned_at = reader.join().unwrap();
+  let blocked_for = returned_at.duration_since( t0 );
+  assert!(
+    blocked_for >= HOLD,
+    "BUG-608: list() must block until a concurrent writer's lock is released — returned after {blocked_for:?}, hold was {HOLD:?}"
+  );
 }

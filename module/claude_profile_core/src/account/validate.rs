@@ -103,15 +103,34 @@ pub fn validate_redirect_name( name : &str ) -> Result< (), std::io::Error >
 /// caller (`account_save_routine()`'s AC-15 rewrite-from-scratch step) may have already deleted
 /// the stale `{name}.json` before calling `save()` when the backend is changing, but always
 /// leaves `{name}.credentials.json` in place until `save()` itself overwrites it.
+///
+/// Returns the name `save()` should actually use — identical to `name` except for a brand-new
+/// `Anthropic`-backend account, where it is ASCII-lowercased (Fix(BUG-604), below) before any
+/// file is written. An already-existing or `Redirect` account keeps its exact input casing, since
+/// re-normalizing an established local identifier risks splitting one account into two files.
+///
+/// # Errors
+///
+/// Returns an error when `name` fails the selected shape rule.
 #[ doc( hidden ) ]
 #[ inline ]
-pub fn validate_name_for_save( name : &str, backend : AccountBackend, credential_store : &Path ) -> Result< (), std::io::Error >
+pub fn validate_name_for_save( name : &str, backend : AccountBackend, credential_store : &Path ) -> Result< String, std::io::Error >
 {
   let already_exists = credential_store.join( format!( "{name}.credentials.json" ) ).exists();
   match backend
   {
-    _ if already_exists       => validate_redirect_name( name ),
-    AccountBackend::Redirect  => validate_redirect_name( name ),
-    AccountBackend::Anthropic => validate_name( name ),
+    _ if already_exists       => validate_redirect_name( name ).map( | () | name.to_string() ),
+    AccountBackend::Redirect  => validate_redirect_name( name ).map( | () | name.to_string() ),
+    // Fix(BUG-604): a brand-new anthropic-backend account name is ASCII-lowercased before
+    //   it is ever used to construct a filename, so `Alice@Acme.COM` and `alice@acme.com`
+    //   land in the same store slot instead of two.
+    // Root cause: validate_name() checked only `@`-shape, never case — every subsequent
+    //   lookup/comparison in this module compares names via plain string equality, so two
+    //   differently-cased spellings of the same mailbox were silently treated as distinct
+    //   accounts with no cross-matching anywhere.
+    // Pitfall: normalize once, at the single brand-new-name acceptance point — normalizing
+    //   on every re-save instead would risk splitting an already-established mixed-case
+    //   account (if one ever existed) into two files the moment its casing is retyped.
+    AccountBackend::Anthropic => validate_name( name ).map( | () | name.to_ascii_lowercase() ),
   }
 }

@@ -24,7 +24,7 @@
 //! | arn18 | `arn18_from_now_unsupported_unit_exits_1` | `from_now::+1s` → exit 1 | N | |
 //! | arn19 | `arn19_clear_no_prior_renewal_at_exits_0` | `clear::1` without `_renewal_at` → exit 0 | P | |
 //! | arn20 | `arn20_all_three_conflict_exits_1` | all three conflict → exit 1 | N | |
-//! | arn21 | `arn21_at_invalid_iso_stored_verbatim` | invalid ISO stored verbatim | P | |
+//! | arn21 | `arn21_at_invalid_iso_exits_1_with_parse_error` | invalid ISO rejected, exit 1 (BUG-605) | N | |
 //! | arn26 | `arn26_from_now_plus_no_units_exits_1` | `from_now::+` → exit 1 | N | |
 //! | arn27 | `arn27_from_now_minus_no_units_exits_1` | `from_now::-` → exit 1 | N | |
 //! | arc02 | `arc02_clear_preserves_oauth_account_content` | `clear::1` preserves oauthAccount | P | |

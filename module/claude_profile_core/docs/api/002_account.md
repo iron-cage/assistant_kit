@@ -67,6 +67,7 @@ Fallible operations return `std::io::Error`; validation failures use `InvalidInp
 ### Compatibility Guarantees
 
 - Credential-bearing writes are atomic and `0o600` (`atomic_write_secret`); a crash mid-switch leaves either the old or the new credentials, never a torn file.
+- `list()` takes the same exclusive `lock_store()` flock every writer (`save()`, `delete()`, `switch_account()`) takes, for the duration of its read loop (BUG-608) — a concurrent `list()` blocks until an in-progress writer's whole multi-file sequence completes, so it never observes a torn mix of pre- and post-write state across the active marker and per-account files.
 - `parse_expires_at`-style field parsers never panic on malformed JSON — absent/malformed fields read as `None`/defaults.
 - Quota-cache keys are top-level in the tracked `{name}.json`; readers tolerate entries written before a field existed (each field is `Option`).
 
