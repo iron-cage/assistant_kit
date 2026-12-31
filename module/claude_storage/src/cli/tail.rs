@@ -337,25 +337,26 @@ fn render
 {
   let now = now_epoch_seconds();
 
+  let narrowed = narrow_window_by_index( window, options.index )?;
+  let base_ordinal = turns.len() - window.len();
+  let shown : Vec< ( usize, &Turn< '_ > ) > = narrowed
+    .iter()
+    .map( | &( offset, turn ) | ( base_ordinal + offset + 1, turn ) )
+    .collect();
+
   // No trailing newline anywhere in here: the caller prints this through
   // `println!`, which supplies exactly one. Ending the string with `\n` too is
   // what produced the stray blank line at the bottom of every invocation.
-  let mut out = session_header( project_label, session_id, turns, window, now );
+  let mut out = session_header( project_label, session_id, turns.len(), &shown, now );
 
-  let narrowed = narrow_window_by_index( window, options.index )?;
-
-  if narrowed.is_empty()
+  if shown.is_empty()
   {
     return Ok( out );
   }
 
-  let blocks : Vec< String > = narrowed
+  let blocks : Vec< String > = shown
     .iter()
-    .map( | &( offset, turn ) |
-    {
-      let ordinal = turns.len() - window.len() + offset + 1;
-      render_one_turn( ordinal, turn, session_id, results, now, options )
-    })
+    .map( | &( ordinal, turn ) | render_one_turn( ordinal, turn, session_id, results, now, options ) )
     .collect();
 
   // One join, not a push-per-turn: a trailing separator after the last turn is
@@ -436,35 +437,41 @@ fn render_turn_fields( turn : &Turn< '_ >, selector : &FieldSelector ) -> String
   blocks.join( "\n\n" )
 }
 
-/// `claude_storage · feed0009 · turns 249-252 of 252 · last 3h ago`
+/// `claude_storage · feed0009 · turns 249-252 of 252 · last 3h ago` for the
+/// unnarrowed window; `claude_storage · feed0009 · turn 250 of 252 · last 17h
+/// ago` once `index::` narrows `shown` to one turn — the span and the
+/// recency both describe what is actually about to be printed, never the
+/// pre-narrowing window, so the header can't claim turns that `index::`
+/// silently dropped (the defect an independent acceptance review caught:
+/// TSK-619's T01 requires "its correct global ordinal label", which the
+/// pre-narrowing version of this function never provided).
 fn session_header
 (
   project_label : &str,
   session_id : &str,
-  turns : &[ Turn< '_ > ],
-  window : &[ Turn< '_ > ],
+  total : usize,
+  shown : &[ ( usize, &Turn< '_ > ) ],
   now : i64,
 ) -> String
 {
   let short_id = short_session_id( session_id );
 
-  let Some( last ) = window.last() else
+  let Some( &( last_ordinal, last_turn ) ) = shown.last() else
   {
     return color::muted( &format!( "{project_label} · {short_id} · no turns" ) );
   };
 
-  let first_ordinal = turns.len() - window.len() + 1;
-  let last_ordinal = turns.len();
-  let span = if window.len() == 1
+  let first_ordinal = shown[ 0 ].0;
+  let span = if shown.len() == 1
   {
-    format!( "turn {last_ordinal} of {}", turns.len() )
+    format!( "turn {last_ordinal} of {total}" )
   }
   else
   {
-    format!( "turns {first_ordinal}-{last_ordinal} of {}", turns.len() )
+    format!( "turns {first_ordinal}-{last_ordinal} of {total}" )
   };
 
-  color::muted( &format!( "{project_label} · {short_id} · {span} · last {}", relative_time( last.timestamp(), now ) ) )
+  color::muted( &format!( "{project_label} · {short_id} · {span} · last {}", relative_time( last_turn.timestamp(), now ) ) )
 }
 
 /// Git-style short form of a session UUID, matching `.show`'s prefix lookup.

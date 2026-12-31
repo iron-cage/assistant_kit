@@ -6,7 +6,7 @@ Integration tests for the `.tail` command, in two families.
 
 **Rendering** (INT-12..INT-23) verifies how records become turns and how turns are drawn. Its fixtures are raw JSONL written line by line, because every case is *about* a record shape — a shared `message.id`, array-form content, a `tool_use`/`tool_result` pair, an unmodelled block type. These shapes cannot be expressed by an entry count.
 
-**Field/Index Projection** (INT-25..INT-33, TSK-619) verifies the `fields::`/`index::` attribute-projection surface extended from `.show`. `index::` counts **turns** within the `last::`-windowed slice, never raw entries and never the session's global turn count; `fields::` projects every entry of every in-view turn, one field-block per entry — a multi-entry turn (shared `message.id`) yields multiple blocks, not one.
+**Field/Index Projection** (INT-25..INT-35, TSK-619) verifies the `fields::`/`index::` attribute-projection surface extended from `.show`. `index::` counts **turns** within the `last::`-windowed slice, never raw entries and never the session's global turn count; `fields::` projects every entry of every in-view turn, one field-block per entry — a multi-entry turn (shared `message.id`) yields multiple blocks, not one. INT-34 additionally covers default (non-`fields`, non-`compact`) rendering's own session-header ordinal label, and INT-35 is a live cross-command comparison against `.show` for the same entry — both added after an independent acceptance review found the original INT-25..INT-33 set under-covered relative to the task's own Test Matrix.
 
 **Source:** [command/12_tail.md](../../../../docs/cli/command/12_tail.md)
 
@@ -46,8 +46,10 @@ Integration tests for the `.tail` command, in two families.
 | INT-29 | `fields::` + `index::` composed narrows to one turn's entries | Field/Index Projection |
 | INT-30 | A multi-entry turn renders one field-block per entry, each at its true position | Field/Index Projection |
 | INT-31 | `fields::` takes precedence over `compact::` | Field/Index Projection |
-| INT-32 | `index::` against a zero-turn window reports `(0 turns)` | Field/Index Projection |
+| INT-32 | `index::` against a zero-turn window reports `· 0 turns` | Field/Index Projection |
 | INT-33 | `fields::all` exposes the full 18-name canonical vocabulary on `.tail` | Field/Index Projection |
+| INT-34 | Plain `index::N` in default rendering labels the session header with the turn's true global ordinal | Field/Index Projection |
+| INT-35 | `fields::all index::N` renders the identical field-block `.show` renders for the same entry | Field/Index Projection |
 
 ## Test Coverage Summary
 
@@ -63,9 +65,9 @@ Integration tests for the `.tail` command, in two families.
 - Content Parsing: 3 tests (INT-13, INT-21, INT-23)
 - Tool Rendering: 3 tests (INT-14, INT-22, INT-24)
 - Layout: 5 tests (INT-17, INT-18, INT-18b, INT-19, INT-20)
-- Field/Index Projection: 9 tests (INT-25..INT-33)
+- Field/Index Projection: 11 tests (INT-25..INT-35)
 
-**Total:** 34 integration cases
+**Total:** 36 integration cases
 
 ## Test Cases
 
@@ -602,3 +604,31 @@ CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .tail fields::all
 - Labels appear regardless of role-gap value (`—`) — this is a wiring check that nothing was dropped or renamed in the `.tail` extension, not a re-test of per-field value semantics (already covered by `.show`'s own suite)
 - Exit code: 0
 - **Source:** [type/15_field_selector.md](../../../../docs/cli/type/15_field_selector.md), [command/12_tail.md](../../../../docs/cli/command/12_tail.md)
+
+### INT-34: Plain `index::N` in default rendering labels the session header with the turn's true global ordinal
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .tail last::3 index::2
+```
+
+**Expected behavior:**
+- Fixture: 4-turn session, no `fields::`/`compact::`
+- Only the selected turn's body (turn 3, the window's 2nd member) is shown — turns 1, 2, 4 absent
+- The session header reads the singular `"turn 3 of 4"` form, not the pre-narrowing `"turns 2-4 of 4"` — the header must describe what `index::` actually narrowed to, not the `last::`-sliced window before narrowing
+- Exit code: 0
+- **Source:** [command/12_tail.md](../../../../docs/cli/command/12_tail.md), [param/33_index.md](../../../../docs/cli/param/33_index.md)
+
+### INT-35: `fields::all index::N` renders the identical field-block `.show` renders for the same entry
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .tail fields::all index::1
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .show session_id::<id> fields::all index::1
+```
+
+**Expected behavior:**
+- Fixture: single-entry session (one assistant entry), run through both commands against the identical underlying session
+- The `"1. Assistant"`-headed field-block extracted from each command's output is identical field-for-field — both call sites delegate to the same `field_selector::format_entry_fields`, and only a live side-by-side run proves they pass it the same arguments
+- Exit code: 0 on both
+- **Source:** [command/12_tail.md](../../../../docs/cli/command/12_tail.md), [command/03_show.md](../../../../docs/cli/command/03_show.md), [param/32_fields.md](../../../../docs/cli/param/32_fields.md)

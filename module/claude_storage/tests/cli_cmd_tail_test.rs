@@ -679,6 +679,23 @@ impl Fixture
     }
     cmd.output().unwrap()
   }
+
+  /// Run `.show` against this fixture with the given extra args — for
+  /// cross-command parity checks (INT-35) against the same underlying
+  /// session `.tail()` reads.
+  fn show( &self, args : &[ &str ] ) -> std::process::Output
+  {
+    let mut cmd = common::clg_cmd();
+    cmd
+      .env( "CLAUDE_STORAGE_ROOT", self.root.path() )
+      .current_dir( self.cwd.path() )
+      .arg( ".show" );
+    for arg in args
+    {
+      cmd.arg( arg );
+    }
+    cmd.output().unwrap()
+  }
 }
 
 /// Run `.tail` once with the given extra args against a session built from `lines`.
@@ -1487,4 +1504,100 @@ fn int_33_fields_all_exposes_full_vocabulary()
   }
   assert!( text.contains( "content ·" ), "INT-33: bare 'content' label (user entry) missing:\n{text}" );
   assert!( text.contains( "content.text ·" ), "INT-33: 'content.text' label (assistant entry) missing:\n{text}" );
+}
+
+/// INT-34: Plain `index::N` (no `fields::`/`compact::`) selects one turn in
+/// the default full-body rendering, and the session header's own span names
+/// that turn's true global ordinal — not the pre-narrowing window's span.
+///
+/// ## Purpose
+/// T01's literal scenario: a bare `index::` call in default mode. An earlier
+/// implementation narrowed the body correctly but left the header reporting
+/// the whole `last::`-window's span regardless of `index::`, so the output
+/// never named which turn was actually on screen — caught by independent
+/// acceptance review, not by any test, which is why this one exists.
+///
+/// ## Coverage
+/// Exit 0; `last::3 index::2` on a 4-turn session shows only turn 3's body,
+/// and the header reads the singular "turn 3 of 4" form, not "turns 2-4 of 4".
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_tail.md` — INT-34
+#[ test ]
+fn int_34_index_default_mode_labels_true_ordinal()
+{
+  let lines = vec!
+  [
+    assistant_entry( 1, "msg_one",   r#"[{"type":"text","text":"TURNMARKERONE"}]"# ),
+    assistant_entry( 2, "msg_two",   r#"[{"type":"text","text":"TURNMARKERTWO"}]"# ),
+    assistant_entry( 3, "msg_three", r#"[{"type":"text","text":"TURNMARKERTHREE"}]"# ),
+    assistant_entry( 4, "msg_four",  r#"[{"type":"text","text":"TURNMARKERFOUR"}]"# ),
+  ];
+
+  let out = tail_over( &lines, &[ "last::3", "index::2" ] );
+  let text = common::stdout( &out );
+  let header = text.lines().next().unwrap_or_default();
+
+  common::assert_exit( &out, 0 );
+  assert!( text.contains( "TURNMARKERTHREE" ), "INT-34: turn 3 (window position 2) must be shown:\n{text}" );
+  assert!( !text.contains( "TURNMARKERONE" ), "INT-34: turn 1 is outside the last::3 window:\n{text}" );
+  assert!( !text.contains( "TURNMARKERTWO" ), "INT-34: index::2 must narrow to exactly one turn:\n{text}" );
+  assert!( !text.contains( "TURNMARKERFOUR" ), "INT-34: index::2 must narrow to exactly one turn:\n{text}" );
+  assert!( header.contains( "turn 3 of 4" ), "INT-34: header must name the true ordinal of the shown turn, singular form: {header}" );
+  assert!( !header.contains( "turns 2-4 of 4" ), "INT-34: header must not still report the pre-narrowing window's span: {header}" );
+}
+
+/// INT-35: `.tail fields::all index::N` and `.show session_id::ID
+/// fields::all index::N` render the byte-identical field-block for the same
+/// underlying entry — T08's literal cross-command comparison, distinct from
+/// INT-33's single-command vocabulary-completeness check.
+///
+/// ## Purpose
+/// Both commands delegate to the same `field_selector::format_entry_fields`
+/// post-refactor, but only a live side-by-side CLI run on the same session
+/// proves the two call sites pass it identical arguments — a unit-level
+/// check on either command alone can't catch a wiring mismatch between them
+/// (e.g. one call site passing a 0-based position where the other passes
+/// 1-based).
+///
+/// ## Coverage
+/// Exit 0 on both; the `"1. Assistant"`-headed field-block extracted from
+/// each command's output is identical, field-for-field, for a single-entry
+/// session.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_tail.md` — INT-35
+#[ test ]
+fn int_35_fields_all_matches_show_for_same_entry()
+{
+  let lines = vec!
+  [
+    assistant_entry( 1, "msg_one", r#"[{"type":"text","text":"PARITYCHECK"}]"# ),
+  ];
+  let fixture = Fixture::new( &lines );
+
+  let tail_out = fixture.tail( &[ "fields::all", "index::1" ] );
+  let show_out = fixture.show( &[ &format!( "session_id::{RENDER_SESSION}" ), "fields::all", "index::1" ] );
+
+  common::assert_exit( &tail_out, 0 );
+  common::assert_exit( &show_out, 0 );
+
+  let tail_text = common::stdout( &tail_out );
+  let show_text = common::stdout( &show_out );
+  let tail_block = extract_field_block( &tail_text );
+  let show_block = extract_field_block( &show_text );
+
+  assert_eq!(
+    tail_block, show_block,
+    "INT-35: .tail and .show must render the identical field-block for the same entry:\n--- tail ---\n{tail_block}\n--- show ---\n{show_block}"
+  );
+}
+
+/// Helper: Extract the `"N. Role"`-headed field-block (as produced by
+/// `format_entry_fields`) from a full CLI output, stripping whatever
+/// command-specific header or trailing content surrounds it.
+fn extract_field_block( text : &str ) -> &str
+{
+  let start = text.find( "1. " ).unwrap_or_else( || panic!( "INT-35: no field block found in:\n{text}" ) );
+  text[ start.. ].split( "\n\n" ).next().unwrap_or( &text[ start.. ] ).trim_end()
 }
