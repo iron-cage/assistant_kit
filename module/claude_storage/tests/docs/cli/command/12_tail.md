@@ -6,6 +6,8 @@ Integration tests for the `.tail` command, in two families.
 
 **Rendering** (INT-12..INT-23) verifies how records become turns and how turns are drawn. Its fixtures are raw JSONL written line by line, because every case is *about* a record shape — a shared `message.id`, array-form content, a `tool_use`/`tool_result` pair, an unmodelled block type. These shapes cannot be expressed by an entry count.
 
+**Field/Index Projection** (INT-25..INT-33, TSK-619) verifies the `fields::`/`index::` attribute-projection surface extended from `.show`. `index::` counts **turns** within the `last::`-windowed slice, never raw entries and never the session's global turn count; `fields::` projects every entry of every in-view turn, one field-block per entry — a multi-entry turn (shared `message.id`) yields multiple blocks, not one.
+
 **Source:** [command/12_tail.md](../../../../docs/cli/command/12_tail.md)
 
 ## Test Case Index
@@ -37,6 +39,15 @@ Integration tests for the `.tail` command, in two families.
 | INT-22 | A failed tool call is annotated `↳ error` | Tool Rendering |
 | INT-23 | Array-form `tool_result.content` flattens instead of rejecting the record | Content Parsing |
 | INT-24 | A tool with no path/command key still summarises (`status` outranks `taskId`) | Tool Rendering |
+| INT-25 | `index::N` counts within the `last::` window, not the session's global turn count | Field/Index Projection |
+| INT-26 | `index::` out of range names "turns", not "entries" | Field/Index Projection |
+| INT-27 | `index::0` rejected as non-positive | Field/Index Projection |
+| INT-28 | `fields::` alone projects every entry of every turn in the window | Field/Index Projection |
+| INT-29 | `fields::` + `index::` composed narrows to one turn's entries | Field/Index Projection |
+| INT-30 | A multi-entry turn renders one field-block per entry, each at its true position | Field/Index Projection |
+| INT-31 | `fields::` takes precedence over `compact::` | Field/Index Projection |
+| INT-32 | `index::` against a zero-turn window reports `(0 turns)` | Field/Index Projection |
+| INT-33 | `fields::all` exposes the full 18-name canonical vocabulary on `.tail` | Field/Index Projection |
 
 ## Test Coverage Summary
 
@@ -52,8 +63,9 @@ Integration tests for the `.tail` command, in two families.
 - Content Parsing: 3 tests (INT-13, INT-21, INT-23)
 - Tool Rendering: 3 tests (INT-14, INT-22, INT-24)
 - Layout: 5 tests (INT-17, INT-18, INT-18b, INT-19, INT-20)
+- Field/Index Projection: 9 tests (INT-25..INT-33)
 
-**Total:** 25 integration cases
+**Total:** 34 integration cases
 
 ## Test Cases
 
@@ -449,3 +461,144 @@ CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .tail
 - Exit code: 0
 - `TaskUpdate` is the most common tool in the local store after the file and shell tools, and every one of its calls rendered as a bare `⚙ TaskUpdate` before `status` was listed; the key order is what decides whether the line says what happened or shows an id
 - **Source:** [command/12_tail.md](../../../../docs/cli/command/12_tail.md)
+
+---
+
+### INT-25: `index::N` counts within the `last::` window, not the session's global turn count
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .tail last::3 index::1
+```
+
+**Expected behavior:**
+- Fixture: 4 single-entry turns, each with a distinct marker
+- `last::3` windows to turns 2-4; `index::1` then selects the window's first member (turn 2)
+- Output contains turn 2's marker only — turns 1, 3, and 4 are all absent
+- Exit code: 0
+- Mirrors `.show`'s own project-overview convention: `index::` counts within whatever window `last::` already produced
+- **Source:** [command/12_tail.md](../../../../docs/cli/command/12_tail.md), [param/33_index.md](../../../../docs/cli/param/33_index.md)
+
+---
+
+### INT-26: `index::` out of range names "turns", not "entries"
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .tail last::0 index::99
+```
+
+**Expected behavior:**
+- Fixture: 3 single-entry turns
+- stderr contains `index out of range: 99 · 3 turns` — the unit named matches what `.tail` actually counts, distinct from `.show`'s "entries" wording for the same error
+- Exit code: 1
+- **Source:** [param/33_index.md](../../../../docs/cli/param/33_index.md)
+
+---
+
+### INT-27: `index::0` rejected as non-positive
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .tail index::0
+```
+
+**Expected behavior:**
+- stderr contains `index must be a positive integer (1-based), got 0` — identical wording to `.show`'s own check
+- Exit code: 1
+- **Source:** [param/33_index.md](../../../../docs/cli/param/33_index.md)
+
+---
+
+### INT-28: `fields::` alone projects every entry of every turn in the window
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .tail fields::timestamp
+```
+
+**Expected behavior:**
+- Fixture: 2 single-entry turns
+- Output contains two `timestamp ·` field lines (one per turn's entry), each prefixed with its own position (`1. Assistant`, `2. Assistant`)
+- Zero turn-boundary rule lines (`── `) — field mode replaces `turn_block` rendering outright, not just a single turn within it
+- Exit code: 0
+- **Source:** [command/12_tail.md](../../../../docs/cli/command/12_tail.md), [param/32_fields.md](../../../../docs/cli/param/32_fields.md)
+
+---
+
+### INT-29: `fields::` + `index::` composed narrows to one turn's entries
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .tail fields::uuid,model index::1
+```
+
+**Expected behavior:**
+- Fixture: 3 single-entry turns with distinct `uuid`s (`a-001`, `a-002`, `a-003`)
+- `index::1` narrows to the window's first turn; `fields::` then projects only that turn's entry
+- Output contains `a-001`; `a-002` and `a-003` are both absent
+- Exit code: 0
+- **Source:** [param/32_fields.md](../../../../docs/cli/param/32_fields.md), [param/33_index.md](../../../../docs/cli/param/33_index.md)
+
+---
+
+### INT-30: A multi-entry turn renders one field-block per entry, each at its true position
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .tail fields::uuid
+```
+
+**Expected behavior:**
+- Fixture: 2 entries sharing one `message.id` (one turn, per Turn Grouping)
+- Output contains both `1. Assistant` and `2. Assistant` — the entries' own true global positions, not both labeled with the turn's single ordinal — each with its own distinct `uuid` (`a-001`, `a-002`)
+- Exit code: 0
+- Proves `fields::` projects entries, not turns: a turn is a rendering-time grouping, not a demotion of its member entries to one block
+- **Source:** [command/12_tail.md](../../../../docs/cli/command/12_tail.md), [param/32_fields.md](../../../../docs/cli/param/32_fields.md)
+
+---
+
+### INT-31: `fields::` takes precedence over `compact::`
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .tail compact::1 fields::timestamp
+```
+
+**Expected behavior:**
+- Output contains a `timestamp ·` field line — field-block rendering, not a one-line-per-turn compact summary
+- Exit code: 0
+- Documented precedence: `fields::` overrides `compact::`/`full::` entirely when given, the same way it already overrides `.show`'s chat-log rendering regardless of other flags
+- **Source:** [command/12_tail.md](../../../../docs/cli/command/12_tail.md), [param/32_fields.md](../../../../docs/cli/param/32_fields.md)
+
+---
+
+### INT-32: `index::` against a zero-turn window reports `(0 turns)`
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .tail index::1
+```
+
+**Expected behavior:**
+- Fixture: one user entry holding only a `tool_result` block — absorbed per INT-15's rule, leaving zero turns
+- stderr contains `index out of range: 1 · 0 turns`
+- Exit code: 1
+- Confirms the out-of-range path handles the boundary where every candidate turn was dropped before `index::` ever runs
+- **Source:** [param/33_index.md](../../../../docs/cli/param/33_index.md)
+
+---
+
+### INT-33: `fields::all` exposes the full 18-name canonical vocabulary on `.tail`
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .tail fields::all
+```
+
+**Expected behavior:**
+- Fixture: one user entry, one assistant entry (text + thinking blocks)
+- All 17 non-content canonical field labels appear (`uuid`, `parent_uuid`, `timestamp`, `entry_type`, `cwd`, `session_id`, `version`, `git_branch`, `user_type`, `is_sidechain`, `thinking_level`, `thinking_disabled`, `model`, `message_id`, `stop_reason`, `stop_sequence`, `request_id`), plus the bare `content` label (user entry) and `content.text` (assistant entry)
+- Labels appear regardless of role-gap value (`—`) — this is a wiring check that nothing was dropped or renamed in the `.tail` extension, not a re-test of per-field value semantics (already covered by `.show`'s own suite)
+- Exit code: 0
+- **Source:** [type/15_field_selector.md](../../../../docs/cli/type/15_field_selector.md), [command/12_tail.md](../../../../docs/cli/command/12_tail.md)

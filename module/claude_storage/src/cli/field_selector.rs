@@ -1,7 +1,14 @@
-//! `FieldSelector` — attribute-projection selector for `.show`'s `fields::` parameter.
+//! `FieldSelector` — attribute-projection selector for `.show`'s and `.tail`'s
+//! `fields::` parameter, plus the shared per-entry rendering it drives.
 //!
 //! See `docs/cli/type/15_field_selector.md` for the canonical spec this
 //! implementation follows byte-exact (constants, constraints, error strings).
+//! Rendering lives here (rather than in `show.rs`, the first consumer) so
+//! `tail.rs` can share it without reaching into a sibling command module's
+//! internals — both depend on this shared module, never on each other.
+
+use core::fmt::Write as FmtWrite;
+use super::color;
 
 /// Canonical field vocabulary, in canonical order (18 names).
 pub const CANONICAL_FIELDS : [ &str; 18 ] =
@@ -73,4 +80,192 @@ impl FieldSelector
   {
     self.names.iter().map( std::string::String::as_str ).collect()
   }
+}
+
+/// Render one entry as an explicit field-by-field block — one
+/// `field · value` line per requested attribute, in request order — instead
+/// of chat-log formatting. `pos` is the entry's 1-based display position
+/// within the caller's in-scope set (e.g. survives `.show`'s `index::`
+/// narrowing, or is the entry's true global session position when called
+/// from `.tail`'s per-turn rendering). See `docs/cli/type/15_field_selector.md`.
+#[ inline ]
+#[ must_use ]
+pub fn format_entry_fields( pos : usize, entry : &claude_storage_core::Entry, selector : &FieldSelector ) -> String
+{
+  let role_label = color::role( &format!( "{:?}", entry.entry_type ) );
+  let mut out = format!( "{pos}. {role_label}" );
+  for field in selector.fields()
+  {
+    if field == "content"
+    {
+      push_content_field( &mut out, entry );
+    }
+    else
+    {
+      write!( out, "\n{} · {}", color::field_name( field ), field_value( entry, field ) ).unwrap();
+    }
+  }
+  out
+}
+
+/// Helper: Resolve one canonical field name (other than `content`, handled
+/// separately by `push_content_field`) to its display value for `entry`.
+/// Cross-role gaps (an assistant-only field on a `user` entry, or vice
+/// versa) render as `—` rather than erroring — see EC-11/EC-13.
+fn field_value( entry : &claude_storage_core::Entry, field : &str ) -> String
+{
+  match field
+  {
+    "uuid" => entry.uuid.clone(),
+    "parent_uuid" => entry.parent_uuid.clone().unwrap_or_else( || "—".to_string() ),
+    "timestamp" => entry.timestamp.clone(),
+    "entry_type" => format!( "{:?}", entry.entry_type ),
+    "cwd" => entry.cwd.display().to_string(),
+    "session_id" => entry.session_id.clone(),
+    "version" => entry.version.clone(),
+    "git_branch" => entry.git_branch.clone().unwrap_or_else( || "—".to_string() ),
+    "user_type" => entry.user_type.clone(),
+    "is_sidechain" => entry.is_sidechain.to_string(),
+    "thinking_level" | "thinking_disabled" => user_only_field_value( entry, field ),
+    "model" | "message_id" | "stop_reason" | "stop_sequence" | "request_id" => assistant_only_field_value( entry, field ),
+    _ => unreachable!( "content is handled by push_content_field; FieldSelector only yields canonical names otherwise" ),
+  }
+}
+
+/// Helper: Resolve `thinking_level`/`thinking_disabled` — present only on a
+/// `user` entry with `thinking_metadata` set; `—` otherwise (an `assistant`
+/// entry, or a `user` entry with no `thinking_metadata`). See EC-13.
+fn user_only_field_value( entry : &claude_storage_core::Entry, field : &str ) -> String
+{
+  let claude_storage_core::MessageContent::User( user_msg ) = &entry.message else { return "—".to_string(); };
+  let Some( tm ) = &user_msg.thinking_metadata else { return "—".to_string(); };
+  match field
+  {
+    "thinking_level" => tm.level.clone(),
+    _ => tm.disabled.to_string(),
+  }
+}
+
+/// Helper: Resolve `model`/`message_id`/`stop_reason`/`stop_sequence`/
+/// `request_id` — present only on an `assistant` entry; `—` on a `user`
+/// entry. See EC-11.
+fn assistant_only_field_value( entry : &claude_storage_core::Entry, field : &str ) -> String
+{
+  let claude_storage_core::MessageContent::Assistant( msg ) = &entry.message else { return "—".to_string(); };
+  match field
+  {
+    "model" => msg.model.clone(),
+    "message_id" => msg.message_id.clone(),
+    "stop_reason" => msg.stop_reason.clone().unwrap_or_else( || "—".to_string() ),
+    "stop_sequence" => msg.stop_sequence.clone().unwrap_or_else( || "—".to_string() ),
+    _ => msg.request_id.clone(),
+  }
+}
+
+/// Helper: Expand the `content` field into one line per content-block
+/// sub-field on an `assistant` entry (text/thinking/tool-use/tool-result —
+/// see `docs/cli/type/15_field_selector.md`'s `content` entry), or a single
+/// `content · {text}` line on a `user` entry (plain message text).
+///
+/// A `user` entry also carries content blocks since tool-result turns are
+/// array-form, but its documented rendering stays one flattened line — the
+/// per-block sub-field expansion is an `assistant`-entry contract.
+fn push_content_field( out : &mut String, entry : &claude_storage_core::Entry )
+{
+  use claude_storage_core::{ MessageContent, ContentBlock };
+
+  match &entry.message
+  {
+    MessageContent::User( msg ) =>
+    {
+      write!( out, "\n{} · {}", color::field_name( "content" ), msg.text() ).unwrap();
+    }
+    MessageContent::Assistant( msg ) =>
+    {
+      for block in &msg.content
+      {
+        match block
+        {
+          ContentBlock::Text { text } => write!( out, "\n{} · {text}", color::field_name( "content.text" ) ).unwrap(),
+          ContentBlock::Thinking { thinking, signature } =>
+          {
+            write!( out, "\n{} · {thinking}", color::field_name( "content.thinking" ) ).unwrap();
+            write!( out, "\n{} · {signature}", color::field_name( "content.thinking.signature" ) ).unwrap();
+          }
+          ContentBlock::ToolUse { id, name, input } =>
+          {
+            write!( out, "\n{} · {id}", color::field_name( "content.tool_use.id" ) ).unwrap();
+            write!( out, "\n{} · {name}", color::field_name( "content.tool_use.name" ) ).unwrap();
+            write!( out, "\n{} · {}", color::field_name( "content.tool_use.input" ), format_json_value( input ) ).unwrap();
+          }
+          ContentBlock::ToolResult { tool_use_id, content, is_error } =>
+          {
+            write!( out, "\n{} · {tool_use_id}", color::field_name( "content.tool_result.tool_use_id" ) ).unwrap();
+            write!( out, "\n{} · {content}", color::field_name( "content.tool_result.content" ) ).unwrap();
+            write!( out, "\n{} · {is_error}", color::field_name( "content.tool_result.is_error" ) ).unwrap();
+          }
+          ContentBlock::Other { kind } =>
+          {
+            write!( out, "\n{} · {kind}", color::field_name( "content.other.type" ) ).unwrap();
+          }
+        }
+      }
+    }
+  }
+}
+
+/// Helper: Render a parsed `JsonValue` back to compact JSON text — object
+/// keys sorted for deterministic output, since `JsonValue::Object` is a
+/// `HashMap` with no stable iteration order of its own. Used in place of
+/// `{:?}` so `content.tool_use.input` prints valid JSON instead of Rust's
+/// internal `Object({"path": String("...")})` debug representation. Written
+/// locally rather than depending on `serde_json` — this crate deliberately
+/// has no `serde_json` dependency (see `src/cli/projects.rs`).
+fn format_json_value( value : &claude_storage_core::JsonValue ) -> String
+{
+  use claude_storage_core::JsonValue;
+
+  match value
+  {
+    JsonValue::Null => "null".to_string(),
+    JsonValue::Bool( b ) => b.to_string(),
+    JsonValue::Number( n ) => n.to_string(),
+    JsonValue::String( s ) => format_json_string( s ),
+    JsonValue::Array( items ) =>
+    {
+      let rendered : Vec< String > = items.iter().map( format_json_value ).collect();
+      format!( "[{}]", rendered.join( "," ) )
+    }
+    JsonValue::Object( obj ) =>
+    {
+      let mut keys : Vec< &String > = obj.keys().collect();
+      keys.sort();
+      let rendered : Vec< String > = keys.iter()
+        .map( | k | format!( "{}:{}", format_json_string( k ), format_json_value( &obj[ *k ] ) ) )
+        .collect();
+      format!( "{{{}}}", rendered.join( "," ) )
+    }
+  }
+}
+
+/// Helper: JSON-escape and quote a string literal for `format_json_value`.
+fn format_json_string( s : &str ) -> String
+{
+  let mut out = String::with_capacity( s.len() + 2 );
+  out.push( '"' );
+  for c in s.chars()
+  {
+    match c
+    {
+      '"' => out.push_str( "\\\"" ),
+      '\\' => out.push_str( "\\\\" ),
+      '\n' => out.push_str( "\\n" ),
+      '\r' => out.push_str( "\\r" ),
+      '\t' => out.push_str( "\\t" ),
+      c if ( c as u32 ) < 0x20 => write!( out, "\\u{:04x}", c as u32 ).unwrap(),
+      c => out.push( c ),
+    }
+  }
+  out.push( '"' );
+  out
 }

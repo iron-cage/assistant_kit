@@ -6,6 +6,7 @@ use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCo
 use claude_storage_core::{ ContentBlock, Entry, EntryType };
 use super::color;
 use super::storage::{ create_storage, resolve_path_parameter, find_session_mut, most_recent_session_mut };
+use super::field_selector::{ FieldSelector, format_entry_fields };
 use super::format::
 {
   RULE_WIDTH, ToolResultSummary, ToolResults,
@@ -71,13 +72,23 @@ impl< 'a > Turn< 'a >
   }
 }
 
-/// Display-mode switches resolved from the command line.
+/// Display-mode and narrowing switches resolved from the command line.
+// One bool per independent display toggle, plus the two narrowing params —
+// mirrors `show.rs`'s `SessionDisplayOptions`, which carries the same shape
+// for the same reason (`fields`/`index` combine freely with the rest).
+#[ allow( clippy::struct_excessive_bools ) ]
 struct RenderOptions
 {
   /// Print one line per turn instead of full bodies
   compact : bool,
   /// Print every body line instead of folding after [`DEFAULT_BODY_LINES`]
   full : bool,
+  /// Attribute-projection selector; when set, overrides `compact`/`full`
+  /// entirely and renders one field-block per entry in each in-view turn
+  fields : Option< FieldSelector >,
+  /// 1-based position narrowing the in-view turn set (within the
+  /// `last::`-windowed slice) to exactly one turn
+  index : Option< usize >,
 }
 
 /// Display the last N turns of a session (most-recent context refresh).
@@ -122,10 +133,27 @@ pub fn tail_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   }
   let last_count = usize::try_from( last_count ).expect( "last < 0 rejected above" );
 
+  // `fields::`/`index::` validated upfront (shape only — index range depends on
+  // window size, known only once the session is loaded below), mirroring
+  // `show.rs`'s own upfront check for the same two parameters.
+  let fields = match cmd.get_string( "fields" )
+  {
+    Some( s ) => Some( FieldSelector::parse( s ).map_err( | e | ErrorData::new( ErrorCode::InternalError, e ) )? ),
+    None => None,
+  };
+  let index : Option< usize > = match cmd.get_integer( "index" )
+  {
+    Some( v ) if v <= 0 => return Err( ErrorData::new( ErrorCode::InternalError, format!( "index must be a positive integer (1-based), got {v}" ) ) ),
+    Some( v ) => Some( usize::try_from( v ).expect( "index <= 0 rejected above" ) ),
+    None => None,
+  };
+
   let options = RenderOptions
   {
     compact : cmd.get_boolean( "compact" ).unwrap_or( false ),
     full : cmd.get_boolean( "full" ).unwrap_or( false ),
+    fields,
+    index,
   };
 
   let topic = cmd.get_string( "topic" );
@@ -205,7 +233,8 @@ pub fn tail_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
     &turns[ turns.len() - last_count.. ]
   };
 
-  Ok( OutputData::new( render( &project_label, &session_id, &turns, window, &results, &options ), "text" ) )
+  let rendered = render( &project_label, &session_id, &turns, window, &results, &options )?;
+  Ok( OutputData::new( rendered, "text" ) )
 }
 
 /// Short human label for a project — the directory's own name, or its UUID.
@@ -289,7 +318,13 @@ fn group_turns< 'a >( entries : &'a [ Entry ], results : &ToolResults ) -> Vec< 
   turns
 }
 
-/// Assemble the whole `.tail` output: session header, then one block per turn.
+/// Assemble the whole `.tail` output: session header, then one block per turn
+/// (or, with `fields::` set, one field-block per entry in each in-view turn).
+///
+/// # Errors
+///
+/// Returns the canonical out-of-range error (`docs/cli/param/33_index.md`)
+/// when `options.index` exceeds `window.len()`.
 fn render
 (
   project_label : &str,
@@ -298,7 +333,7 @@ fn render
   window : &[ Turn< '_ > ],
   results : &ToolResults,
   options : &RenderOptions,
-) -> String
+) -> core::result::Result< String, ErrorData >
 {
   let now = now_epoch_seconds();
 
@@ -307,25 +342,19 @@ fn render
   // what produced the stray blank line at the bottom of every invocation.
   let mut out = session_header( project_label, session_id, turns, window, now );
 
-  if window.is_empty()
+  let narrowed = narrow_window_by_index( window, options.index )?;
+
+  if narrowed.is_empty()
   {
-    return out;
+    return Ok( out );
   }
 
-  let blocks : Vec< String > = window
+  let blocks : Vec< String > = narrowed
     .iter()
-    .enumerate()
-    .map( | ( offset, turn ) |
+    .map( | &( offset, turn ) |
     {
       let ordinal = turns.len() - window.len() + offset + 1;
-      if options.compact
-      {
-        compact_line( ordinal, turn, results, now )
-      }
-      else
-      {
-        turn_block( turn, session_id, results, now, options.full )
-      }
+      render_one_turn( ordinal, turn, session_id, results, now, options )
     })
     .collect();
 
@@ -334,7 +363,77 @@ fn render
   out.push_str( "\n\n" );
   out.push_str( &blocks.join( if options.compact { "\n" } else { "\n\n" } ) );
 
-  out
+  Ok( out )
+}
+
+/// Helper: Pick the one rendering strategy for a single in-view turn —
+/// field-block (`fields::`, wins outright), compact one-liner, or the
+/// default full turn block.
+#[ allow( clippy::too_many_arguments ) ]
+fn render_one_turn
+(
+  ordinal : usize,
+  turn : &Turn< '_ >,
+  session_id : &str,
+  results : &ToolResults,
+  now : i64,
+  options : &RenderOptions,
+) -> String
+{
+  if let Some( selector ) = &options.fields
+  {
+    render_turn_fields( turn, selector )
+  }
+  else if options.compact
+  {
+    compact_line( ordinal, turn, results, now )
+  }
+  else
+  {
+    turn_block( turn, session_id, results, now, options.full )
+  }
+}
+
+/// Helper: Narrow a turn window to the turn at 1-based position `index`
+/// within that window, or leave it unchanged when `index` is `None`. Mirrors
+/// `show.rs`'s `narrow_by_index`, but counts turns within the already
+/// `last::`-sliced window rather than raw entries within the full session —
+/// `.tail`'s `index::` counts within the window (see
+/// `docs/cli/command/12_tail.md`), matching `.show`'s own project-overview
+/// convention. Each surviving pair keeps its ORIGINAL 0-based offset within
+/// `window`, so the caller's existing ordinal math still reflects the turn's
+/// true global position after narrowing away everything else.
+///
+/// # Errors
+///
+/// Returns `"index out of range: {i} · {n} turns"` when `index` exceeds
+/// `window.len()` — "turns", not "entries", since that is the unit `.tail`
+/// counts (see `docs/cli/param/33_index.md`'s `.tail`-specific note).
+fn narrow_window_by_index< 'a, 'b >
+(
+  window : &'b [ Turn< 'a > ],
+  index : Option< usize >,
+) -> core::result::Result< Vec< ( usize, &'b Turn< 'a > ) >, ErrorData >
+{
+  let Some( i ) = index else { return Ok( window.iter().enumerate().collect() ); };
+
+  window.get( i - 1 )
+    .map( | turn | vec![ ( i - 1, turn ) ] )
+    .ok_or_else( || ErrorData::new( ErrorCode::InternalError, format!( "index out of range: {i} · {} turns", window.len() ) ) )
+}
+
+/// Helper: Render one turn as a sequence of explicit field-by-field blocks —
+/// one block per entry the turn bundles (a turn can merge several raw
+/// entries sharing one assistant `message_id`), each labeled with that
+/// entry's true global position in the session via `turn.positions`, not
+/// the turn's own ordinal — `fields::` projects entries, not turns.
+fn render_turn_fields( turn : &Turn< '_ >, selector : &FieldSelector ) -> String
+{
+  let blocks : Vec< String > = turn.positions.iter()
+    .zip( turn.entries.iter() )
+    .map( | ( &position, entry ) | format_entry_fields( position, entry, selector ) )
+    .collect();
+  blocks.join( "\n\n" )
 }
 
 /// `claude_storage · feed0009 · turns 249-252 of 252 · last 3h ago`

@@ -43,8 +43,25 @@
 //! - EC-5: Empty value rejected
 //! - EC-7: Non-integer value rejected
 //! - EC-8: `l::N` alias produces byte-identical output to `last::N`
+//!
+//! **`fields::`/`index::` parity with `.show` (TSK-619).** INT-25..INT-33 cover the
+//! attribute-projection surface extended to `.tail`. `index::` counts turns within
+//! the `last::`-windowed slice (mirroring `.show`'s project-overview convention),
+//! not raw entries — a turn can bundle several entries, so `fields::` projects
+//! every entry of every in-view turn, one field-block per entry.
+//!
+//! - INT-25: `index::N` counts within the `last::` window, not the session's global turn count
+//! - INT-26: `index::` out of range names "turns", not "entries"
+//! - INT-27: `index::0` rejected as non-positive
+//! - INT-28: `fields::` alone projects every entry of every turn in the window
+//! - INT-29: `fields::` + `index::` composed narrows to one turn's entries
+//! - INT-30: A multi-entry turn renders one field-block per entry, each at its true position
+//! - INT-31: `fields::` takes precedence over `compact::`
+//! - INT-32: `index::` against a zero-turn window reports `(0 turns)`
+//! - INT-33: `fields::all` exposes the full 18-name canonical vocabulary on `.tail`
 // BUG-002 — real assertions replacing the "didn't hang" cheating tests
 // BUG-488 — INT-9..INT-11 added for the -default_topic fallback fix
+// TSK-619 — INT-25..INT-33 added for `.tail` `fields::`/`index::` parity with `.show`
 
 mod common;
 
@@ -1178,4 +1195,296 @@ fn int_24_task_tool_summarises_by_status_not_id()
   common::assert_exit( &out, 0 );
   assert!( text.contains( "⚙ TaskUpdate · completed" ), "INT-24: status must be the summary:\n{text}" );
   assert!( !text.contains( "· 42" ), "INT-24: the opaque id must not win over status:\n{text}" );
+}
+
+// TSK-619 — `fields::`/`index::` attribute-projection parity with `.show`.
+// `index::` counts turns within the `last::`-windowed slice (not raw entries,
+// and not the session-global turn count); `fields::` projects every entry of
+// every in-view turn, switching the renderer away from turn_block/compact_line
+// entirely.
+
+/// INT-25: `index::N` selects the Nth turn within the `last::` window, not
+/// the Nth turn of the whole session.
+///
+/// ## Purpose
+/// Validates `.tail`'s own counting convention for `index::`, which mirrors
+/// `.show`'s project-overview behavior: the window is sliced by `last::`
+/// first, then `index::` counts within what survives.
+///
+/// ## Coverage
+/// Exit 0; `last::3 index::1` on a 4-turn session selects turn 2 (the window's
+/// first member), not turn 1 (the session's globally-first turn).
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_tail.md` — INT-25
+#[ test ]
+fn int_25_index_counts_within_last_window()
+{
+  let lines = vec!
+  [
+    assistant_entry( 1, "msg_one",   r#"[{"type":"text","text":"TURNMARKERONE"}]"# ),
+    assistant_entry( 2, "msg_two",   r#"[{"type":"text","text":"TURNMARKERTWO"}]"# ),
+    assistant_entry( 3, "msg_three", r#"[{"type":"text","text":"TURNMARKERTHREE"}]"# ),
+    assistant_entry( 4, "msg_four",  r#"[{"type":"text","text":"TURNMARKERFOUR"}]"# ),
+  ];
+
+  let out = tail_over( &lines, &[ "last::3", "index::1" ] );
+  let text = common::stdout( &out );
+
+  common::assert_exit( &out, 0 );
+  assert!( text.contains( "TURNMARKERTWO" ), "INT-25: window's first turn (turn 2) missing:\n{text}" );
+  assert!( !text.contains( "TURNMARKERONE" ), "INT-25: turn 1 is outside the last::3 window:\n{text}" );
+  assert!( !text.contains( "TURNMARKERTHREE" ), "INT-25: index::1 must narrow to one turn:\n{text}" );
+  assert!( !text.contains( "TURNMARKERFOUR" ), "INT-25: index::1 must narrow to one turn:\n{text}" );
+}
+
+/// INT-26: `index::` past the window's turn count is rejected, naming
+/// "turns" — the unit `.tail` counts — not "entries".
+///
+/// ## Purpose
+/// Validates the out-of-range error wording is honest about what `.tail`
+/// counts, distinct from `.show`'s "entries" wording for the same error.
+///
+/// ## Coverage
+/// Exit 1; stderr contains `index out of range: 99 · 3 turns`.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/param/33_index.md`, `tests/docs/cli/command/12_tail.md` — INT-26
+#[ test ]
+fn int_26_index_out_of_range_names_turns()
+{
+  let lines = vec!
+  [
+    assistant_entry( 1, "msg_one",   r#"[{"type":"text","text":"ONE"}]"# ),
+    assistant_entry( 2, "msg_two",   r#"[{"type":"text","text":"TWO"}]"# ),
+    assistant_entry( 3, "msg_three", r#"[{"type":"text","text":"THREE"}]"# ),
+  ];
+
+  let out = tail_over( &lines, &[ "last::0", "index::99" ] );
+
+  common::assert_exit( &out, 1 );
+  assert!(
+    common::stderr( &out ).contains( "index out of range: 99 · 3 turns" ),
+    "INT-26: expected turn-counted out-of-range message, got:\n{}", common::stderr( &out )
+  );
+}
+
+/// INT-27: `index::0` is rejected as non-positive.
+///
+/// ## Purpose
+/// Validates the same upfront shape check `.show` applies to `index::`
+/// applies identically to `.tail`.
+///
+/// ## Coverage
+/// Exit 1; stderr contains `index must be a positive integer (1-based), got 0`.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/param/33_index.md` — INT-27
+#[ test ]
+fn int_27_index_zero_rejected()
+{
+  let lines = vec![ assistant_entry( 1, "msg_one", r#"[{"type":"text","text":"ONE"}]"# ) ];
+
+  let out = tail_over( &lines, &[ "index::0" ] );
+
+  common::assert_exit( &out, 1 );
+  assert!(
+    common::stderr( &out ).contains( "index must be a positive integer (1-based), got 0" ),
+    "INT-27: expected positive-integer rejection, got:\n{}", common::stderr( &out )
+  );
+}
+
+/// INT-28: `fields::` alone projects every entry of every turn in the window,
+/// replacing `turn_block` rendering outright.
+///
+/// ## Purpose
+/// Validates `fields::` switches the whole window's rendering to field
+/// blocks — not just the selected turn when `index::` is absent.
+///
+/// ## Coverage
+/// Exit 0; both turns' `timestamp ·` field lines are present; zero rule
+/// lines are drawn (`turn_block`'s separator never fires in field mode).
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_tail.md` — INT-28
+#[ test ]
+fn int_28_fields_alone_projects_every_turn_in_window()
+{
+  let lines = vec!
+  [
+    assistant_entry( 1, "msg_one", r#"[{"type":"text","text":"ONE"}]"# ),
+    assistant_entry( 2, "msg_two", r#"[{"type":"text","text":"TWO"}]"# ),
+  ];
+
+  let out = tail_over( &lines, &[ "fields::timestamp" ] );
+  let text = common::stdout( &out );
+
+  common::assert_exit( &out, 0 );
+  assert!( text.contains( "1. Assistant" ), "INT-28: first entry's field block missing:\n{text}" );
+  assert!( text.contains( "2. Assistant" ), "INT-28: second entry's field block missing:\n{text}" );
+  assert_eq!(
+    text.matches( "timestamp ·" ).count(), 2,
+    "INT-28: expected one timestamp field line per turn:\n{text}"
+  );
+  assert_eq!( rule_lines( &text ), 0, "INT-28: field mode must not draw turn_block's rule lines:\n{text}" );
+}
+
+/// INT-29: `fields::` and `index::` composed narrow to one turn's entries,
+/// field-projected.
+///
+/// ## Purpose
+/// Validates the two parameters compose: `index::` first narrows the turn
+/// set, `fields::` then projects only the survivor's entries.
+///
+/// ## Coverage
+/// Exit 0; only the selected turn's `uuid` value appears; the other turns'
+/// `uuid` values are absent.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_tail.md` — INT-29
+#[ test ]
+fn int_29_fields_and_index_compose()
+{
+  let lines = vec!
+  [
+    assistant_entry( 1, "msg_one",   r#"[{"type":"text","text":"ONE"}]"# ),
+    assistant_entry( 2, "msg_two",   r#"[{"type":"text","text":"TWO"}]"# ),
+    assistant_entry( 3, "msg_three", r#"[{"type":"text","text":"THREE"}]"# ),
+  ];
+
+  let out = tail_over( &lines, &[ "fields::uuid,model", "index::1" ] );
+  let text = common::stdout( &out );
+
+  common::assert_exit( &out, 0 );
+  assert!( text.contains( "a-001" ), "INT-29: selected turn's uuid missing:\n{text}" );
+  assert!( !text.contains( "a-002" ), "INT-29: unselected turn's uuid must not leak through:\n{text}" );
+  assert!( !text.contains( "a-003" ), "INT-29: unselected turn's uuid must not leak through:\n{text}" );
+}
+
+/// INT-30: A turn merging two entries under one `message.id` renders two
+/// distinct field-blocks, each carrying its own entry's true global position.
+///
+/// ## Purpose
+/// Validates `fields::` projects entries, not turns — a multi-entry turn
+/// must not collapse into (or mislabel) a single block.
+///
+/// ## Coverage
+/// Exit 0; both `1. Assistant` and `2. Assistant` appear (the two entries'
+/// true positions), each with its own distinct `uuid` value.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_tail.md` — INT-30
+#[ test ]
+fn int_30_multi_entry_turn_renders_one_block_per_entry()
+{
+  let lines = vec!
+  [
+    assistant_entry( 1, "msg_shared", r#"[{"type":"text","text":"FRAGMENTONE"}]"# ),
+    assistant_entry( 2, "msg_shared", r#"[{"type":"text","text":"FRAGMENTTWO"}]"# ),
+  ];
+
+  let out = tail_over( &lines, &[ "fields::uuid" ] );
+  let text = common::stdout( &out );
+
+  common::assert_exit( &out, 0 );
+  assert!( text.contains( "1. Assistant" ), "INT-30: first entry's own position missing:\n{text}" );
+  assert!( text.contains( "2. Assistant" ), "INT-30: second entry's own position missing:\n{text}" );
+  assert!( text.contains( "a-001" ), "INT-30: first entry's uuid missing:\n{text}" );
+  assert!( text.contains( "a-002" ), "INT-30: second entry's uuid missing:\n{text}" );
+}
+
+/// INT-31: `fields::` takes precedence over `compact::`.
+///
+/// ## Purpose
+/// Validates the documented precedence rule: the field-block view replaces
+/// compact/turn rendering outright when `fields::` is given, the same way
+/// `fields::` already overrides `.show`'s chat-log rendering.
+///
+/// ## Coverage
+/// Exit 0; output carries a `timestamp ·` field line (field mode), not a
+/// compact one-line-per-turn summary.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_tail.md` — INT-31
+#[ test ]
+fn int_31_fields_overrides_compact()
+{
+  let lines = vec![ assistant_entry( 1, "msg_one", r#"[{"type":"text","text":"ONE"}]"# ) ];
+
+  let out = tail_over( &lines, &[ "compact::1", "fields::timestamp" ] );
+  let text = common::stdout( &out );
+
+  common::assert_exit( &out, 0 );
+  assert!( text.contains( "timestamp ·" ), "INT-31: fields:: must win over compact::1:\n{text}" );
+}
+
+/// INT-32: `index::` against a zero-turn window reports zero, not a crash or
+/// a silently-empty success.
+///
+/// ## Purpose
+/// Validates the out-of-range path handles the edge case where every entry's
+/// turn was absorbed (INT-15) and no turn survives to index into.
+///
+/// ## Coverage
+/// Exit 1; stderr contains `index out of range: 1 · 0 turns`.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/param/33_index.md` — INT-32
+#[ test ]
+fn int_32_index_against_empty_window()
+{
+  let lines = vec!
+  [
+    user_entry( 1, r#"[{"type":"tool_result","tool_use_id":"toolu_01","content":"ok","is_error":false}]"# ),
+  ];
+
+  let out = tail_over( &lines, &[ "index::1" ] );
+
+  common::assert_exit( &out, 1 );
+  assert!(
+    common::stderr( &out ).contains( "index out of range: 1 · 0 turns" ),
+    "INT-32: expected zero-turn out-of-range message, got:\n{}", common::stderr( &out )
+  );
+}
+
+/// INT-33: `fields::all` on `.tail` exposes the same 18-name canonical
+/// vocabulary `.show` uses, label-complete regardless of role.
+///
+/// ## Purpose
+/// Validates the `.tail` wiring did not drop or rename any canonical field —
+/// every label appears, even where the resolved value is the `—` role-gap
+/// placeholder (527 already covers per-field value correctness; this is a
+/// wiring check, not a semantics re-test).
+///
+/// ## Coverage
+/// Exit 0; all 18 canonical field labels (per
+/// `docs/cli/type/15_field_selector.md`) appear somewhere in the output.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/type/15_field_selector.md`, `tests/docs/cli/command/12_tail.md` — INT-33
+#[ test ]
+fn int_33_fields_all_exposes_full_vocabulary()
+{
+  let lines = vec!
+  [
+    user_entry( 1, r#""USERTEXT""# ),
+    assistant_entry( 2, "msg_two", r#"[{"type":"text","text":"ASSISTANTTEXT"},{"type":"thinking","thinking":"T","signature":"S"}]"# ),
+  ];
+
+  let out = tail_over( &lines, &[ "fields::all" ] );
+  let text = common::stdout( &out );
+
+  common::assert_exit( &out, 0 );
+  for field in
+  [
+    "uuid", "parent_uuid", "timestamp", "entry_type", "cwd", "session_id",
+    "version", "git_branch", "user_type", "is_sidechain",
+    "thinking_level", "thinking_disabled",
+    "model", "message_id", "stop_reason", "stop_sequence", "request_id",
+  ]
+  {
+    assert!( text.contains( &format!( "{field} ·" ) ), "INT-33: field label '{field}' missing:\n{text}" );
+  }
+  assert!( text.contains( "content ·" ), "INT-33: bare 'content' label (user entry) missing:\n{text}" );
+  assert!( text.contains( "content.text ·" ), "INT-33: 'content.text' label (assistant entry) missing:\n{text}" );
 }

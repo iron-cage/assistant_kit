@@ -2125,7 +2125,7 @@ fn int_18_index_out_of_range_rejected()
 
   common::assert_exit( &out, 1 );
   assert!(
-    common::stderr( &out ).contains( "index out of range: 99 (4 entries)" ),
+    common::stderr( &out ).contains( "index out of range: 99 · 4 entries" ),
     "T16: canonical error expected; got:\n{}", common::stderr( &out )
   );
   assert!( common::stdout( &out ).is_empty(), "T16: stdout must be empty on error" );
@@ -2258,7 +2258,7 @@ fn fields_user_only_field_on_assistant_entry_renders_em_dash()
 /// silent success.
 ///
 /// ## Coverage
-/// stderr contains `index out of range: 1 (0 entries)`; stdout empty; exit 1.
+/// stderr contains `index out of range: 1 · 0 entries`; stdout empty; exit 1.
 ///
 /// ## Validation Strategy
 /// Create an empty path-encoded project directory (no session files). Run
@@ -2285,7 +2285,7 @@ fn index_zero_session_project_out_of_range_rejected()
 
   common::assert_exit( &out, 1 );
   assert!(
-    common::stderr( &out ).contains( "index out of range: 1 (0 entries)" ),
+    common::stderr( &out ).contains( "index out of range: 1 · 0 entries" ),
     "T21: canonical zero-entry error expected; got:\n{}", common::stderr( &out )
   );
   assert!( common::stdout( &out ).is_empty(), "T21: stdout must be empty on error" );

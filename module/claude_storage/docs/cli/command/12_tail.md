@@ -9,7 +9,7 @@
 
 Print the last N conversation turns of the current directory's session. Resolves cwd to its project and, by default, the most recently modified non-agent session, then prints the last 4 turns — no parameters required. Use this for a quick content refresher without running a lookup command first.
 
-**Parameters:** `last::`, `full::`, `compact::`, `path::`, `topic::`
+**Parameters:** `last::`, `full::`, `compact::`, `path::`, `topic::`, `fields::`, `index::`
 
 **Exit:** `0` success | `1` argument error | `2` storage read error or project not found
 
@@ -21,6 +21,7 @@ claude_storage .tail full::1
 claude_storage .tail compact::1
 claude_storage .tail topic::TOPIC
 claude_storage .tail path::PATH last::N topic::TOPIC
+claude_storage .tail fields::FIELD[,FIELD...]|all [index::N]
 ```
 
 **Parameters:**
@@ -32,15 +33,20 @@ claude_storage .tail path::PATH last::N topic::TOPIC
 | `compact::` | Boolean | optional | unset | One line per turn instead of full bodies |
 | `path::` | [`StoragePath`](../type/10_storage_path.md) | optional | cwd | Directory to resolve the project from |
 | `topic::` | [`TopicName`](../type/12_topic_name.md) | optional | unset | Session topic suffix to resolve; when omitted, falls back to the most recently modified non-agent session |
+| `fields::` | [`FieldSelector`](../type/15_field_selector.md) | optional | — | Attribute-projection field list (18 canonical names, or `all`); switches each in-view turn's entries from chat-log rendering to an explicit field block — overrides `compact::`/`full::` entirely when given |
+| `index::` | Integer | optional | — | 1-based position narrowing the in-view turn set — counted within the `last::`-windowed slice, not the session's global turn count — to exactly one turn |
 
-**Algorithm (7 steps):**
+`fields::`/`index::` project **turns**, not raw entries — a turn can bundle several entries sharing one assistant `message.id` (see Turn Grouping), so `index::N` selects the Nth turn in the window and `fields::` (if also given) then renders one field-block per entry *inside* that turn, each labeled with its own true global position in the session. `fields::` alone (no `index::`) projects every entry of every turn still in view. Both are purely additive — omitting them leaves default turn/compact rendering unchanged. See [`fields::`](../param/32_fields.md), [`index::`](../param/33_index.md).
+
+**Algorithm (8 steps):**
 1. Resolve `path::` (default cwd) to a project ID
 2. Resolve the session for `topic::` if given; otherwise fall back to the most recently modified non-agent session in that project
 3. Load session entries; exit `2` if the project or session is not found
 4. Index every `tool_result` in the session by the `tool_use` id it answers
 5. Group entries into turns and drop the ones that render nothing (see Turn Grouping)
 6. Take the last `last::` turns (default `4`); `last::0` takes all turns; fewer available turns than requested yields all available
-7. Render the session header, then one block per turn, oldest-first
+7. Apply `index::` — narrow the window to the turn at that 1-based position (counted within the window); reject out of range (`"index out of range: {i} · {n} turns"`) or non-positive (`"index must be a positive integer (1-based), got {v}"`)
+8. Render the session header, then for each turn still in view: a field-by-field block per entry when `fields::` is given, otherwise the normal compact/full turn rendering
 
 ### Turn Grouping
 
@@ -50,7 +56,7 @@ Claude Code writes one JSONL record per content chunk, so a single assistant res
 - **User records always stand alone** — they carry no message id, and consecutive user records are genuinely separate events.
 - **A turn that renders nothing is dropped**, so it never consumes a `last::` slot. Two cases produce one: a turn whose only content is `tool_result` blocks (their content is folded onto the `⚙` line of the call they answer), and a turn whose only blocks are empty text or empty thinking.
 
-Consequences worth knowing: `.tail last::4` and `.show last::4` do not select the same amount of history, and turn ordinals in the header (`turns 249-252 of 252`) count displayable turns, whereas the fold hint's `index::` is a raw 1-based entry position for `.show`.
+Consequences worth knowing: `.tail last::4` and `.show last::4` do not select the same amount of history, and turn ordinals in the header (`turns 249-252 of 252`) count displayable turns, whereas the fold hint's `index::` is a raw 1-based entry position for `.show`. `.tail`'s own `index::` (see Parameters above) counts turns, not entries — a different unit from `.show`'s, even though both parameters share a name.
 
 ### Output Structure
 
@@ -112,13 +118,19 @@ claude_storage .tail topic::work
 
 # Resolve a different directory
 claude_storage .tail path::/home/alice/projects/my-app last::6
+
+# Field-project every entry of every turn in the default window
+claude_storage .tail fields::timestamp
+
+# Narrow to one turn, then field-project its entries
+claude_storage .tail fields::all index::2
 ```
 
 **Notes:**
 - Zero-parameter invocation always works: cwd → project → most recently modified non-agent session → last 4 turns (agent sidecar sessions are excluded from this fallback even when they are the newest file — BUG-488)
 - `last::0` prints all turns, oldest-first — the full-history equivalent within the resolved session
 - Exits `2` when the resolved project or session has no history, matching `.show`'s not-found convention
-- Deliberately minimal parameter surface — does not expose `session_id::`, `project::`, or field selection; use `.show` for full inspection, which is what the fold hint links to
+- Deliberately minimal parameter surface beyond `fields::`/`index::` — still does not expose `session_id::` or `project::`; use `.show` for full session/project inspection, which is what the fold hint links to
 - Tool results are indexed across the whole session, not just the displayed window, so a call at the very start of the window still shows what it returned
 
 ### Referenced Parameter Groups
@@ -136,10 +148,12 @@ claude_storage .tail path::/home/alice/projects/my-app last::6
 | 25 | [`last::`](../param/25_last.md) | Integer | optional |
 | 42 | [`full::`](../param/42_full.md) | Boolean | optional |
 | 43 | [`compact::`](../param/43_compact.md) | Boolean | optional |
+| 32 | [`fields::`](../param/32_fields.md) | [`FieldSelector`](../type/15_field_selector.md) | optional |
+| 33 | [`index::`](../param/33_index.md) | Integer | optional |
 
 ### Referenced Command Group
 
-Evaluated against `.status` under the strict [command_group](../command_group/readme.md) identity test (same dispatch function, same parameter set) — does not qualify. `tail_routine()` (`src/cli/tail.rs`) has zero cross-calls with `status_routine()` (`src/cli/status.rs:19`). The exit-2 "not found" convention noted in this doc's Notes section is, per `tail_routine()`'s own doc comment, matched against `.status` — not `.show` as this doc's own Notes line states; `show_routine()` (`src/cli/show.rs:41`) never calls `std::process::exit(2)` at all, it returns `Err(ErrorData)` for its not-found case (`src/cli/show.rs:173`). `.tail` and `.status` are the only two routines in the crate that independently call `std::process::exit(2)` (`src/cli/status.rs:45`, `src/cli/tail.rs`) — two separately-written call sites, not a shared function. Parameter sets also differ (`.tail` adds `last::`/`topic::`/`full::`/`compact::`; `.status` adds `show_tokens::`). See [`../command_group/readme.md`](../command_group/readme.md) Evaluated, Not Qualifying for the full analysis.
+Evaluated against `.status` under the strict [command_group](../command_group/readme.md) identity test (same dispatch function, same parameter set) — does not qualify. `tail_routine()` (`src/cli/tail.rs`) has zero cross-calls with `status_routine()` (`src/cli/status.rs:19`). The exit-2 "not found" convention noted in this doc's Notes section is, per `tail_routine()`'s own doc comment, matched against `.status` — not `.show` as this doc's own Notes line states; `show_routine()` (`src/cli/show.rs:41`) never calls `std::process::exit(2)` at all, it returns `Err(ErrorData)` for its not-found case (`src/cli/show.rs:173`). `.tail` and `.status` are the only two routines in the crate that independently call `std::process::exit(2)` (`src/cli/status.rs:45`, `src/cli/tail.rs`) — two separately-written call sites, not a shared function. Parameter sets also differ (`.tail` adds `last::`/`topic::`/`full::`/`compact::`/`fields::`/`index::`; `.status` adds `show_tokens::`). See [`../command_group/readme.md`](../command_group/readme.md) Evaluated, Not Qualifying for the full analysis.
 
 ### Referenced User Stories
 

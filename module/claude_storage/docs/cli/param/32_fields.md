@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`).
 
-Attribute-projection selector for `.show`. When given, every in-scope message renders as an explicit field-by-field block (one line per requested attribute) instead of the default chat-log content format — the mechanism behind "total control over formatting, projection and filtering": any single attribute, or any combination, on any message.
+Attribute-projection selector for `.show` and `.tail`. When given, every in-scope message renders as an explicit field-by-field block (one line per requested attribute) instead of the default chat-log content format — the mechanism behind "total control over formatting, projection and filtering": any single attribute, or any combination, on any message. On `.tail` specifically, "in-scope message" means every entry inside every turn still in view (see `.tail`'s own [`index::`](../command/12_tail.md) note) — a turn merging several entries under one assistant `message.id` projects one field-block per entry, not one per turn — and `fields::` there overrides `compact::`/`full::` entirely when given.
 
 **Type:** [`FieldSelector`](../type/15_field_selector.md)
 
@@ -21,7 +21,7 @@ Attribute-projection selector for `.show`. When given, every in-scope message re
 
 **Default:** — (omitted entirely) — output stays the default chat-log content format; `fields::` is purely opt-in and changes no byte of the default rendering
 
-**Commands:** [`.show`](../command/03_show.md)
+**Commands:** [`.show`](../command/03_show.md), [`.tail`](../command/12_tail.md)
 
 **Purpose:** Every attribute the storage layer parses off a JSONL entry is addressable, individually or in combination — `fields::timestamp` shows just when each message was sent, `fields::uuid,model` shows two attributes side by side, `fields::all` prints everything the entry carries (including attributes the default content view silently drops: `parent_uuid`, `cwd`, `session_id`, `version`, `git_branch`, `user_type`, `is_sidechain`, user `thinking_level`/`thinking_disabled` extended-thinking settings, assistant `model`/`message_id`/`stop_reason`/`stop_sequence`/`request_id`, and, **for a `content` block attached to an assistant entry specifically**, tool-call `id`/`name`/full JSON `input`, tool-result `tool_use_id`/`is_error` and successful — not just error — results, and thinking-block `signature`). A real tool-result always arrives as a `user`-role entry, which renders `content` as one flattened line instead (see [`type/15_field_selector.md`](../type/15_field_selector.md)'s role-scoped `content` entry) — the sub-field breakout only fires for the (non-standard) case of a `tool_use`/`tool_result` block attached to an assistant entry. Applies to every place `.show` renders message content: the session-detail branches (`session_id::` given) and the project-overview tail window (`session_id::` omitted); has no effect in `show_metadata::1` mode's summary block (only the per-entry rendering it may append). Combine with [`index::`](33_index.md) to project fields from exactly one message instead of every in-scope message.
 
@@ -41,6 +41,12 @@ Attribute-projection selector for `.show`. When given, every in-scope message re
 
 # One specific message's full attribute set (see index::)
 .show session_id::abc123 fields::all index::3
+
+# Every entry of every turn in .tail's default window
+.tail fields::timestamp
+
+# One turn's entries only (see index:: — counts turns here, not entries)
+.tail fields::all index::2
 ```
 
 ### Referenced Type
@@ -52,6 +58,7 @@ Attribute-projection selector for `.show`. When given, every in-scope message re
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
 | 3 | [`.show`](../command/03_show.md) | — (chat-log format) | Applies to session-detail and project-overview tail-window rendering |
+| 12 | [`.tail`](../command/12_tail.md) | — (turn/compact rendering) | Projects every entry of every in-view turn; overrides `compact::`/`full::` |
 
 ### Referenced User Stories
 | # | User Story | Persona |

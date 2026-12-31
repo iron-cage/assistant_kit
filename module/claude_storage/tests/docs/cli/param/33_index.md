@@ -93,7 +93,7 @@ Edge case tests for the `index::` parameter on `.show`. Tests validate the 1-bas
 - **Commands:** `.show`
 - **Given:** session with 4 known entries
 - **When:** `clg .show session_id::ID index::99`
-- **Then:** stderr contains `index out of range: 99 (4 entries)`; stdout empty
+- **Then:** stderr contains `index out of range: 99 · 4 entries`; stdout empty
 - **Exit:** 1
 - **Source:** [param/33_index.md](../../../../docs/cli/param/33_index.md); same test as [command/03_show.md INT-18](../command/03_show.md) (`int_18_index_out_of_range_rejected`)
 

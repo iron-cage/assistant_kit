@@ -265,7 +265,7 @@ CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .show session_id::-default_topic index
 
 **Expected behavior:**
 - Fixture: session `-default_topic` with 4 known entries
-- stderr contains `index out of range: 99 (4 entries)`; stdout empty
+- stderr contains `index out of range: 99 · 4 entries`; stdout empty
 - Exit code: 1
 - **Source:** [command/03_show.md](../../../../docs/cli/command/03_show.md); [param/33_index.md](../param/33_index.md) EC-6
 

@@ -994,6 +994,24 @@
       aliases: []
       tags: []
 
+    - name: "fields"
+      kind: "String"
+      description: "Attribute-projection field list (18 canonical names, or 'all'); switches each in-view turn's entries to an explicit field block. Overrides compact::/full:: when given"
+      hint: "Field selector (optional)"
+      optional: true
+      validation_rules: []
+      aliases: []
+      tags: []
+
+    - name: "index"
+      kind: "Integer"
+      description: "1-based position narrowing the in-scope turn set (within the last::-windowed slice) to exactly one turn"
+      hint: "Turn index (optional)"
+      optional: true
+      validation_rules: []
+      aliases: []
+      tags: []
+
   examples:
     - ".tail"
     - ".tail last::10"
@@ -1002,6 +1020,9 @@
     - ".tail compact::1 last::20"
     - ".tail topic::work"
     - ".tail last::0"
+    - ".tail fields::timestamp"
+    - ".tail fields::all index::2"
+    - ".tail last::5 index::1"
   auto_help_enabled: true
 
 - name: ".usage"
