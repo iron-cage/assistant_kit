@@ -258,3 +258,57 @@ fn forecast_burn_warnings_threshold_boundary()
   let out = burn_warnings( &accounts, store, 60, now );
   assert!( out.contains( "⚠ 5h burn · slow" ), "FC-08: 54m estimate must alert at 60m horizon, got: {out}" );
 }
+
+// ── BUG-631: exact-horizon estimate must still alert (inclusive boundary) ────────
+
+/// mre631: an estimate landing on exactly `alert_within_min` minutes must still alert —
+/// `burn_warnings`'s own doc comment promises a line "within `alert_within_min` minutes",
+/// and ordinary usage of "within N minutes" includes the N-minute mark itself.
+///
+/// # Root Cause
+/// `burn_warnings` compared `est.tte_secs < alert_within_min * 60` — strict `<`, excluding
+/// the exact boundary — against a doc comment promising "within `alert_within_min` minutes".
+///
+/// # Why Not Caught
+/// FC-08 (`forecast_burn_warnings_threshold_boundary`) only exercises horizons comfortably
+/// on either side of its ~54m estimate (15m and 60m); neither lands on the estimate itself,
+/// so the boundary case was never exercised.
+///
+/// # Fix Applied
+/// Changed the comparison to `est.tte_secs <= alert_within_min * 60` (inclusive).
+///
+/// # Prevention
+/// This test crafts an estimate landing on an exact, floating-point-exact 4-minute (240s)
+/// boundary and asserts the line renders at `alert_within_min::4`.
+///
+/// # Pitfall
+/// Picking a boundary value that merely looks round in decimal (e.g. a 54m estimate against
+/// a 54m horizon) risks the comparison passing or failing by a sub-second floating-point
+/// rounding artifact rather than by the intended inclusive/exclusive semantics. The samples
+/// below are chosen so every intermediate (slope `25.0/400.0 = 0.0625`, `15.0 * 16.0`) is an
+/// exact power-of-two binary fraction — the boundary is hit on the nose, not by luck.
+#[ doc = "bug_reproducer(BUG-631)" ]
+#[ test ]
+fn mre_bug_631_burn_warnings_boundary_is_inclusive()
+{
+  let tmp   = tempfile::TempDir::new().expect( "tempdir" );
+  let store = tmp.path();
+  let now   = 2_000_000_000_u64;
+  let reset = reset_iso_at( now + 7_200, 0 );
+
+  // Exact arithmetic: last-two-sample slope = (85.0-60.0)/400.0 = 25.0/400.0 = 0.0625 %/s
+  // (exact binary fraction). tte = (100.0-85.0)/0.0625 = 15.0*16.0 = 240.0s exactly = 4m.
+  claude_profile_core::account::write_history_entry( store, "boundary", now - 800, Some( ( 20.0, reset.as_str() ) ), None, None );
+  claude_profile_core::account::write_history_entry( store, "boundary", now - 400, Some( ( 60.0, reset.as_str() ) ), None, None );
+  claude_profile_core::account::write_history_entry( store, "boundary", now,       Some( ( 85.0, reset.as_str() ) ), None, None );
+  let accounts = vec![ mk_named_aq( "boundary", 85.0, 0.0 ) ];
+
+  // Sanity-check the exact estimate before testing the gate that consumes it.
+  let entries = claude_profile_core::account::read_history( store, "boundary" );
+  let samples = h5_in_window_samples( &entries, now );
+  let est     = time_to_exhaustion( &samples, now ).expect( "mre631: 3 in-window samples with positive slope must estimate" );
+  assert_eq!( est.tte_secs, 240, "mre631: boundary fixture must land on exactly 240s (4m)" );
+
+  let out = burn_warnings( &accounts, store, 4, now );
+  assert!( out.contains( "⚠ 5h burn · boundary" ), "mre631: a 240s estimate must alert at an exact 4m (240s) horizon, got: {out}" );
+}

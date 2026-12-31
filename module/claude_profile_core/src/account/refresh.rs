@@ -419,9 +419,9 @@ pub fn manipulate_expires_at( creds_json : &str ) -> String
 /// # Contract
 ///
 /// Returns `true` only when BOTH `accessToken` and `refreshToken` are present and
-/// non-empty. Absent keys and empty-string values return `false`. Nesting is
-/// irrelevant — `parse_string_field` scans the whole blob, so both the flat shape
-/// and the real store shape (tokens under `claudeAiOauth`) are handled.
+/// non-empty **in the session's own `claudeAiOauth` entry** (or the top-level object,
+/// for the flat redirect shape) — never a sibling entry's same-named field. Absent
+/// keys and empty-string values return `false`.
 ///
 /// # Pitfall
 ///
@@ -429,12 +429,23 @@ pub fn manipulate_expires_at( creds_json : &str ) -> String
 /// usable — a sandboxed logout produces a structurally valid credential file whose
 /// tokens are empty strings. A failed refresh must fail loudly (`None`) rather than
 /// destroy the only recoverable copy of the account's credentials.
+// Fix(BUG-624): use the same `claudeAiOauth`-scoped lookup `session_token()` already
+//   uses (BUG-582), not the unscoped `parse_string_field` text scan.
+// Root cause: `parse_string_field` finds the first textual match for a key anywhere
+//   in the blob. A credentials file can carry a leftover `mcpOAuth` entry (Claude
+//   Code writes it ahead of `claudeAiOauth`, same ordering BUG-582 already found)
+//   with its own non-empty `accessToken`/`refreshToken` — so a blanked-out session
+//   (`claudeAiOauth.accessToken: ""`) read as usable because the MCP entry's tokens
+//   matched first, defeating the exact BUG-483 guard this function exists to provide.
+// Pitfall: don't re-derive a second scoped lookup here — `session_token()` is the
+//   one function in this crate that already names "the session's own token" correctly;
+//   any future caller needing a session field should call it too, not scan the text.
 #[ must_use ]
 #[ inline ]
 pub fn credentials_usable( creds_json : &str ) -> bool
 {
-  parse_string_field( creds_json, "accessToken" ).is_some_and( |t| !t.is_empty() )
-  && parse_string_field( creds_json, "refreshToken" ).is_some_and( |t| !t.is_empty() )
+  super::session_token( creds_json, "accessToken" ).is_some()
+  && super::session_token( creds_json, "refreshToken" ).is_some()
 }
 
 /// Read the session's own `accessToken` from a credential JSON file (BUG-582: [`super::session_token`]).

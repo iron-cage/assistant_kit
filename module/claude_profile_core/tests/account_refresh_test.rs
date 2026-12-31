@@ -37,6 +37,7 @@
 //! | `mre_bug483_refresh_write_back_must_guard_blank_credentials` | bug_reproducer(BUG-483) | grep refresh.rs: `fn credentials_usable(` exists; ≥2 non-comment call sites; `Fix(BUG-483)` at ≥2 sites | guard present in both write-back branches |
 //! | `bug483_credentials_usable_accepts_non_blank_pair` | behavioral | `credentials_usable` with both tokens non-empty (flat + nested `claudeAiOauth` shapes) | `true` |
 //! | `bug483_credentials_usable_rejects_blank_or_missing_tokens` | behavioral | `credentials_usable` with the logged-out sandbox shape, each token blank/missing individually, and degenerate inputs | `false` for all |
+//! | `bug_reproducer_624_credentials_usable_mcp_oauth_entry_masks_blanked_session` | bug_reproducer(BUG-624) | `credentials_usable` with a non-empty `mcpOAuth` entry ahead of a blanked `claudeAiOauth` entry | `false` |
 //!
 //! ## Pitfall: Consumer Feature Activation
 //!
@@ -1072,8 +1073,8 @@ fn mre_bug483_refresh_write_back_must_guard_blank_credentials()
 /// BUG-483 companion: `credentials_usable` accepts payloads with both tokens non-empty.
 ///
 /// Covers the flat shape and the real store shape (tokens nested under
-/// `claudeAiOauth`) — `parse_string_field` scans the whole blob, so nesting must
-/// not affect the verdict.
+/// `claudeAiOauth`) — `session_token()` (BUG-624) scopes the lookup to that entry,
+/// or the top-level object when it's absent, so both shapes must verify correctly.
 #[ cfg( feature = "enabled" ) ]
 #[ test ]
 fn bug483_credentials_usable_accepts_non_blank_pair()
@@ -1108,4 +1109,31 @@ fn bug483_credentials_usable_rejects_blank_or_missing_tokens()
   // Degenerate inputs.
   assert!( !account::credentials_usable( "{}" ) );
   assert!( !account::credentials_usable( "" ) );
+}
+
+#[ cfg( feature = "enabled" ) ]
+#[ test ]
+// test_kind: bug_reproducer(BUG-624)
+// Root Cause: `credentials_usable()` read tokens via the unscoped `parse_string_field`
+//   text scan, which matches the first occurrence of a key anywhere in the blob. Claude
+//   Code writes a leftover `mcpOAuth` entry ahead of `claudeAiOauth` (same ordering
+//   BUG-582 already found), so a blanked session (`claudeAiOauth.accessToken: ""`)
+//   behind a still-populated `mcpOAuth` entry read as usable — the MCP entry's own
+//   non-empty tokens matched first.
+// Why Not Caught: `bug483_credentials_usable_rejects_blank_or_missing_tokens` covers the
+//   exact logged-out `claudeAiOauth` shape, but never with a sibling `mcpOAuth` entry
+//   present — the one case where "first textual match" and "the session's own token"
+//   diverge.
+// Fix Applied: `credentials_usable()` now calls `session_token()` (BUG-582's own
+//   `claudeAiOauth`-scoped lookup) for both fields instead of `parse_string_field`.
+// Prevention: asserts `false` for a blob carrying a non-empty `mcpOAuth` entry ahead of
+//   a blanked `claudeAiOauth` entry — must keep failing for any regression back to an
+//   unscoped lookup.
+// Pitfall: a credentials file holding more than one OAuth entry must always be read by
+//   naming the entry, never by scanning the raw text for a field name.
+fn bug_reproducer_624_credentials_usable_mcp_oauth_entry_masks_blanked_session()
+{
+  assert!( !account::credentials_usable(
+    r#"{"mcpOAuth":{"srv":{"accessToken":"mcp-at","refreshToken":"mcp-rt"}},"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"scopes":[],"subscriptionType":""}}"#
+  ), "credentials_usable() must reject a blanked claudeAiOauth session even when a leftover mcpOAuth entry's own non-empty tokens appear earlier in the text" );
 }

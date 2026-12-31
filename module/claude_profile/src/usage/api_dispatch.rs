@@ -7,14 +7,15 @@
 use unilang::data::{ ErrorCode, ErrorData, OutputData };
 use unilang::semantic::VerifiedCommand;
 use unilang::types::Value;
-use crate::commands::cmd_args::{ is_dry, resolve_account_name, io_err_to_error_data };
-use claude_profile_core::account::trace_ts;
+use crate::commands::cmd_args::{ is_dry, resolve_account_name };
 
 // ── Private helpers ────────────────────────────────────────────────────────────
 
 /// Inner body of the `assignee::` dispatch — sentinel expansion done by caller.
 ///
 /// `av` is the sanitised, sentinel-expanded `USER@MACHINE` string.
+// Fix(BUG-630): delegate to the shared `owner_dispatch::assignee_dispatch`, used
+//   identically by `.accounts` — see that function's own Fix(BUG-630) doc comment.
 fn dispatch_assignee_param(
   av               : String,
   cmd              : &VerifiedCommand,
@@ -22,111 +23,15 @@ fn dispatch_assignee_param(
   credential_store : &std::path::Path,
 ) -> Result< Option< OutputData >, ErrorData >
 {
-  let san = | s : &str | -> String
-  {
-    s.chars()
-      .map( | c | if c.is_alphanumeric() || c == '-' || c == '.' { c } else { '_' } )
-      .collect()
-  };
-  let ( usr_raw, mch_raw ) = av.split_once( '@' ).ok_or_else( || ErrorData::new(
-    ErrorCode::ArgumentTypeMismatch,
-    "assignee:: must be USER@MACHINE format (no '@' found) — or use assignee::0 for current machine".to_string(),
-  ) )?;
-  if usr_raw.is_empty()
-  {
-    return Err( ErrorData::new(
-      ErrorCode::ArgumentTypeMismatch,
-      "assignee:: user component (left of '@') must not be empty".to_string(),
-    ) );
-  }
-  if mch_raw.is_empty()
-  {
-    return Err( ErrorData::new(
-      ErrorCode::ArgumentTypeMismatch,
-      "assignee:: machine component (right of '@') must not be empty".to_string(),
-    ) );
-  }
-  let su      = san( usr_raw );
-  let sm      = san( mch_raw );
-  let marker  = format!( "_active_{sm}_{su}" );
-  let display = format!( "{su}@{sm}" );
-
   let raw_name = match cmd.arguments.get( "name" )
   {
     Some( Value::String( s ) ) => s.clone(),
     _ => String::new(),
   };
-  let name_arg = if raw_name.is_empty()
-  {
-    raw_name.clone()
-  }
-  else
-  {
-    resolve_account_name( &raw_name, credential_store )?
-  };
-
-  if !name_arg.is_empty()
-  {
-    // Assign: write marker pointing to name_arg.
-    let cred_path = credential_store.join( format!( "{name_arg}.credentials.json" ) );
-    if !cred_path.exists()
-    {
-      // Fix(BUG-342): name the source parameter in the error message.
-      // Root cause: name_arg derives exclusively from name:: (via resolve_account_name()),
-      // never from assignee::'s own value, but the message named only the failing value with
-      // no indication of which parameter supplied it — ambiguous when both are present.
-      // Pitfall: do not infer the source from whichever param is textually closer to the
-      // error site — name_arg's provenance is fixed (always name::), so the annotation is a
-      // constant string, not a runtime branch.
-      return Err( ErrorData::new(
-        ErrorCode::ArgumentTypeMismatch,
-        format!( "account '{name_arg}' (from name::) not found in credential store" ),
-      ) );
-    }
-    // G9: Claim-lock guard — locked accounts cannot become the assignee:: target.
-    // force::1 bypasses the guard (Feature 070 AC-04).
-    let force = crate::output::parse_int_flag( cmd, "force", 0 )? != 0;
-    if !force && claude_profile_core::account::read_claim_lock( credential_store, &name_arg )
-    {
-      return Err( ErrorData::new(
-        ErrorCode::ArgumentTypeMismatch,
-        format!( "claim-lock violation: {name_arg} is claim-locked" ),
-      ) );
-    }
-    if is_dry( cmd )
-    {
-      return Ok( Some( OutputData::new(
-        format!( "[dry-run] would assign {name_arg} for {display}  \u{2192}  {marker}\n" ),
-        "text",
-      ) ) );
-    }
-    std::fs::write( credential_store.join( &marker ), name_arg.as_bytes() )
-      .map_err( | e | io_err_to_error_data( &e, "usage assignee" ) )?;
-    if trace { eprintln!( "{}usage assignee  write marker: {marker}  →  {name_arg}", trace_ts() ) }
-    return Ok( Some( OutputData::new(
-      format!( "assigned {name_arg} for {display}  \u{2192}  {marker}\n" ),
-      "text",
-    ) ) );
-  }
-  // Unassign: clear the marker file.
-  if is_dry( cmd )
-  {
-    return Ok( Some( OutputData::new(
-      format!( "[dry-run] would unassign {display}  \u{2192}  {marker} cleared\n" ),
-      "text",
-    ) ) );
-  }
-  let marker_path = credential_store.join( &marker );
-  if marker_path.exists()
-  {
-    std::fs::remove_file( &marker_path )
-      .map_err( | e | io_err_to_error_data( &e, "usage assignee unassign" ) )?;
-  }
-  if trace { eprintln!( "{}usage assignee  cleared marker: {marker}", trace_ts() ) }
-  Ok( Some( OutputData::new(
-    format!( "unassigned {display}  \u{2192}  {marker} cleared\n" ),
-    "text",
-  ) ) )
+  let force = crate::output::parse_int_flag( cmd, "force", 0 )? != 0;
+  crate::owner_dispatch::assignee_dispatch(
+    trace, force, is_dry( cmd ), &av, &raw_name, credential_store, "usage",
+  ).map( Some )
 }
 
 // ── Public interface ───────────────────────────────────────────────────────────

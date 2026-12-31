@@ -61,6 +61,8 @@
 //! | aa14 | `aa14_unassign_absent_marker_is_noop` | — | unassign when marker absent → exit 0, stdout `unassigned` | P |
 //! | aa15 | `aa15_ambiguous_prefix_exits_1` | — | `name::alice` when two alice-accounts → exit 1 ambiguous | N |
 //! | aa16 | `aa16_exact_local_part_beats_prefix_ambiguity` | — | `name::i1` when `i1@host` + `i11@host` → resolves to `i1@host` | P |
+//! | BUG-630a | `bug630a_assignee_comma_list_name_rejected` | — | `assignee::... name::a,b` → exit 1, dedicated comma-list error, no marker written (BUG-630) | N |
+//! | BUG-630b | `bug630b_assignee_comma_list_name_usage_rejected` | — | Same as BUG-630a via `.usage` — shared `assignee_dispatch()` fix (BUG-630) | N |
 
 use crate::cli_runner::{ run_cs_with_env, stdout, stderr, assert_exit, write_account, write_account_owner };
 use tempfile::TempDir;
@@ -1128,4 +1130,100 @@ fn aa16_exact_local_part_beats_prefix_ambiguity()
   let store   = credential_store( dir.path() );
   let content = std::fs::read_to_string( store.join( DEFAULT_MARKER ) ).unwrap();
   assert_eq!( content.trim(), "i1@host", "exact local-part must resolve to i1@host, not i11@host" );
+}
+
+// ── BUG-630: comma-list name:: rejected identically on both surfaces ───────────
+
+// test_kind: bug_reproducer(BUG-630)
+/// BUG-630a — `.accounts assignee::... name::a,b` is rejected with a clear,
+/// dedicated error instead of silently misinterpreting the comma-list as one
+/// literal (nonexistent) account name.
+///
+/// ## Fix Documentation — BUG-630
+///
+/// - **Root Cause:** `.accounts`' own `name::` resolution defers a comma-list
+///   (`name_arg = raw_name.clone()`, unresolved) specifically so the unrelated
+///   `owner::` batch path can split it later — but the `assignee::` branch read
+///   that same deferred, still-comma-joined `name_arg` as if it were one literal
+///   account name, so `credential_store.join("a,b.credentials.json")` always
+///   missed and returned a misleading "not found" error.
+/// - **Why Not Caught:** No existing test passed a comma-list `name::` together
+///   with `assignee::` — Feature 065's own matrix covers single-name and absent-name
+///   forms only; the comma-list form is `owner::`-specific territory that nothing
+///   cross-checked against `assignee::`.
+/// - **Fix Applied:** `assignee::` now routes through the shared
+///   `owner_dispatch::assignee_dispatch()` (used identically by `.usage`), which
+///   rejects a comma-separated `name::` up front with a dedicated error —
+///   `assignee::` writes one marker file per `USER@MACHINE` identity, so a
+///   multi-target comma-list has no sound meaning here (unlike `owner::`, where
+///   each account independently gets its own field).
+/// - **Prevention:** This test and its `.usage` twin (BUG-630b) each assert the
+///   error text names the comma-list restriction, not a generic "not found", and
+///   that no marker file is written.
+/// - **Pitfall:** Do not "fix" this by making `assignee::` support comma-lists —
+///   the last name in the list would silently overwrite every earlier one's
+///   marker write with no indication anything was skipped.
+///
+/// ## Assert
+/// `.accounts assignee::... name::alice@corp.com,bob@corp.com` exits 1, stderr
+/// names the comma-list restriction, and no marker file is written.
+#[ test ]
+fn bug630a_assignee_comma_list_name_rejected()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  let env  = test_env( home );
+  let refs : Vec< ( &str, &str ) > = env.iter().map( | ( k, v ) | ( *k, *v ) ).collect();
+
+  write_account( dir.path(), "alice@corp.com", "max", "tier4", 9_999_999_999_999, false );
+  write_account( dir.path(), "bob@corp.com",   "max", "tier4", 9_999_999_999_999, false );
+
+  let out = run_cs_with_env(
+    &[ ".accounts", &format!( "assignee::{ASSIGNEE_CURRENT}" ), "name::alice@corp.com,bob@corp.com" ],
+    &refs,
+  );
+  assert_exit( &out, 1 );
+
+  let store = credential_store( dir.path() );
+  assert_eq!( active_marker_count( &store ), 0, "BUG-630: no marker file must be written for a rejected comma-list" );
+
+  let err_text = stderr( &out );
+  assert!(
+    err_text.contains( "comma" ),
+    "BUG-630: stderr must name the comma-list restriction, not a generic not-found error; got: {err_text}",
+  );
+}
+
+// test_kind: bug_reproducer(BUG-630)
+/// BUG-630b — `.usage assignee::... name::a,b` rejected identically to `.accounts`
+/// BUG-630a above — `api_dispatch.rs`'s call site shares the same fix.
+///
+/// ## Assert
+/// `.usage assignee::... name::alice@corp.com,bob@corp.com` exits 1, stderr names
+/// the comma-list restriction, and no marker file is written.
+#[ test ]
+fn bug630b_assignee_comma_list_name_usage_rejected()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  let env  = test_env( home );
+  let refs : Vec< ( &str, &str ) > = env.iter().map( | ( k, v ) | ( *k, *v ) ).collect();
+
+  write_account( dir.path(), "alice@corp.com", "max", "tier4", 9_999_999_999_999, false );
+  write_account( dir.path(), "bob@corp.com",   "max", "tier4", 9_999_999_999_999, false );
+
+  let out = run_cs_with_env(
+    &[ ".usage", &format!( "assignee::{ASSIGNEE_CURRENT}" ), "name::alice@corp.com,bob@corp.com" ],
+    &refs,
+  );
+  assert_exit( &out, 1 );
+
+  let store = credential_store( dir.path() );
+  assert_eq!( active_marker_count( &store ), 0, "BUG-630: no marker file must be written for a rejected comma-list" );
+
+  let err_text = stderr( &out );
+  assert!(
+    err_text.contains( "comma" ),
+    "BUG-630: .usage stderr must name the comma-list restriction, not a generic not-found error; got: {err_text}",
+  );
 }

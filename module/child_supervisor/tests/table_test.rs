@@ -33,6 +33,7 @@
 //! | tab17 | `take_exited` with one dead among two live | Only the dead one comes back, ordered |
 //! | tab18 | `remove_if`, true predicate, N real racing threads | Exactly one winner, the rest see `None` |
 //! | tab19 | `remove_if`, false predicate, N real racing threads | Zero winners; the session survives |
+//! | tab20 | `adopt` with the reader already taken | `Err( ReaderTaken )`; the child is killed and reaped, not leaked (`bug_reproducer(BUG-629)`) |
 //!
 //! Wire-shape coverage — whether a `SessionSummary` built from this table's
 //! accessors actually matches the hosted session (`session_id`, pid, cwd) — lives
@@ -535,4 +536,68 @@ fn tab19_remove_if_false_predicate_never_removes()
   let mut guard = table.lock().expect( "poisoned" );
   assert_eq!( guard.len(), 1, "the session should still be hosted" );
   drain( &mut guard );
+}
+
+/// tab20: `adopt` must not leak the child it refuses to host.
+///
+/// # Root Cause
+/// `adopt`'s `ReaderTaken` early return (`pty.take_reader().ok_or(...)?`) dropped
+/// `pty` — including the live `std::process::Child` it owns — without killing or
+/// reaping it. `Child::drop` does neither, so the real OS process was leaked as an
+/// orphan, or a permanently-unreaped zombie once its last pty descriptor closed
+/// elsewhere.
+///
+/// # Why Not Caught
+/// No existing test ever exercised the `ReaderTaken` path at all — every other
+/// test's `pty` reaches `adopt` with its reader still present. This precondition
+/// has to be forced deliberately, by taking the reader before calling `adopt`.
+///
+/// # Fix Applied
+/// On the `ReaderTaken` path, `adopt` now calls `pty.kill()` (safe even though
+/// another reader is held elsewhere — see `Fix(BUG-629)` in `table.rs`) and polls
+/// `try_wait()` briefly to reap it before returning the error.
+///
+/// # Prevention
+/// Forces the exact precondition (take the reader first, so `adopt` itself sees
+/// `None`), confirms `adopt` still reports `ReaderTaken`, then polls `/proc/<pid>`
+/// for the child's disappearance — a reaped process's `/proc` entry is gone; a
+/// leaked one (orphan or zombie) is not.
+///
+/// # Pitfall
+/// A `Child` dropped while still alive is a silent leak with no panic, no error,
+/// and no test failure unless something explicitly checks `/proc` afterward —
+/// the normal test suite would never notice this on its own.
+#[ test ]
+fn tab20_adopt_reader_taken_kills_and_reaps_instead_of_leaking()
+{
+  let dir = tempfile::tempdir().expect( "cannot create temp dir" );
+  let config = SessionConfig::new( "cat" ).cwd( dir.path() );
+  let mut pty = PtySession::spawn( &config ).expect( "spawn failed" );
+  let pid = pty.pid();
+
+  // Force the precondition `adopt` must defend against: something else already
+  // took the reader.
+  let _reader = pty.take_reader().expect( "reader should be present on a fresh session" );
+
+  match HostedSession::adopt( "conv-leak", dir.path(), pty )
+  {
+    Err( Error::ReaderTaken ) => {},
+    Err( other ) => panic!( "expected ReaderTaken, got {other:?}" ),
+    Ok( _ ) => panic!( "adopt should have refused a pty whose reader was already taken" ),
+  }
+
+  let deadline = Instant::now() + TEST_TIMEOUT;
+  let proc_path = format!( "/proc/{pid}" );
+  loop
+  {
+    if !Path::new( &proc_path ).exists()
+    {
+      return;
+    }
+    assert!(
+      Instant::now() < deadline,
+      "BUG-629: child pid {pid} was never reaped after adopt()'s ReaderTaken path",
+    );
+    std::thread::sleep( Duration::from_millis( 10 ) );
+  }
 }

@@ -15,11 +15,17 @@ claude_runner_core must satisfy all of the following constraints simultaneously.
 
 #### NFR-1: Minimal Dependencies
 
-claude_runner_core depends only on:
-- `error_tools` (workspace crate, optional, feature-gated)
-- Rust standard library
+**Fix(BUG-628):** this section originally claimed zero crates.io dependencies and no workspace-crate dependencies beyond `error_tools` — true at the crate's `init` commit, but the dependency footprint has since grown deliberately as features were added. The constraint below reflects the current, intentional footprint rather than the original zero-dependency ideal.
 
-**Zero** direct crates.io dependencies are permitted. No other workspace crates may be listed as dependencies.
+claude_runner_core's actual dependencies (`Cargo.toml`):
+- `claude_core` (workspace crate, **non-optional**) — shared process/path primitives used throughout the crate.
+- `tempfile` (crates.io, **non-optional**) — backs `create_isolated_home()`'s random-suffixed, permission-hardened temp-HOME creation (see `docs/feature/004_run_isolated.md`, BUG-627).
+- `error_tools` (crates.io, optional, feature-gated under `enabled`) — as originally documented.
+- `serde` / `serde_json` (crates.io, optional, feature-gated under `enabled`) — structured JSON handling for the control protocol / session data.
+- `claude_storage_core` (workspace crate, optional, feature-gated under `ps_table` only) — session-table data for `render_active_sessions_table`.
+- `data_fmt` (crates.io, optional, feature-gated under `ps_table` only) — table-rendering helpers for process listings, deliberately kept out of `enabled` so plain consumers never pull it in (see `Cargo.toml`'s own comment on this line).
+
+No dependency beyond this list may be added without updating this invariant. Any new optional dependency must be feature-gated (never unconditionally pulled into `default`/`enabled` unless genuinely needed by every consumer).
 
 The `enabled` feature must activate both `"error_tools/enabled"` and `"error_tools/error_untyped"`. Without explicit propagation, `error_tools::Result` and `error_tools::Error` (from anyhow) are unavailable, causing compile failure. This is required because `error_tools` is published with `default-features = false`.
 
@@ -55,12 +61,17 @@ Their absence is proven by compile-time absence and verified by `tests/verificat
 
 #### NFR-7: Feature Flag Structure
 
-`Cargo.toml` must declare exactly:
+**Fix(BUG-628):** this section's `enabled` list and feature count are stale — corrected below to match `Cargo.toml`.
+
+`Cargo.toml` must declare exactly these 4 features:
 ```
-default = ["enabled"]
-full    = ["enabled"]
-enabled = ["dep:error_tools", "error_tools/enabled", "error_tools/error_untyped"]
+default  = ["enabled"]
+full     = ["enabled"]
+enabled  = ["dep:error_tools", "error_tools/enabled", "error_tools/error_untyped", "dep:serde", "dep:serde_json"]
+ps_table = ["dep:data_fmt", "data_fmt/enabled", "data_fmt/terminal_size", "dep:claude_storage_core", "claude_storage_core/enabled"]
 ```
+
+`ps_table` is additive, opt-in, and deliberately excluded from `enabled`/`default`/`full` — it exists so process-listing table rendering (`render_ps_table`, `render_active_sessions_table`) is available to consumers that want it without forcing `data_fmt`/`claude_storage_core` onto every consumer of the crate's core execution API.
 
 This structure follows the assistant workspace standard and ensures correct error type availability.
 

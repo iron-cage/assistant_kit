@@ -31,6 +31,17 @@ const SHUTDOWN_GRACE : Duration = Duration::from_secs( 5 );
 /// How often the shutdown path re-checks whether the child has exited.
 const SHUTDOWN_POLL : Duration = Duration::from_millis( 20 );
 
+/// How many times `adopt`'s `ReaderTaken` cleanup polls for the reap of a child it
+/// just `SIGKILL`ed, before giving up and letting it go.
+///
+/// Unlike [`SHUTDOWN_GRACE`], there is no civilized exit to wait for here — the
+/// child is already killed, so this only covers ordinary kernel scheduling
+/// variance before `waitpid` reports it. 50 × 10ms = 500ms is generous for that.
+const REAP_POLL_ATTEMPTS : u32 = 50;
+
+/// Interval between reap polls in `adopt`'s `ReaderTaken` cleanup.
+const REAP_POLL_INTERVAL : Duration = Duration::from_millis( 10 );
+
 /// One session hosted by the supervisor.
 ///
 /// Fields are private because two of them have an invariant between them: the
@@ -58,7 +69,9 @@ impl HostedSession
   ///
   /// Returns [`Error::ReaderTaken`] if something has already taken the session's
   /// reader — without it there is no way to drain the master, and an undrained
-  /// master stalls the child as soon as the kernel's buffer fills.
+  /// master stalls the child as soon as the kernel's buffer fills. On this path
+  /// `pty`'s child is killed and reaped before returning — see `Fix(BUG-629)`
+  /// below for why the rejection itself must not leak the process it refuses.
   #[ inline ]
   pub fn adopt
   (
@@ -68,7 +81,38 @@ impl HostedSession
   )
   -> Result< Self >
   {
-    let reader = pty.take_reader().ok_or( Error::ReaderTaken )?;
+    // Fix(BUG-629): kill and reap `pty`'s child before returning `ReaderTaken`,
+    //   instead of letting the early-return `?` drop `pty` (and the live child it
+    //   owns) in place.
+    // Root cause: `std::process::Child`'s `Drop` does not kill or `wait()` — a
+    //   dropped-while-live `Child` becomes an orphan, or a permanently-unreaped
+    //   zombie once its last pty descriptor elsewhere closes. This directly
+    //   contradicted this same function's own stated rationale for the error
+    //   ("refusing to host is better than hosting one that will silently wedge")
+    //   by introducing a worse failure — a leaked real OS process — on the refusal
+    //   path itself, in a crate whose whole purpose is correct child-process
+    //   lifecycle management.
+    // Pitfall: do not call `pty.shutdown()` here instead of `pty.kill()` —
+    //   `shutdown()` closes this session's own master descriptors and then blocks
+    //   on `child.wait()`, but the fourth descriptor (the reader some OTHER caller
+    //   already holds, which is exactly why we're on this path) is not ours to
+    //   close, so `shutdown()` would block indefinitely waiting for that other
+    //   holder to drop it. `kill()` has no such dependency — per its own doc, it
+    //   is "the only way out of the deadlock that reader creates," closing the
+    //   slave from the child's side regardless of what any reader-holder does.
+    let Some( reader ) = pty.take_reader() else
+    {
+      let _ = pty.kill();
+      for _ in 0 .. REAP_POLL_ATTEMPTS
+      {
+        if matches!( pty.try_wait(), Ok( Some( _ ) ) )
+        {
+          break;
+        }
+        std::thread::sleep( REAP_POLL_INTERVAL );
+      }
+      return Err( Error::ReaderTaken );
+    };
     Ok( Self
     {
       session_id : session_id.into(),

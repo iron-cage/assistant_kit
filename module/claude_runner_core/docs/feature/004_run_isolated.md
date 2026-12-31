@@ -76,7 +76,9 @@ pub fn run_isolated(
 **Algorithm:**
 
 ```
-1.  create temp dir: {tmp_dir}/claude_isolated_{pid}
+1.  create temp dir: random-suffixed `{tmp_dir}/claude_isolated_<random>` via `tempfile::Builder`
+    (owner-only 0700 permissions applied at mkdir time on Unix; creation fails rather than
+    reusing a pre-existing path — Fix(audit-predictable-isolated-home), see BUG-627)
     on failure → RunnerError::TempDirFailed
 2.  write credentials_json to <temp>/.claude/.credentials.json
     on write failure → cleanup temp, return RunnerError::Io
@@ -123,13 +125,15 @@ pub fn run_isolated(
 The temp directory structure is:
 
 ```
-{tmp}/claude_isolated_{pid}/
+{tmp}/claude_isolated_<random>/     ← random suffix via tempfile::Builder, NOT the PID
   .claude/
     .credentials.json     ← credentials_json written here
     CLAUDE.md             ← minimal instruction file: respond immediately, no extended thinking
 ```
 
-`HOME` is set to `{tmp}/claude_isolated_{pid}`. Other env vars are inherited. The subprocess sees a fresh `~/.claude/.credentials.json` with the provided credentials and a `CLAUDE.md` that instructs it to respond immediately without extended thinking — preventing timeout on keep-alive `--print .` prompts. No other `~/.claude/` files are present (no `settings.json`, no session state). Isolated subprocesses keep the default chrome setting active — user tasks may invoke browser tools. Chrome suppression (`--no-chrome`) applies only to credential-refresh subprocesses (`clr refresh`), where browser access is never needed.
+**Fix(BUG-627):** this section previously documented a PID-derived path (`{tmp}/claude_isolated_{pid}`) — predictable, and vulnerable to a pre-creation race another local user could win. `create_isolated_home()` (`src/isolated.rs`) was already fixed to use `tempfile::Builder` (random suffix, owner-only 0700 on Unix, fails rather than reusing an existing path) under commit `48b09a11` (`Fix(audit-predictable-isolated-home)`); only this doc's description of the path shape was never updated to match.
+
+`HOME` is set to the random-suffixed `{tmp}/claude_isolated_<random>` directory `create_isolated_home()` creates — never a predictable, PID-derived path. Other env vars are inherited. The subprocess sees a fresh `~/.claude/.credentials.json` with the provided credentials and a `CLAUDE.md` that instructs it to respond immediately without extended thinking — preventing timeout on keep-alive `--print .` prompts. No other `~/.claude/` files are present (no `settings.json`, no session state). Isolated subprocesses keep the default chrome setting active — user tasks may invoke browser tools. Chrome suppression (`--no-chrome`) applies only to credential-refresh subprocesses (`clr refresh`), where browser access is never needed.
 
 **Credential change detection:**
 

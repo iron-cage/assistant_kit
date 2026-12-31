@@ -83,7 +83,43 @@ pub fn ps_routine( cmd : VerifiedCommand, _ctx : ExecutionContext ) -> Result< O
 /// MUST NOT be called from guard routines, install routines, or any scheduled path.
 ///
 /// `force == true` → immediate SIGKILL; `force == false` → SIGTERM first, then
-/// SIGKILL any survivors after a 2-second grace period.
+/// SIGKILL any survivors after a 2-second grace period. Either way, only PIDs in
+/// `procs` are ever signalled — a bystander this call was never asked to touch
+/// is never signalled, regardless of what else is running.
+// Fix(BUG-625): scope the post-grace-period SIGKILL to `procs` (the PIDs this
+//   call was actually asked to kill), not every Claude Code process found by a
+//   fresh, unfiltered `find_claude_processes()` rescan.
+// Root cause: the non-force branch's SIGKILL step used the rescan's full result
+//   directly as the kill list. For a `pid::`-targeted kill, `procs` names one PID,
+//   but the rescan returns every running Claude Code process on the machine —
+//   including unrelated bystanders, and any brand-new process that started during
+//   the 2s grace window and so never received SIGTERM at all — and all of them
+//   were SIGKILL'd.
+// Pitfall: don't swap the rescan for a different unfiltered scan — intersect its
+//   result with `procs`' own PIDs, the set this call was actually asked to kill.
+//
+// Fix(BUG-626): a mop-up SIGKILL failure (this step only) is no longer reported
+//   as a command failure.
+// Root cause: this step's only job is finishing off stragglers that didn't
+//   respond to SIGTERM within the grace period — by far the most common reason
+//   it fails is that the target already exited FROM that SIGTERM, which is
+//   success, not error. `send_sigkill` shells out to the real `kill` binary via
+//   `claude_core::process::run_kill`, which reports only a generic exit-status
+//   failure with no captured stderr — "no such process" is indistinguishable
+//   from a genuine permission/other error at this call's own level — so this
+//   overwhelmingly-benign, expected outcome was surfaced as a hard
+//   `InternalError`, despite a stale doc comment above `ps_kill_routine`
+//   (originally written for `Fix(BUG-007)`) claiming an ESRCH-shaped race was
+//   already filtered out.
+// Pitfall: this does NOT relax the PRIMARY SIGTERM/SIGKILL attempt above (the
+//   one against a directly user-named target) — that one stays a hard error per
+//   `Fix(BUG-007)`'s own intent (don't silently swallow a real EPERM/other
+//   failure on the single signal the user explicitly asked for). Only the
+//   secondary mop-up attempt, whose entire purpose is tolerating "might already
+//   be gone," is relaxed. Don't try to detect "no such process" specifically
+//   from `kill`'s exit status/stderr text instead — that's locale/coreutils-
+//   version-fragile and would require changing `claude_core::process::run_kill`
+//   (shared by other crates), out of this fix's scope.
 fn send_kill_signals( procs : &[ ProcessInfo ], force : bool ) -> Result< (), ErrorData >
 {
   if force
@@ -110,15 +146,16 @@ fn send_kill_signals( procs : &[ ProcessInfo ], force : bool ) -> Result< (), Er
       return Err( ErrorData::new( ErrorCode::InternalError, format!( "SIGTERM failed: {}", failures.join( ", " ) ) ) );
     }
     std::thread::sleep( core::time::Duration::from_secs( 2 ) );
-    let survivors = find_claude_processes();
-    let mut kfailures = Vec::new();
-    for p in &survivors
+    // Fix(BUG-625) + Fix(BUG-626): mop up only `procs` ∩ `survivors`, and never
+    // let this step's own outcome fail the command — see the two doc comments
+    // above this function for why.
+    let survivors : std::collections::HashSet< u32 > = find_claude_processes().into_iter().map( | p | p.pid ).collect();
+    for p in procs
     {
-      if let Err( e ) = send_sigkill( p.pid ) { kfailures.push( format!( "PID {}: {e}", p.pid ) ); }
-    }
-    if !kfailures.is_empty()
-    {
-      return Err( ErrorData::new( ErrorCode::InternalError, format!( "SIGKILL failed: {}", kfailures.join( ", " ) ) ) );
+      if survivors.contains( &p.pid )
+      {
+        _ = send_sigkill( p.pid );
+      }
     }
   }
   Ok( () )
@@ -167,7 +204,12 @@ fn parse_pid_filter( cmd : &VerifiedCommand ) -> Result< Option< u32 >, ErrorDat
 /// Root cause: discarding the `Result` from signal functions hides every error
 ///   that does not manifest as a surviving process in the follow-up scan.
 /// Pitfall: ESRCH ("no such process") is a benign race — the process already
-///   exited — so collect all signal errors but filter ESRCH from final report.
+///   exited. This comment originally claimed ESRCH was "filtered from the final
+///   report," but no such filtering was ever implemented (`BUG-626`) — see
+///   `send_kill_signals`' own `Fix(BUG-626)` comment for how this is actually
+///   handled (the post-grace-period mop-up SIGKILL's own outcome no longer
+///   fails the command — that step's job is finishing off stragglers, and
+///   "already gone" is its expected common case, not an error).
 // Registered as a boxed unilang CommandRoutine (Box< dyn Fn >) — every call goes through
 // dynamic dispatch, so #[ inline ] could never apply at the call site.
 #[ allow( clippy::missing_inline_in_public_items ) ]

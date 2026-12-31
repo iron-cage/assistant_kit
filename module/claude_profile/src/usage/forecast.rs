@@ -152,7 +152,16 @@ pub fn burn_warnings(
     let entries = claude_profile_core::account::read_history( credential_store, &aq.name );
     let samples = h5_in_window_samples( &entries, now_secs );
     let Some( est ) = time_to_exhaustion( &samples, now_secs ) else { continue; };
-    if est.tte_secs < alert_within_min * 60
+    // Fix(BUG-631): boundary was exclusive (`<`), excluding an estimate landing on
+    //   exactly `alert_within_min` minutes.
+    // Root cause: the doc comment above promises "within `alert_within_min` minutes",
+    //   and ordinary usage of "within N minutes" includes the N-minute mark itself —
+    //   but the comparison used strict `<`, silently excluding exactly-on-the-boundary
+    //   estimates from the alert the doc comment says they should get.
+    // Pitfall: don't "fix" this by rounding `tte_secs`/`alert_within_min * 60` instead —
+    //   both are already exact integer seconds by the time they reach this comparison;
+    //   the inclusive bound is the correct fix, not a rounding adjustment.
+    if est.tte_secs <= alert_within_min * 60
     {
       let _ = writeln!(
         out,
