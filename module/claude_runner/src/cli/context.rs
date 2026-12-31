@@ -573,8 +573,9 @@ fn print_context_help() -> !
   println!( "  --table <NAME>       blocks | paths | layers | corrections | all (default). Repeatable." );
   println!( "  --format <FMT>       md | text | json — default: text on a terminal, md otherwise." );
   println!( "  --redact <LEVEL>     strict | paths | off — default: off on a terminal, strict otherwise." );
-  println!( "  --bands <SPEC>       Four ascending comma-separated byte thresholds, e.g." );
-  println!( "                       1000,5000,20000,100000. Default: the renderer's own bands." );
+  println!( "  --bands <SPEC>       Four comma-separated byte thresholds (sorted automatically" );
+  println!( "                       if not given in ascending order), e.g. 1000,5000,20000,100000." );
+  println!( "                       Default: the renderer's own bands." );
   println!();
   println!( "NOTES" );
   println!( "  Reads the session's own transcript file — works on an ended session exactly" );

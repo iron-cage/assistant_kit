@@ -337,12 +337,14 @@ fn render
 {
   let now = now_epoch_seconds();
 
+  let narrowed = narrow_window_by_index( window, options.index )?;
+
   // No trailing newline anywhere in here: the caller prints this through
   // `println!`, which supplies exactly one. Ending the string with `\n` too is
   // what produced the stray blank line at the bottom of every invocation.
-  let mut out = session_header( project_label, session_id, turns, window, now );
-
-  let narrowed = narrow_window_by_index( window, options.index )?;
+  // Fix(BUG-621): built from `narrowed`, not the pre-`index::` `window` — see
+  //   `session_header`'s own fix comment for why.
+  let mut out = session_header( project_label, session_id, turns, window, &narrowed, now );
 
   if narrowed.is_empty()
   {
@@ -437,25 +439,37 @@ fn render_turn_fields( turn : &Turn< '_ >, selector : &FieldSelector ) -> String
 }
 
 /// `claude_storage · feed0009 · turns 249-252 of 252 · last 3h ago`
+// Fix(BUG-621): takes `narrowed` (the post-`index::` result) instead of deriving
+//   span/recency from the pre-narrowing `window` alone. Root cause: the header
+//   used to report the whole `last::`-window's span and the window's own last
+//   turn's age even when `index::` narrowed what's actually rendered below it
+//   down to one different turn — e.g. `.tail last::20 index::5` showed "turns
+//   16-20 of 20 · last <turn 20's age>" while only turn 16 was printed.
+// Pitfall: `window.len()` (not `narrowed.len()`) must stay the divisor in the
+//   ordinal formula below — ordinals are positions in the *session*, and an
+//   offset is only meaningful relative to where `window` itself starts within
+//   `turns`; `narrowed` never changes that anchor, it only selects which of
+//   window's offsets survive.
 fn session_header
 (
   project_label : &str,
   session_id : &str,
   turns : &[ Turn< '_ > ],
   window : &[ Turn< '_ > ],
+  narrowed : &[ ( usize, &Turn< '_ > ) ],
   now : i64,
 ) -> String
 {
   let short_id = short_session_id( session_id );
 
-  let Some( last ) = window.last() else
+  let ( Some( &( first_offset, _ ) ), Some( &( last_offset, last_turn ) ) ) = ( narrowed.first(), narrowed.last() ) else
   {
     return color::muted( &format!( "{project_label} · {short_id} · no turns" ) );
   };
 
-  let first_ordinal = turns.len() - window.len() + 1;
-  let last_ordinal = turns.len();
-  let span = if window.len() == 1
+  let first_ordinal = turns.len() - window.len() + first_offset + 1;
+  let last_ordinal = turns.len() - window.len() + last_offset + 1;
+  let span = if narrowed.len() == 1
   {
     format!( "turn {last_ordinal} of {}", turns.len() )
   }
@@ -464,7 +478,7 @@ fn session_header
     format!( "turns {first_ordinal}-{last_ordinal} of {}", turns.len() )
   };
 
-  color::muted( &format!( "{project_label} · {short_id} · {span} · last {}", relative_time( last.timestamp(), now ) ) )
+  color::muted( &format!( "{project_label} · {short_id} · {span} · last {}", relative_time( last_turn.timestamp(), now ) ) )
 }
 
 /// Git-style short form of a session UUID, matching `.show`'s prefix lookup.

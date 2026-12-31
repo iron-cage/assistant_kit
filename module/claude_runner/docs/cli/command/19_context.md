@@ -88,28 +88,43 @@ clr context --format json > after.json
 
 ### Output
 
+Real output (`--redact off`) for a 4-block session — a mode change, a user turn, a
+file attachment, and the assistant turn answering it:
+
 ```
-Context Report · session 4f2c8a1e-... · 2.1.220
+Context Report · session 65000001-0000-4000-8000-000000000001 · 2.1.220
 Legend: bands=[256, 1024, 4096, 16384] redaction=off unit=bytes
 
-── Blocks · 4 rows · 612 bytes total ───────────────────────────
-#  SRC  FORCE  WEIGHT  BYTES  LABEL          CARRIES
-1  sys  fixed  ▂       128    mode:normal    —
-2  usr  fixed  ▃       96     user turn      —
-3  att  soft   ▅       312    file attach    /repo/module/example/src/lib.rs
-4  ast  soft   ▂       76     assistant      —
+─── Blocks · 4 rows · 445 bytes total ──────────────────────────────────────────────────────────
+#  SRC  FORCE     WEIGHT  BYTES  LABEL            CARRIES
+-  ---  --------  ------  -----  ---------------  ----------------------------------------------
+1  rem  data      ●○○○○   102    mode change      mode changed to normal
+2  usr  history   ●○○○○   86     M1 · user        user turn
+3  fn   evidence  ●○○○○   166    file attachment  file attached: /repo/module/example/src/lib.rs
+4  ast  live      ●○○○○   91     M2 · assistant   assistant turn
 
-── Paths · 1 rows ──────────────────────────────────────────────
+─── Paths · 1 rows ──────────────────────────────────
 ROW  KIND  STATE      PATH
-3    file  ✓ present  /repo/module/example/src/lib.rs
+---  ----  ---------  -------------------------------
+3    file  ❌ absent  /repo/module/example/src/lib.rs
 
-── Layers ───────────────────────────────────────────────────────
-LAYER  ROWS  BYTES  SHARE  WEIGHT
-system 1     128    20.9%  ▂
-user   2     96     15.7%  ▃
-attach 3     312    51.0%  ▅
-assist 4     76     12.4%  ▂
+─── Layers ─────────────────────────────
+LAYER         ROWS  BYTES  SHARE  WEIGHT
+------------  ----  -----  -----  ------
+Conversation  2,4   177    39.8%  ●○○○○
+Injected      1,3   268    60.2%  ●●○○○
 ```
+
+Notes on reading this: `usr`/`ast` both roll up into the single `Conversation`
+layer row (rows 2,4), and `rem`/`fn` both roll up into `Injected` (rows 1,3) —
+`Harness`/`Config` are omitted entirely because no block in this session used
+them (§ R4, `partition_layers` drops an empty layer rather than printing a zero
+row). Every `WEIGHT` glyph run is fixed-width (`●`/`○` ×5, filled left-to-right
+by band position) — never a single variable-width bar. `PATH` shows `❌ absent`
+because this fixture's referenced file was never created on disk; a path that
+does exist renders `🟢 loaded`, `🟡 evicted`, or `⚪ named` depending on whether
+its content made it into the context (see `Src`/`Force`/`Layer`/`PathState` in
+`claude_context_report_core/src/model.rs` for the full token vocabulary).
 
 `--format md` renders the same four sections as GitHub-flavoured Markdown headings
 plus pipe tables instead; `--format json` serialises the `ContextReport` model

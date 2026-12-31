@@ -7,7 +7,7 @@
 - **In Scope**: Parsing rules, canonical field vocabulary, valid/invalid values, error messages.
 - **Out of Scope**: Parameter usage (→ `param/`), command context (→ `command/`), exact rendered layout of projected fields (→ `../command/03_show.md`).
 
-**Purpose:** Attribute-projection selector for `.show`'s entry rendering — names which `Entry`/message attributes to print for each in-scope message, instead of the default chat-log content format. Introduced to satisfy "total control over formatting, projection and filtering" — every attribute the storage layer parses is addressable, individually or in any combination, via this type.
+**Purpose:** Attribute-projection selector for `.show`'s and `.tail`'s entry rendering — names which `Entry`/message attributes to print for each in-scope message, instead of the default chat-log content format. Introduced to satisfy "total control over formatting, projection and filtering" — every attribute the storage layer parses is addressable, individually or in any combination, via this type.
 
 **Fundamental Type:** Wrapper around a comma-separated list of field-name tokens (`Vec<String>` after validation)
 
@@ -56,16 +56,17 @@ Parse comma-separated string to Vec<FieldName> (case-insensitive per token):
 **Methods:**
 - `fields() -> Vec<&str>` — Canonical lowercase field names, in request order (or full-vocabulary order when `all` was given)
 
-**Commands:** [`.show`](../command/03_show.md)
+**Commands:** [`.show`](../command/03_show.md), [`.tail`](../command/12_tail.md)
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
 | 3 | [`.show`](../command/03_show.md) | `fields::` |
+| 12 | [`.tail`](../command/12_tail.md) | `fields::` |
 
 ### Referenced Parameters
 
 | # | Parameter | Commands |
 |---|-----------|----------|
-| 32 | [`fields::`](../param/32_fields.md) | 1 |
+| 32 | [`fields::`](../param/32_fields.md) | 2 |

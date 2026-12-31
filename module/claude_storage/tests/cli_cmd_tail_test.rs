@@ -1294,6 +1294,73 @@ fn int_27_index_zero_rejected()
   );
 }
 
+/// bug_reproducer(BUG-621): the session header must report the ordinal and
+/// recency of the turn `index::` actually narrowed to, not the pre-narrow
+/// `last::` window's own span and last turn.
+///
+/// # Root Cause
+/// `render()` built the session header from the raw `last::`-windowed `window`
+/// slice before `narrow_window_by_index()` ever ran, so `session_header()`
+/// always reported `window`'s own span (`"turns A-B of N"`) and `window`'s
+/// last turn's age — regardless of which single turn `index::` then narrowed
+/// the actually-rendered content down to.
+///
+/// # Why Not Caught
+/// INT-19 (`int_19_session_header_reports_provenance_and_span`) covers the
+/// header alone, with no `index::`. INT-25 (`int_25_index_counts_within_last_window`)
+/// covers `index::` alone, asserting only on which turn's *content* appears,
+/// never on the header text above it. No existing test combined the two, which
+/// is exactly where the two code paths (header built from `window`, content
+/// built from `narrowed`) diverged.
+///
+/// # Fix Applied
+/// `render()` now computes `narrowed` first and passes it into `session_header()`,
+/// which derives `first_ordinal`/`last_ordinal`/recency from `narrowed`'s own
+/// first/last `(offset, turn)` pairs instead of from `window` directly — the
+/// same `turns.len() - window.len() + offset + 1` formula `render()`'s own
+/// per-turn ordinal math already used.
+///
+/// # Prevention
+/// Builds 5 turns, windows to the last 3 (`last::3`) and narrows to the window's
+/// *first* turn (`index::1`, global turn 3 of 5) — a turn that is neither the
+/// window's nor the session's last. Asserts the header names turn 3, not turn 5.
+///
+/// # Pitfall
+/// Don't swap in `narrowed.len()` as the divisor in the ordinal formula — ordinals
+/// are positions within the whole session (`turns`), anchored by where `window`
+/// starts; `narrowed` only selects which of `window`'s own offsets survive, it
+/// never moves that anchor.
+#[ doc = "bug_reproducer(BUG-621)" ]
+#[ test ]
+fn bug621_header_reflects_index_narrowed_turn_not_window_last()
+{
+  let lines = vec!
+  [
+    assistant_entry( 1, "msg_one",   r#"[{"type":"text","text":"TURNONE"}]"# ),
+    assistant_entry( 2, "msg_two",   r#"[{"type":"text","text":"TURNTWO"}]"# ),
+    assistant_entry( 3, "msg_three", r#"[{"type":"text","text":"TURNTHREE"}]"# ),
+    assistant_entry( 4, "msg_four",  r#"[{"type":"text","text":"TURNFOUR"}]"# ),
+    assistant_entry( 5, "msg_five",  r#"[{"type":"text","text":"TURNFIVE"}]"# ),
+  ];
+
+  // last::3 windows to turns 3-5 of 5; index::1 narrows that window to its
+  // own first element — global turn 3, neither the window's nor session's last.
+  let out = tail_over( &lines, &[ "last::3", "index::1" ] );
+  let text = common::stdout( &out );
+  let header = text.lines().next().unwrap_or_default();
+
+  common::assert_exit( &out, 0 );
+  assert!( text.contains( "TURNTHREE" ), "BUG-621: narrowed turn 3 must be rendered:\n{text}" );
+  assert!(
+    header.contains( "turn 3 of 5" ),
+    "BUG-621: header must name the narrowed turn (3), not the window's last (5): {header}"
+  );
+  assert!(
+    !header.contains( "turn 5 of 5" ) && !header.contains( "turns 3-5" ),
+    "BUG-621: header must not report the pre-narrow window's own span: {header}"
+  );
+}
+
 /// INT-28: `fields::` alone projects every entry of every turn in the window,
 /// replacing `turn_block` rendering outright.
 ///
