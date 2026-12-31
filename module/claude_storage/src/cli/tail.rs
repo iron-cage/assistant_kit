@@ -338,6 +338,17 @@ fn render
   let now = now_epoch_seconds();
 
   let narrowed = narrow_window_by_index( window, options.index )?;
+  // Fix(BUG-621): ordinals baked into `shown` from `narrowed` (the post-`index::`
+  //   result), not derived from the pre-narrowing `window` alone. Root cause: the
+  //   header used to report the whole `last::`-window's span and the window's own
+  //   last turn's age even when `index::` narrowed what's actually rendered below
+  //   it down to one different turn — e.g. `.tail last::20 index::5` showed "turns
+  //   16-20 of 20 · last <turn 20's age>" while only turn 16 was printed.
+  // Pitfall: `window.len()` (not `narrowed.len()`) must stay the divisor below —
+  //   ordinals are positions in the *session*, and an offset is only meaningful
+  //   relative to where `window` itself starts within `turns`; narrowing `window`
+  //   down to `narrowed` never changes that anchor, it only selects which offsets
+  //   survive into `shown`.
   let base_ordinal = turns.len() - window.len();
   let shown : Vec< ( usize, &Turn< '_ > ) > = narrowed
     .iter()
@@ -444,7 +455,8 @@ fn render_turn_fields( turn : &Turn< '_ >, selector : &FieldSelector ) -> String
 /// pre-narrowing window, so the header can't claim turns that `index::`
 /// silently dropped (the defect an independent acceptance review caught:
 /// TSK-619's T01 requires "its correct global ordinal label", which the
-/// pre-narrowing version of this function never provided).
+/// pre-narrowing version of this function never provided; see `render`'s
+/// own `Fix(BUG-621)` comment for the root-cause trail).
 fn session_header
 (
   project_label : &str,
