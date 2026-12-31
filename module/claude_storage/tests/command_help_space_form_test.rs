@@ -33,36 +33,7 @@
 
 mod common;
 
-use std::io::Write;
-
-
-
-
-/// Run the binary in `--repl` mode with piped stdin, returning captured output.
-///
-/// Callers MUST end `input` with an explicit `"exit\n"`/`"quit\n"`/`"q\n"` line.
-/// `run_repl`'s read loop busy-spins on a closed stdin: `read_line` returns
-/// `Ok(0)` forever on EOF (never an `Err`), so an unterminated pipe hangs
-/// `wait_with_output()` forever rather than returning.
-fn repl_run( cmd : &mut std::process::Command, input : &str ) -> std::process::Output
-{
-  assert!(
-    input.ends_with( "exit\n" ) || input.ends_with( "quit\n" ) || input.ends_with( "q\n" ),
-    "repl_run input must end with an explicit exit command to avoid hanging on the REPL's EOF busy-loop; got: {input:?}"
-  );
-
-  let mut child = cmd
-    .arg( "--repl" )
-    .stdin( std::process::Stdio::piped() )
-    .stdout( std::process::Stdio::piped() )
-    .stderr( std::process::Stdio::piped() )
-    .spawn()
-    .unwrap();
-
-  child.stdin.take().unwrap().write_all( input.as_bytes() ).unwrap();
-
-  child.wait_with_output().unwrap()
-}
+use common::repl_run;
 
 /// T01: `clg .list help` one-shot is intercepted and renders `.list`'s styled
 /// detail help, byte-for-byte identical to `clg .list.help` (BUG-005).

@@ -40,30 +40,15 @@
 
 mod common;
 
-use std::fs;
-use std::path::PathBuf;
-
-/// Extract every top-level `- name: "..."` command declared in `unilang.commands.yaml`.
+/// Every top-level command name declared in `unilang.commands.yaml`.
 ///
-/// Deliberately matches only column-0 `- name:` lines, NOT `line.trim()`-first —
-/// each command's `arguments:` list nests its own per-command `- name:` param
-/// entries four spaces in (e.g. `.show` alone declares `session_id`, `type`,
-/// `detail`, ...). Trimming before matching treats every parameter name as a
-/// command name too, producing dozens of false "missing" entries even when the
-/// rendered help output is fully correct.
+/// `common::yaml_commands()` matches only column-0 `- name:` lines: trimming
+/// first would treat every nested parameter name (e.g. `.session.show`'s
+/// `session_id`, `scope`, `fields`, ...) as a command too, producing dozens of
+/// false "missing" entries even when the rendered help output is fully correct.
 fn get_command_names() -> Vec< String >
 {
-  let yaml_path = PathBuf::from( env!( "CARGO_MANIFEST_DIR" ) ).join( "unilang.commands.yaml" );
-  let yaml_content = fs::read_to_string( &yaml_path )
-    .unwrap_or_else( | e | panic!( "Failed to read {}: {e}", yaml_path.display() ) );
-
-  yaml_content
-    .lines()
-    .filter_map( | line |
-    {
-      line.strip_prefix( "- name:" ).map( | rest | rest.trim().trim_matches( '"' ).to_string() )
-    } )
-    .collect()
+  common::yaml_commands().into_iter().map( | ( name, _ ) | name ).collect()
 }
 
 /// Every command declared in `unilang.commands.yaml` must be named somewhere in

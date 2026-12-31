@@ -22,7 +22,6 @@
 mod storage;
 mod scope;
 mod status;
-mod list;
 mod show;
 mod count;
 mod search;
@@ -61,8 +60,7 @@ pub use storage::parse_project_parameter;
 pub use format::truncate_if_needed;
 pub use projects::{ Conversation, projects_routine };
 pub use status::status_routine;
-pub use list::list_routine;
-pub use show::show_routine;
+pub use show::{ project_show_routine, session_show_routine };
 pub use count::count_routine;
 pub use search::search_routine;
 pub use export::export_routine;

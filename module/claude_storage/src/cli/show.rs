@@ -1,4 +1,4 @@
-//! `.show` command — display session or project details.
+//! `.project.show` and `.session.show` — a project overview, or one session's entries.
 
 use core::fmt::Write as FmtWrite;
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
@@ -9,7 +9,7 @@ use super::field_selector::{ FieldSelector, format_entry_fields };
 use super::color;
 
 /// Display control flags for session output.
-// One bool per independent `.show` display toggle — they combine freely, so an enum would
+// One bool per independent `.session.show` display toggle — they combine freely, so an enum would
 // have to enumerate the product.
 #[ allow( clippy::struct_excessive_bools ) ]
 struct SessionDisplayOptions
@@ -21,28 +21,51 @@ struct SessionDisplayOptions
   index         : Option< usize >,
 }
 
-/// Show session or project details (location-aware)
+/// Show a project overview (`.project.show`): the project's summary block plus
+/// its most recently active session's trailing messages.
 ///
-/// Smart behavior based on parameters:
-/// - No parameters → Show current directory project (all sessions)
-/// - `session_id` only → Show that session in current project
-/// - project only → Show that project (all sessions)
-/// - Both parameters → Show that session in that project
+/// Shows the current directory's project, or the one `project::` names.
+/// `detail::sessions` appends every session's ID, entry count, and last timestamp.
 ///
 /// # Errors
 ///
-/// Returns error if parameter combinations are invalid, storage creation
-/// fails, or project/session loading fails.
-///
-/// # Panics
-///
-/// Does not panic — the `tail_count` conversion below is only reached after the
-/// negative-value branch already returned, so the value is always non-negative.
+/// Returns error if a parameter is invalid, storage creation fails, or the
+/// project cannot be loaded.
 #[ inline ]
-pub fn show_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
+pub fn project_show_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   -> core::result::Result< OutputData, ErrorData >
 {
-  let session_id_raw = cmd.get_string( "session_id" );
+  let ( fields, index ) = parse_projection( &cmd )?;
+  let tail_count = parse_tail_count( &cmd )?;
+  let show_sessions_detail = parse_detail( &cmd )?;
+
+  // Note: the show_entries-requires-session_id constraint (former Fix issue-001)
+  // is superseded by task 526's project-overview redesign — show_entries here
+  // controls raw-list rendering of the tail window (see
+  // docs/cli/command/03_project_show.md).
+  let show_entries = cmd.get_boolean( "show_entries" ).unwrap_or( false );
+
+  match cmd.get_string( "project" )
+  {
+    None => show_project_for_cwd_impl( tail_count, show_sessions_detail, show_entries, fields.as_ref(), index ),
+    Some( proj ) => show_project_impl( proj, tail_count, show_sessions_detail, show_entries, fields.as_ref(), index ),
+  }
+}
+
+/// Show one session's entries (`.session.show`).
+///
+/// Looks the session up in the project `project::` names; otherwise in the
+/// projects `scope::` (default `local`, the current directory's project)
+/// resolves from `path::`.
+///
+/// # Errors
+///
+/// Returns error if `session_id` is blank, a parameter is invalid, storage
+/// creation fails, or the session cannot be found.
+#[ inline ]
+pub fn session_show_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
+  -> core::result::Result< OutputData, ErrorData >
+{
   // Fix(issue-030): Reject whitespace-only session_id values.
   //
   // Root cause: cli_main.rs quotes argv values containing spaces before joining into the
@@ -51,50 +74,13 @@ pub fn show_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   // the prior implicit empty-check that relied on the REPL splitting spaces away.
   //
   // Pitfall: Always trim-validate string parameters with a "must be non-empty" constraint.
-  let session_id : Option< &str > = match session_id_raw
+  let session_id = match cmd.get_string( "session_id" ).map( str::trim )
   {
-    Some( s ) if s.trim().is_empty() =>
-    {
-      return Err
-      (
-        ErrorData::new( ErrorCode::InternalError, "session_id must be non-empty".to_string() )
-      );
-    }
-    Some( s ) => Some( s.trim() ),
-    None => None,
+    Some( s ) if !s.is_empty() => s,
+    _ => return Err( ErrorData::new( ErrorCode::InternalError, "session_id must be non-empty".to_string() ) ),
   };
 
-  let project_param = cmd.get_string( "project" );
-  let metadata_only = cmd.get_boolean( "show_metadata" ).unwrap_or( false );
-
-  // `fields::`/`index::` are validated upfront (shape only — index range depends
-  // on entry count, known only once storage is loaded at each call site below),
-  // mirroring `tail`'s own upfront negative-value check just below.
-  let field_selector = match cmd.get_string( "fields" )
-  {
-    Some( s ) => Some( FieldSelector::parse( s ).map_err( | e | ErrorData::new( ErrorCode::InternalError, e ) )? ),
-    None => None,
-  };
-  let index : Option< usize > = match cmd.get_integer( "index" )
-  {
-    Some( v ) if v <= 0 => return Err( ErrorData::new( ErrorCode::InternalError, format!( "index must be a positive integer (1-based), got {v}" ) ) ),
-    Some( v ) => Some( usize::try_from( v ).expect( "index <= 0 rejected above" ) ),
-    None => None,
-  };
-
-  let opts = SessionDisplayOptions
-  {
-    show_entries  : cmd.get_boolean( "show_entries" ).unwrap_or( false ),
-    metadata_only,
-    show_tokens   : cmd.get_boolean( "show_tokens" ).unwrap_or( false ),
-    fields        : field_selector,
-    index,
-  };
-
-  // Note: the show_entries-requires-session_id constraint (former Fix issue-001)
-  // is superseded by task 526's project-overview redesign — show_entries now
-  // also controls raw-list rendering of the tail window in Cases 1/3 (see
-  // docs/cli/command/03_show.md).
+  let ( fields, index ) = parse_projection( &cmd )?;
 
   // Fix(issue-022): Accept entries::1 in content mode as a no-op
   //
@@ -109,66 +95,82 @@ pub fn show_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   // standalone. A no-op is preferable to an error when the parameter has no
   // additional effect in the current mode. Errors should be reserved for truly
   // incompatible combinations, not for parameters that are simply redundant.
+  let opts = SessionDisplayOptions
+  {
+    show_entries  : cmd.get_boolean( "show_entries" ).unwrap_or( false ),
+    metadata_only : cmd.get_boolean( "show_metadata" ).unwrap_or( false ),
+    show_tokens   : cmd.get_boolean( "show_tokens" ).unwrap_or( false ),
+    fields,
+    index,
+  };
 
-  // scope::/path:: only affect Case 2 below — no scope is used once project::
-  // is given (Cases 3/4), and Case 1 has no session to search for.
-  let scope_raw = cmd.get_string( "scope" );
-  let path_raw = cmd.get_string( "path" );
+  // scope::/path:: only steer the search — once project:: names the project, no scope is used.
+  match cmd.get_string( "project" )
+  {
+    None => show_session_in_cwd_impl( session_id, opts, cmd.get_string( "scope" ), cmd.get_string( "path" ) ),
+    Some( proj ) => show_session_in_project_impl( session_id, proj, opts ),
+  }
+}
 
-  // Validate `last` before any storage access, mirroring `.tail`'s own
-  // validation shape (see tail.rs) independently — see Design Decision D3.
-  //
-  // `get_integer( "last" )` covers the `l::` alias too: unilang binds an alias to
-  // its canonical argument name during semantic analysis, so the routine only ever
-  // reads the canonical name (see unilang `semantic/argument_binding.rs`).
-  //
-  // The CLI-facing name is `last::`; the internal name stays `tail_count` because
-  // it is the size of the *tail window* this module renders (`write_tail_window`) —
-  // an algorithmic term that outlives whatever the parameter happens to be called.
+/// Helper: Parse `fields::`/`index::`, shared by both show commands.
+///
+/// Validated upfront, shape only: whether `index::` is in range depends on the
+/// entry count, known only once storage is loaded (see `narrow_by_index`) —
+/// mirroring `tail`'s own upfront negative-value check.
+///
+/// The `index` conversion cannot panic: it is only reached after the
+/// non-positive branch already returned.
+fn parse_projection( cmd : &VerifiedCommand )
+  -> core::result::Result< ( Option< FieldSelector >, Option< usize > ), ErrorData >
+{
+  let fields = match cmd.get_string( "fields" )
+  {
+    Some( s ) => Some( FieldSelector::parse( s ).map_err( | e | ErrorData::new( ErrorCode::InternalError, e ) )? ),
+    None => None,
+  };
+  let index = match cmd.get_integer( "index" )
+  {
+    Some( v ) if v <= 0 => return Err( ErrorData::new( ErrorCode::InternalError, format!( "index must be a positive integer (1-based), got {v}" ) ) ),
+    Some( v ) => Some( usize::try_from( v ).expect( "index <= 0 rejected above" ) ),
+    None => None,
+  };
+  Ok( ( fields, index ) )
+}
+
+/// Helper: Parse `last::` into the tail-window size (`0` = uncapped), before
+/// any storage access — mirroring `.session.tail`'s own validation shape (see
+/// tail.rs) independently, per Design Decision D3.
+///
+/// `get_integer( "last" )` covers the `l::` alias too: unilang binds an alias to
+/// its canonical argument name during semantic analysis, so the routine only ever
+/// reads the canonical name (see unilang `semantic/argument_binding.rs`).
+///
+/// The CLI-facing name is `last::`; the internal name stays `tail_count` because
+/// it is the size of the *tail window* this module renders (`write_tail_window`) —
+/// an algorithmic term that outlives whatever the parameter happens to be called.
+/// The conversion cannot panic: it is only reached after the negative branch returned.
+fn parse_tail_count( cmd : &VerifiedCommand ) -> core::result::Result< usize, ErrorData >
+{
   let last_raw = cmd.get_integer( "last" ).unwrap_or( 10 );
   if last_raw < 0
   {
     return Err( ErrorData::new( ErrorCode::InternalError, "last must be non-negative".to_string() ) );
   }
-  let tail_count = usize::try_from( last_raw ).expect( "last < 0 rejected above" );
+  Ok( usize::try_from( last_raw ).expect( "last < 0 rejected above" ) )
+}
 
-  // `detail::` is parsed locally rather than via a shared DetailLevel type:
-  // task 525 never introduced one (its own `detail::` validation in projects.rs
-  // is a private per-command function, not a shared type) — see task 526 checklist item C8.
-  let detail_raw = cmd.get_string( "detail" ).unwrap_or( "projects" ).to_lowercase();
-  let show_sessions_detail = match detail_raw.as_str()
+/// Helper: Parse `detail::` — `true` when the per-session list is appended.
+///
+/// Parsed locally rather than via a shared `DetailLevel` type: task 525 never
+/// introduced one (its own `detail::` validation in `projects.rs` is a private
+/// per-command function, not a shared type) — see task 526 checklist item C8.
+fn parse_detail( cmd : &VerifiedCommand ) -> core::result::Result< bool, ErrorData >
+{
+  match cmd.get_string( "detail" ).unwrap_or( "projects" ).to_lowercase().as_str()
   {
-    "projects" => false,
-    "sessions" => true,
-    other => return Err( ErrorData::new( ErrorCode::InternalError, format!( "detail must be projects|sessions, got {other}" ) ) ),
-  };
-
-  // Smart parameter detection (4 cases)
-  match ( session_id, project_param )
-  {
-    // Case 1: No parameters → Show current directory project
-    ( None, None ) =>
-    {
-      show_project_for_cwd_impl( tail_count, show_sessions_detail, opts.show_entries, opts.fields.as_ref(), opts.index )
-    }
-
-    // Case 2: session_id only → Show session in current project
-    ( Some( sid ), None ) =>
-    {
-      show_session_in_cwd_impl( sid, opts, scope_raw, path_raw )
-    }
-
-    // Case 3: project only → Show that project
-    ( None, Some( proj ) ) =>
-    {
-      show_project_impl( proj, tail_count, show_sessions_detail, opts.show_entries, opts.fields.as_ref(), opts.index )
-    }
-
-    // Case 4: Both parameters → Show session in that project
-    ( Some( sid ), Some( proj ) ) =>
-    {
-      show_session_in_project_impl( sid, proj, opts )
-    }
+    "projects" => Ok( false ),
+    "sessions" => Ok( true ),
+    other => Err( ErrorData::new( ErrorCode::InternalError, format!( "detail must be projects|sessions, got {other}" ) ) ),
   }
 }
 

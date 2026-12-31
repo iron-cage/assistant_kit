@@ -501,3 +501,131 @@ pub fn assert_exit( out : &std::process::Output, code : i32 )
     stderr( out )
   );
 }
+
+/// A `clg` command running from `cwd` against the isolated Claude home `home`.
+///
+/// Points both storage views at one place: `HOME` (read by the path-computing
+/// `.project.locate`/`.session.locate`/`.session_dir.*` commands) and
+/// `CLAUDE_STORAGE_ROOT` = `<home>/.claude` (read by the storage-querying
+/// commands). `CLAUDE_HOME` is removed so it can't redirect either, which keeps
+/// every read and write inside `home` and `cwd`.
+#[ allow( dead_code ) ]
+pub fn clg_isolated( home : &std::path::Path, cwd : &std::path::Path ) -> std::process::Command
+{
+  let mut cmd = clg_cmd();
+  cmd
+    .env( "HOME", home )
+    .env( "CLAUDE_STORAGE_ROOT", home.join( ".claude" ) )
+    .env_remove( "CLAUDE_HOME" )
+    .current_dir( cwd );
+  cmd
+}
+
+/// Run `clg <args>` through [`clg_isolated`] and capture its output.
+///
+/// # Panics
+///
+/// Panics if the binary cannot be spawned.
+#[ allow( dead_code ) ]
+pub fn clg_in( home : &std::path::Path, cwd : &std::path::Path, args : &[ &str ] ) -> std::process::Output
+{
+  clg_isolated( home, cwd ).args( args ).output().expect( "clg must run" )
+}
+
+/// Write a 6-entry `-default_topic` session for `cwd`'s project into the
+/// isolated Claude home `home` (see [`clg_in`]), with the session file's mtime
+/// pinned to 2025-01-01T00:00:00Z.
+///
+/// Pinned because a fresh mtime renders as "0s ago" in `.project.list`'s
+/// last-active column, which can tick to "1s ago" between the two back-to-back
+/// runs a byte-for-byte comparison makes. Returns the path-encoded project ID.
+///
+/// # Panics
+///
+/// Panics if the session cannot be written or its mtime cannot be set.
+#[ allow( dead_code ) ]
+pub fn write_pinned_session( home : &std::path::Path, cwd : &std::path::Path ) -> String
+{
+  let root    = home.join( ".claude" );
+  let encoded = write_path_project_session( &root, cwd, "-default_topic", 6 );
+  let session = root.join( "projects" ).join( &encoded ).join( "-default_topic.jsonl" );
+  let pinned  = std::time::UNIX_EPOCH + core::time::Duration::from_secs( 1_735_689_600 );
+  std::fs::OpenOptions::new().write( true ).open( &session )
+    .expect( "open fixture session for mtime update" )
+    .set_times( std::fs::FileTimes::new().set_modified( pinned ) )
+    .expect( "pin fixture session mtime" );
+  encoded
+}
+
+/// Read every command declared in `unilang.commands.yaml` as `( name, aliases )`,
+/// in declaration order — the same ground truth `build.rs` compiles the registry from.
+///
+/// Deliberately matches only column-0 `- name:` lines, NOT `line.trim()`-first —
+/// each command's `arguments:` list nests its own `- name:` param entries four
+/// spaces in, and trimming first would treat every parameter as a command.
+/// Likewise only the two-space `  aliases:` line is the command's own shortcut
+/// list; the six-space `      aliases:` lines belong to its parameters.
+///
+/// # Panics
+///
+/// Panics if `unilang.commands.yaml` cannot be read, or an `aliases:` line
+/// appears before any `- name:` line.
+#[ allow( dead_code ) ]
+pub fn yaml_commands() -> Vec< ( String, Vec< String > ) >
+{
+  let yaml_path = std::path::PathBuf::from( env!( "CARGO_MANIFEST_DIR" ) ).join( "unilang.commands.yaml" );
+  let yaml_content = std::fs::read_to_string( &yaml_path )
+    .unwrap_or_else( | e | panic!( "Failed to read {}: {e}", yaml_path.display() ) );
+
+  let mut commands : Vec< ( String, Vec< String > ) > = Vec::new();
+  for line in yaml_content.lines()
+  {
+    if let Some( rest ) = line.strip_prefix( "- name:" )
+    {
+      commands.push( ( rest.trim().trim_matches( '"' ).to_string(), Vec::new() ) );
+    }
+    else if let Some( rest ) = line.strip_prefix( "  aliases:" )
+    {
+      let list = rest.trim().trim_start_matches( '[' ).trim_end_matches( ']' );
+      let aliases = list.split( ',' )
+        .map( | a | a.trim().trim_matches( '"' ).to_string() )
+        .filter( | a | !a.is_empty() );
+      commands.last_mut().expect( "command-level aliases: before any - name:" ).1.extend( aliases );
+    }
+  }
+  commands
+}
+
+/// Run the binary in `--repl` mode with piped stdin, returning captured output.
+///
+/// Callers MUST end `input` with an explicit `"exit\n"`/`"quit\n"`/`"q\n"` line.
+/// `run_repl`'s read loop busy-spins on a closed stdin: `read_line` returns
+/// `Ok(0)` forever on EOF (never an `Err`), so an unterminated pipe hangs
+/// `wait_with_output()` forever rather than returning.
+///
+/// # Panics
+///
+/// Panics if `input` lacks the trailing exit line, or the process cannot be
+/// spawned, written to, or waited on.
+#[ allow( dead_code ) ]
+pub fn repl_run( cmd : &mut std::process::Command, input : &str ) -> std::process::Output
+{
+  use std::io::Write as _;
+
+  assert!(
+    input.ends_with( "exit\n" ) || input.ends_with( "quit\n" ) || input.ends_with( "q\n" ),
+    "repl_run input must end with an explicit exit command to avoid hanging on the REPL's EOF busy-loop; got: {input:?}"
+  );
+
+  let mut child = cmd
+    .arg( "--repl" )
+    .stdin( std::process::Stdio::piped() )
+    .stdout( std::process::Stdio::piped() )
+    .stderr( std::process::Stdio::piped() )
+    .spawn()
+    .unwrap();
+
+  child.stdin.take().unwrap().write_all( input.as_bytes() ).unwrap();
+
+  child.wait_with_output().unwrap()
+}

@@ -18,23 +18,24 @@
 //! ### REPL mode (interactive):
 //! ```bash
 //! cargo run --features cli
-//! > .status
-//! > .list target::projects
+//! > .storage.show
+//! > .project.list
 //! > exit
 //! ```
 //!
 //! ### One-shot mode (scripting):
 //! ```bash
-//! cargo run --features cli -- .status
-//! cargo run --features cli -- .count target::projects
+//! cargo run --features cli -- .storage.show
+//! cargo run --features cli -- .storage.count target::projects
 //! ```
 //!
 //! ## CLI Commands
 //!
-//! - `.status` - Show storage statistics (projects, sessions, entries, tokens)
-//! - `.list` - List projects or sessions with optional filtering
-//! - `.show` - Display details about a specific session
-//! - `.count` - Fast counting of entries, sessions, or projects
+//! Every command is `.subject.verb` across five subjects: `storage`, `project`,
+//! `session`, `session_dir`, and `usage`. `clg .` lists them all grouped by subject,
+//! and `clg .<subject>` lists one subject's commands. Frequently typed commands also
+//! answer to a one-word shortcut (`.status` runs `.storage.show`). The full registry
+//! is `docs/cli/command/readme.md`.
 //!
 //! ## Library API
 //!
