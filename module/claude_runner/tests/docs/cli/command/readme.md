@@ -31,3 +31,4 @@ Per-command integration test case indices for `clr`. See [command/](../../../../
 | [16_delegate.md](16_delegate.md) | Integration tests for the `delegate` command | ✅ |
 | [17_broadcast.md](17_broadcast.md) | Integration tests for the `broadcast` command | ✅ |
 | [18_pool.md](18_pool.md) | Integration tests for the `pool` command | ✅ |
+| [19_context.md](19_context.md) | Integration tests for the `context` command | ✅ |

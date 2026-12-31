@@ -1177,7 +1177,7 @@ impl Drop for DaemonGuard
 #[ inline ]
 #[ must_use ]
 #[ allow( dead_code ) ]
-// Fix(BUG-602): clippy >=1.100 (container's floating rust:slim base) flags
+// Fix(BUG-618): clippy >=1.100 (container's floating rust:slim base) flags
 // this #[must_use] as double_must_use (treats the boxed FnOnce as already
 // must-use); clippy 1.97 (this host's pinned toolchain) demands the opposite
 // via must_use_candidate if it's removed. Root cause: Box<dyn FnOnce> has no
@@ -1209,7 +1209,7 @@ pub fn spawn_real_daemon( home : &std::path::Path, path_val : &str ) -> ( std::p
 #[ inline ]
 #[ must_use ]
 #[ allow( dead_code ) ]
-// Fix(BUG-602): see the comment on `spawn_real_daemon` above — same
+// Fix(BUG-618): see the comment on `spawn_real_daemon` above — same
 // cross-toolchain double_must_use/must_use_candidate conflict, same fix.
 #[ allow( clippy::double_must_use ) ]
 pub fn spawn_real_daemon_with_registration_delay

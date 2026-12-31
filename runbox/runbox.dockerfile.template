@@ -161,7 +161,7 @@ ARG CHEF_IMAGE=docker.io/lukemathwalker/cargo-chef:0.1.77-rust-slim@sha256:d1f5e
 
 # ── Global build arg: final-stage base image (must precede all FROM instructions) ─
 #
-# Fix(BUG-602, BUG-613): pinned by tag + digest instead of the floating
+# Fix(BUG-618, BUG-613): pinned by tag + digest instead of the floating
 #   `rust:slim`.  The floating tag drifted from clippy 0.1.100/rustc 1.100.0
 #   (build 0ef1bc386, 2026-11-09) to clippy 0.1.100/rustc 1.100.1 (build
 #   20ddd0171, 2026-11-25) within hours during this same investigation — fast
