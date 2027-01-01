@@ -380,8 +380,8 @@ fn pl18_pool_is_dispatched_and_documented()
 
 // ─── env ────────────────────────────────────────────────────────────────────
 
-/// pl19: `CLR_GLOBAL=1` provisions under `$CLR_TOPIC_HOME`, as `--global` does; without it
-/// the same call plans under the cwd.
+/// pl19: with `CLR_GLOBAL=1`, a `--dry-run` plan's base is `$CLR_TOPIC_HOME`, as with
+/// `--global`; without it the same call plans under the cwd.
 // test_kind: bug_reproducer(BUG-639)
 #[ test ]
 fn pl19_clr_global_env_selects_topic_home()

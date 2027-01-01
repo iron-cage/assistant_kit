@@ -411,16 +411,19 @@ fn tp17_topics_is_a_dispatched_subcommand()
 /// back to the cwd base while its help advertised `[env: CLR_GLOBAL]`.
 ///
 /// ## Why Not Caught
-/// Every TP case passed the `--global` flag and none set the env var. S95
-/// (`param_extended_flags_test.rs`) covers `CLR_GLOBAL` only on the `--topic` run path.
+/// No TP case set the env var. Only TP-6, TP-7, TP-10 and TP-16 use global mode, each
+/// through the `--global` flag. S95 (`param_extended_flags_test.rs`) covers `CLR_GLOBAL`
+/// only on the `--topic` run path.
 ///
 /// ## Fix Applied
 /// `env_global()` (`src/cli/env.rs`) is now the one reader of `CLR_GLOBAL`, and
 /// `parse_topics_args()` ORs it into `global` (`src/cli/topics.rs:117`).
 ///
 /// ## Prevention
-/// Each subcommand that accepts `--global` has a case that sets `CLR_GLOBAL` with the flag
-/// absent: TP-18 here, FW-17 for `delegate`/`broadcast`, PL-19 for `pool`.
+/// `topics`, `delegate`, `broadcast` and `pool` parse their own arguments, and each now has a
+/// case that sets `CLR_GLOBAL` with the flag absent: TP-18 here, FW-17 for
+/// `delegate`/`broadcast`, PL-19 for `pool`. `run`, `ask` and `topic` read it through
+/// `apply_env_vars()` instead; S95 covers that reader, for `run` only.
 ///
 /// ## Pitfall
 /// A help line's `[env: VAR]` is a promise about code. An env tier applied in one parser

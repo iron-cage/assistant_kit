@@ -6,8 +6,9 @@ Integration test planning for the `topics` command. See [command/12_topics.md](.
 (`--path NAME` for dir-mode directories, `--file NAME` for fork-mode session files),
 none of which spawns a subprocess or creates a directory. Tests here (TP-1..TP-19) focus
 on base resolution, what counts as a topic, the resolver's purity, and the cross-check
-that the resolver and the runner never disagree — all planned before fork mode existed
-and still accurate for the dir-mode surface. Fork-mode additions — `--file`, its guards,
+that the resolver and the runner never disagree. TP-1..TP-17 were planned before fork
+mode existed and are still accurate for the dir-mode surface; TP-18 and TP-19 pin
+`CLR_GLOBAL` (BUG-639). Fork-mode additions — `--file`, its guards,
 and the listing's MODE-column merge of registry (fork) and scan (dir) rows — are planned
 as F15–F17 in [param/088_topic_mode.md](../param/088_topic_mode.md); no TP renumbering.
 
