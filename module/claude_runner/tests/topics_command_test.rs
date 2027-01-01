@@ -411,9 +411,9 @@ fn tp17_topics_is_a_dispatched_subcommand()
 /// back to the cwd base while its help advertised `[env: CLR_GLOBAL]`.
 ///
 /// ## Why Not Caught
-/// No TP case set the env var. Only TP-6, TP-7, TP-10 and TP-16 use global mode, each
-/// through the `--global` flag. S95 (`param_extended_flags_test.rs`) covers `CLR_GLOBAL`
-/// only on the `--topic` run path.
+/// No TP case set the env var. Before this case, only TP-6, TP-7, TP-10 and TP-16 used
+/// global mode, each through the `--global` flag. S95 (`param_extended_flags_test.rs`)
+/// covers `CLR_GLOBAL` only on the `--topic` run path.
 ///
 /// ## Fix Applied
 /// `env_global()` (`src/cli/env.rs`) is now the one reader of `CLR_GLOBAL`, and
