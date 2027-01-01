@@ -4,7 +4,7 @@ Integration test planning for the `pool` command. See [command/18_pool.md](../..
 
 `pool` makes sure `N` anonymous topics exist under a base. Cases here (PL-1..PL-19) cover
 the target computation and its three filters, the two prefix guards, the mode invariant,
-the argument guards, and dispatch. Unlike [`delegate`](16_delegate.md)/[`broadcast`](17_broadcast.md),
+the argument guards, dispatch, and base resolution. Unlike [`delegate`](16_delegate.md)/[`broadcast`](17_broadcast.md),
 `pool` addresses topics that do *not* exist yet, so every case is about what gets planned
 rather than about which existing topics get reached.
 
@@ -18,7 +18,8 @@ crate whose non-dry-run path costs money by construction. What the children then
 
 **Isolation contract** is identical to [`delegate`](16_delegate.md)'s — the same `TopicBase`
 fixture, cwd a canonicalized tempdir, environment re-adding only `CLAUDE_HOME` and
-`CLR_TOPIC_REGISTRY_DIR`.
+`CLR_TOPIC_REGISTRY_DIR`. PL-19 also adds `CLR_TOPIC_HOME` and `CLR_GLOBAL`, the variables
+it tests.
 
 ## Test Case Index
 

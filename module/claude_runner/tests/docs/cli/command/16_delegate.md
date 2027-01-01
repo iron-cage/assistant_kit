@@ -17,7 +17,8 @@ line, which is the whole of what this command decides. What the child then does 
 **Isolation contract.** `run_cli_in_dir_isolated` pins cwd to a **canonicalized** tempdir —
 the fork rule hashes the canonical physical base, so a symlinked `/tmp` would silently
 change every expected `UUIDv5` — and scrubs every `CLR_*` topic variable before re-adding
-only `CLAUDE_HOME` and `CLR_TOPIC_REGISTRY_DIR`. Fork topics are seeded by writing the
+only `CLAUDE_HOME` and `CLR_TOPIC_REGISTRY_DIR`. FW-17 also adds `CLR_TOPIC_HOME` and
+`CLR_GLOBAL`, the variables it tests. Fork topics are seeded by writing the
 registry line *and* the `UUIDv5`-named session file; dir topics by creating `<base>/-<name>`
 *and* a session under that directory's own encoded storage. Seeding the two halves
 separately is what makes FW-9's zero-session case constructible.
