@@ -6,7 +6,7 @@ Account management commands: list, save, use, delete, limits, and relogin.
 
 ### Command: 3. `.accounts`
 
-List all saved accounts (identity view) or run per-account mutations (`assignee::USER@MACHINE`, `owner::0`, `owner::USER@MACHINE`, `lock::0`/`lock::1`, `reserve::0`/`reserve::1`). Without `name::`: shows all accounts; with `name::EMAIL`: shows that account only. Column visibility controlled via `cols::` (modifies from default identity set: Account, Owner, Active, Current, Sub, Tier, Expires, Email, Provider). Data-source and display-pipeline params inherited from `.usage` (`refresh::`, `touch::`, `sort::`, row filters, `get::`, `live::`, `set_model::`, …) are accepted for param-set parity (Feature 037) but are **inert** — `.accounts` always reads local identity data only, with no HTTP fetch, sorting, filtering, or extraction (see Notes).
+List all saved accounts (identity view) or run per-account mutations (`assignee::USER@MACHINE`, `owner::0`, `owner::USER@MACHINE`, `lock::0`/`lock::1`, `reserve::0`/`reserve::1`). Without `name::`: shows all accounts; with `name::EMAIL`: shows that account only. Column visibility controlled via `cols::` (modifies from default identity set: Account, Owner, Active, Current, Sub, Tier, Expires, Email, Provider). Data-source and display-pipeline params inherited from `.usage` are registered for param-set parity (Feature 037), but split three ways on `.accounts` (Fix(unify-accounts-usage-mutation)): live-fetch-only params (`refresh::`, `touch::`, `live::`, `sort::renew`/`renews`, row filters, …) are rejected when turned on; local-data params (`sort::name` (default)/`desc::`, `count::`/`offset::`, `only_active::`, `set_model::`) apply the same as `.usage`; the rest (`imodel::`, `effort::`, `prefer::`, `get::`) remain accepted, unread (see Notes).
 
 -- **Parameters:** [`name::`](../param/001_name.md) *(optional)*, [`cols::`](../param/033_cols.md), [`assignee::`](../param/063_assignee.md), [`owner::`](../param/062_owner.md), [`lock::`](../param/067_lock.md), [`reserve::`](../param/068_reserve.md), [`force::`](../param/058_force.md), [`dry::`](../param/004_dry.md), [`set_model::`](../param/054_set_model.md), [`refresh::`](../param/019_refresh.md), [`touch::`](../param/034_touch.md), [`imodel::`](../param/035_imodel.md), [`effort::`](../param/036_effort.md), [`sort::`](../param/025_sort.md), [`desc::`](../param/026_desc.md), [`prefer::`](../param/027_prefer.md), [`count::`](../param/037_count.md), [`offset::`](../param/038_offset.md), [`only_active::`](../param/039_only_active.md), [`only_next::`](../param/040_only_next.md), [`min_5h::`](../param/041_min_5h.md), [`min_7d::`](../param/042_min_7d.md), [`only_valid::`](../param/043_only_valid.md), [`exclude_exhausted::`](../param/044_exclude_exhausted.md), [`get::`](../param/045_get.md), [`no_color::`](../param/047_no_color.md), [`live::`](../param/020_live.md), [`interval::`](../param/021_interval.md), [`jitter::`](../param/022_jitter.md), [`format::`](../param/002_format.md), [`trace::`](../param/023_trace.md)
 -- **Exit:** 0 (success) | 1 (usage: invalid `name::` chars, legacy field-toggle param used, unknown `cols::` id, REMOVED_TOGGLE param used (`assign::`, `for::`, `unclaim::`, `active::`) — exits 1 with migration message, G8 ownership violation on `owner::0` or `owner::USER@MACHINE`, G9 claim-lock violation on `assignee::` target-side) | 2 (runtime: account not found or credential store unreadable)
@@ -33,8 +33,8 @@ clp .accounts lock::1 name::alice@acme.com                   # claim-lock: block
 clp .accounts lock::0 name::alice@acme.com                   # clear claim-lock
 clp .accounts reserve::1 name::alice@acme.com                # deprioritize for rotation (soft — still selectable as last resort)
 clp .accounts reserve::0 name::alice@acme.com                # clear reservation
-clp .accounts refresh::1                                     # fetch live quota (HTTP)
-clp .accounts refresh::1 sort::renew                         # sorted by renewal, live data
+clp .accounts refresh::1                                     # exit 1: requires a live quota fetch — use .usage instead
+clp .accounts only_active::1                                 # local-only filter: show just the active account row
 clp .accounts format::json
 clp .accounts format::table
 ```
@@ -49,25 +49,25 @@ clp .accounts format::table
 | `reserve::` | `bool` | `0` | Set/clear `reserve` in `{name}.json`; ungated write (no ownership check); comma-list `name::X,Y,Z` batch; absent `name::` batch-applies to filtered set. Leading sort key in `find_next_for_strategy()` — deprioritizes without excluding. Feature 070. |
 | `force::` | `bool` | `0` | Bypass G8 ownership gate on `owner::0`/`owner::USER@MACHINE` and G9 claim-lock gate on `assignee::` target-side; allows any identity to modify ownership or override a lock; no effect on `lock::`/`reserve::` writes themselves (ungated) |
 | `dry::` | `bool` | `0` | Preview mutations without writing; G8 gate still runs on `owner::0 name::X dry::1` (Feature 064) |
-| `set_model::` | `enum` | *(omit)* | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
-| `refresh::` | `bool` | `0` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
-| `touch::` | `bool` | `0` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
+| `set_model::` | `enum` | *(omit)* | Writes session-model override via the shared helper `.usage` uses — `opus`/`sonnet`/`haiku`/`default` (see Notes) |
+| `refresh::` | `bool` | `0` | Rejected when set truthy — requires a live quota fetch, not available on `.accounts` (see Notes) |
+| `touch::` | `bool` | `0` | Rejected when set truthy — requires a live quota fetch, not available on `.accounts` (see Notes) |
 | `imodel::` | `enum` | `auto` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
 | `effort::` | `enum` | `auto` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
-| `sort::` | `enum` | `name` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts`; rows are always alphabetical (see Notes)* |
-| `desc::` | `bool` | `0` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
+| `sort::` | `enum` | `name` | `name` (default) is a real no-op matching the always-alphabetical listing; `renew`/`renews` rejected — require live quota data (see Notes) |
+| `desc::` | `bool` | `0` | Reverses the alphabetical listing — same field `.usage` uses (see Notes) |
 | `prefer::` | `enum` | `any` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
-| `count::` | `u64` | `0` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
-| `offset::` | `u64` | `0` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
-| `only_active::` | `bool` | `0` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
-| `only_next::` | `bool` | `0` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
-| `min_5h::` | `f64` | `0` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
-| `min_7d::` | `f64` | `0` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
-| `only_valid::` | `bool` | `0` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
-| `exclude_exhausted::` | `bool` | `0` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
+| `count::` | `u64` | `0` | Row count limit after filtering — same as `.usage` (see Notes) |
+| `offset::` | `u64` | `0` | Row skip before `count::` — same as `.usage` (see Notes) |
+| `only_active::` | `bool` | `0` | Filters to the account(s) where `Account.is_active` is true — same field `.usage` reads (see Notes) |
+| `only_next::` | `bool` | `0` | Rejected when set truthy — requires live quota data, not available on `.accounts` (see Notes) |
+| `min_5h::` | `f64` | `0` | Rejected when set to a nonzero threshold — requires live quota data (see Notes) |
+| `min_7d::` | `f64` | `0` | Rejected when set to a nonzero threshold — requires live quota data (see Notes) |
+| `only_valid::` | `bool` | `0` | Rejected when set truthy — requires live quota data (see Notes) |
+| `exclude_exhausted::` | `bool` | `0` | Rejected when set truthy — requires live quota data (see Notes) |
 | `get::` | `string` | `""` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
 | `no_color::` | `bool` | `0` | Strip emoji and ANSI colors from text/table output (`format::json` exempt) |
-| `live::` | `bool` | `0` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
+| `live::` | `bool` | `0` | Rejected when set truthy — requires a live quota fetch, not available on `.accounts` (see Notes) |
 | `interval::` | `u64` | `30` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
 | `jitter::` | `u64` | `0` | *Inert — accepted for `.usage` param-set parity (Feature 037); never read by `.accounts` (see Notes)* |
 | `format::` | [`OutputFormat`](../type/002_output_format.md) | `text` | Output format: `text`, `json`, `table` |
@@ -81,7 +81,7 @@ clp .accounts format::table
    — whatever `cols::` says, when two or more saved accounts match, text and table output end with
    `⚠ N saved accounts hold the live session: a, b — only one owns it; re-login the rest` ([feature/016](../../feature/016_current_account_awareness.md)
    AC-12, BUG-582); JSON never carries it
-5. Render in `format::` — rows always alphabetical by name (`account::list()` sorts at the store layer) unless `desc::1` reverses it; `only_active::1`, `count::`/`offset::` apply as real local filters/windowing (see Notes: Inert parity params for the full current split)
+5. Render in `format::` — rows always alphabetical by name (`account::list()` sorts at the store layer) unless `desc::1` reverses it; `only_active::1`, `count::`/`offset::` apply as real local filters/windowing (see Notes: Live-fetch-only params / Promoted to real shared behavior for the full current split)
 
 **Examples:**
 
@@ -146,7 +146,7 @@ Each group header renders bold/colored with no bracket punctuation on a TTY, fal
 
 ### Referenced Command Group
 
-Evaluated against `.usage` under the strict [command_group](../command_group/readme.md) identity test (same dispatch function, same parameter set) — does not qualify in substance, though criterion (b) is technically satisfied at the literal-registration level: both `.accounts` and `.usage` are registered to the same function, `accounts_view_routine()` (`src/commands/accounts.rs:402`), a thin shim that branches on command name and delegates to `accounts_routine()` (`src/commands/accounts.rs:70`) for `.accounts` or `usage_routine()` (`src/usage/api.rs:78`) for `.usage` — the two branches share no logic beyond that check, and `accounts_routine()` itself has zero cross-calls with `usage_routine()`. The unified registration (Feature 037) is parity at the literal-registration level only, not implemented behavior — the command summary, param table, and the **Inert parity params** note above now record this directly: `accounts_routine()` registers `refresh::`, `touch::`, `imodel::`, `effort::`, and 16 further `.usage` pipeline params (`src/registry.rs:96-118`) but never reads any of them anywhere in its body — `grep -n "refresh\|touch\|fetch" src/commands/accounts.rs` returns no matches — and never calls `fetch_quota_for_list()` (`src/usage/fetch.rs:63`), `apply_refresh()` (`src/usage/refresh.rs:76`), or `apply_touch()` (`src/usage/touch.rs:133`), all of which are called only from `usage_routine()`. The `assignee::`/`owner::`/`lock::`/`reserve::` mutation sharing (line above) is a real shared-helper case, already covered by the `.accounts`/`.usage` rows in [`command_group/readme.md`](../command_group/readme.md) Evaluated, Not Qualifying — see that table for the full citation-backed analysis of both this claim and the mutation-dispatch one.
+Evaluated against `.usage` under the strict [command_group](../command_group/readme.md) identity test (same dispatch function, same parameter set) — does not qualify in substance, though criterion (b) is technically satisfied at the literal-registration level: both `.accounts` and `.usage` are registered to the same function, `accounts_view_routine()` (`src/commands/accounts.rs:391`), a thin shim that branches on command name and delegates to `accounts_routine()` (`src/commands/accounts.rs:74`) for `.accounts` or `usage_routine()` (`src/usage/api.rs:49`) for `.usage`. Unlike the original Feature 037 registration (literal-registration parity only, no shared behavior), `accounts_routine()` now (Fix(unify-accounts-usage-mutation)) calls the same `usage::handle_mutation_dispatch()` (`src/usage/api_dispatch.rs`) that `usage_routine()` calls for `assignee::`/`owner::`/`lock::`/`reserve::`, and directly reads and rejects the live-fetch-only params by name — `grep -n "refresh\|touch\|fetch" src/commands/accounts.rs` now returns matches (the Bucket-A rejection loop), where it previously returned none. `accounts_routine()` still never calls `fetch_quota_for_list()` (`src/usage/fetch.rs:176`), `apply_refresh()` (`src/usage/refresh.rs:78`), or `apply_touch()` (`src/usage/touch.rs:319`) — those remain `usage_routine()`-only, which is why `.accounts` rejects rather than performs live fetch/touch. The command summary, param table, and the Notes section above (**Live-fetch-only params** / **Promoted to real shared behavior** / **Still deferred**) record the current, non-overclaiming split. The `assignee::`/`owner::`/`lock::`/`reserve::` mutation sharing is a real shared-helper case, already covered by the `.accounts`/`.usage` rows in [`command_group/readme.md`](../command_group/readme.md) Evaluated, Not Qualifying — see that table for the full citation-backed analysis of both this claim and the mutation-dispatch one.
 
 ### Referenced Parameters
 

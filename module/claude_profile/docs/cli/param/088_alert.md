@@ -3,7 +3,7 @@
 ### Scope
 
 - **Purpose**: Set the burn-rate alert horizon for `.usage` — when any account's 5h window is forecast (Feature 077) to exhaust within N minutes, a `⚠ 5h burn` warning line is rendered under the quota table.
-- **Responsibility**: Documents the `alert::` parameter accepted by `.usage`.
+- **Responsibility**: Documents the `alert::` parameter accepted by `.usage` (and registered, rejected, on `.accounts`).
 
 ### Design
 
@@ -31,7 +31,7 @@ Accounts with an idle (flat) ring, fewer than 3 same-window samples, a shrinking
 | Type | `u64` (minutes) |
 | Default | `15` |
 | Valid Values | `0` (off), any non-negative integer |
-| Commands | `.usage` |
+| Commands | `.accounts` (registered, rejected), `.usage` |
 | Pipeline Stage | Display |
 | Group | [Display Control](../param_group/005_display_control.md) |
 
@@ -71,6 +71,7 @@ clp .usage alert::15 no_color::1 # warning marker rendered as "!" instead of "�
 | # | Command | Role |
 |---|---------|------|
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | Burn-rate warning horizon for the quota table footer |
+| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | Registered, rejected — exits 1 when set to a nonzero threshold (requires live quota data) |
 
 ### Referenced User Stories
 

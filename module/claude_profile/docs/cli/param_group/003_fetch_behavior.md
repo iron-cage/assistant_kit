@@ -23,7 +23,7 @@
 | # | Command | Role |
 |---|---------|------|
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | All 11 params |
-| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | `refresh::`, `live::`, `interval::`, `jitter::`, `trace::`, `touch::`, `imodel::`, `effort::` |
+| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | 9 of 11 (excl. `stalest::`/`max_age::`, `.usage`-only); `refresh::`/`live::`/`touch::`/`solo::` rejected when truthy, `trace::` real, `imodel::`/`effort::`/`interval::`/`jitter::` accepted unread |
 | 3 | [`.account.use`](../command/001_account.md#command-5-accountuse) | `trace::`, `touch::`, `imodel::`, `effort::` |
 | 4 | [`.account.save`](../command/001_account.md#command-4-accountsave) | `trace::` |
 | 5 | [`.account.delete`](../command/001_account.md#command-6-accountdelete) | `trace::` |

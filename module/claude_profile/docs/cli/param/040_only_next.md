@@ -34,6 +34,7 @@ only_next::1 sort::renews -> recommended row from renews strategy
 | # | Command | Role |
 |---|---------|------|
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | Filter to recommended next account row only |
+| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | Registered, rejected — exits 1 when set truthy (requires live quota data) |
 
 ### Referenced User Stories
 

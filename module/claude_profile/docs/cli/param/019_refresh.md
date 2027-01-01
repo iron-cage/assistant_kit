@@ -38,6 +38,7 @@ refresh::0   → auth errors appear as error rows in the table (explicit disable
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | Auto-refresh expired tokens before quota fetch |
 | 2 | [`.account.use`](../command/001_account.md#command-5-accountuse) | Refresh before switch when token locally expired |
 | 3 | [`.account.inspect`](../command/001_account.md#command-15-accountinspect) | Refresh before endpoint calls when locally expired |
+| 4 | [`.accounts`](../command/001_account.md#command-3-accounts) | Registered, rejected — exits 1 when set truthy (requires a live quota fetch) |
 
 ### Referenced User Stories
 

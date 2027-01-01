@@ -24,7 +24,7 @@
 | # | Command | Role |
 |---|---------|------|
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | All 12 display and filter params |
-| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | All except `who::` and `alert::` (accepted but `.usage`-effective only) |
+| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | All 12 registered; `cols::`/`count::`/`offset::`/`only_active::`/`no_color::` real (same as `.usage`); `only_next::`/`min_5h::`/`min_7d::`/`only_valid::`/`exclude_exhausted::`/`who::`/`alert::` rejected when set truthy/nonzero — require live quota data |
 
 **Typical Patterns:**
 

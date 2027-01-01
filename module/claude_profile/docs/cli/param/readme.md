@@ -124,8 +124,8 @@ All `clp` CLI parameters with type, default, and command coverage.
 | 22 | `jitter::` | `u64` | `0` | 0 ≤ jitter ≤ interval | Live mode cycle timing variance | 1 cmd |
 | 23 | `trace::` | `bool` | `0` | `0`, `1` | Diagnostic trace output to stderr | 13 cmds |
 | 24 | `field::` | `String` | `""` (show all) | `base`, `credentials`, `credential_store`, `projects`, `stats`, `settings`, `session_env`, `sessions` | Single-path output selector | 1 cmd |
-| 25 | `sort::` | `enum` | `renew` | `name`, `renew`, `renews` | Row ordering strategy for quota table | 1 cmd |
-| 26 | `desc::` | `bool` | context-sensitive | `0`, `1`, `false`, `true` | Sort direction; default per `sort::` strategy | 1 cmd |
+| 25 | `sort::` | `enum` | `renew` | `name`, `renew`, `renews` | Row ordering strategy for quota table | 2 cmds |
+| 26 | `desc::` | `bool` | context-sensitive | `0`, `1`, `false`, `true` | Sort direction; default per `sort::` strategy | 2 cmds |
 | 27 | `prefer::` | `enum` | `any` | `any`, `opus`, `sonnet` | Weekly quota column for sort heuristics | 1 cmd |
 | 28 | `uuid::` | `bool` | `0` | `0`, `1` | Stable user ID toggle (opt-in) | 2 cmds |
 | 29 | `capabilities::` | `bool` | `0` | `0`, `1` | Product capabilities list toggle (opt-in) | 2 cmds |
@@ -136,31 +136,31 @@ All `clp` CLI parameters with type, default, and command coverage.
 | 34 | `touch::` | `bool` | `1` | `0`, `1`, `false`, `true` | Activate idle accounts' 5h windows | 2 cmds |
 | 35 | `imodel::` | `enum` | `auto` | `auto`, `sonnet`, `opus`, `haiku`, `keep` | Isolated subprocess model selection | 2 cmds |
 | 36 | `effort::` | `enum` | `auto` | `auto`, `low`, `normal`, `high`, `max` | Isolated subprocess effort level | 2 cmds |
-| 37 | `count::` | `u64` | `0` | Non-negative integer | Max rows to display (0 = all) | 1 cmd |
-| 38 | `offset::` | `u64` | `0` | Non-negative integer | Skip first N rows from result | 1 cmd |
-| 39 | `only_active::` | `bool` | `0` | `0`, `1` | Show only active account row | 1 cmd |
-| 40 | `only_next::` | `bool` | `0` | `0`, `1` | Show only the recommended account row | 1 cmd |
-| 41 | `min_5h::` | `u8` | `0` | `0`–`100` | Minimum 5h Left % filter | 1 cmd |
-| 42 | `min_7d::` | `u8` | `0` | `0`–`100` | Minimum 7d Left % filter | 1 cmd |
-| 43 | `only_valid::` | `bool` | `0` | `0`, `1` | Hide 🔴 invalid-token rows | 1 cmd |
-| 44 | `exclude_exhausted::` | `bool` | `0` | `0`, `1` | Hide 🟡 and 🔴 rows | 1 cmd |
-| 45 | `get::` | `string` | `""` | Field IDs (see 045_get.md) | Single column value extraction | 1 cmd |
+| 37 | `count::` | `u64` | `0` | Non-negative integer | Max rows to display (0 = all) | 2 cmds |
+| 38 | `offset::` | `u64` | `0` | Non-negative integer | Skip first N rows from result | 2 cmds |
+| 39 | `only_active::` | `bool` | `0` | `0`, `1` | Show only active account row | 2 cmds |
+| 40 | `only_next::` | `bool` | `0` | `0`, `1` | Show only the recommended account row | 2 cmds |
+| 41 | `min_5h::` | `u8` | `0` | `0`–`100` | Minimum 5h Left % filter | 2 cmds |
+| 42 | `min_7d::` | `u8` | `0` | `0`–`100` | Minimum 7d Left % filter | 2 cmds |
+| 43 | `only_valid::` | `bool` | `0` | `0`, `1` | Hide 🔴 invalid-token rows | 2 cmds |
+| 44 | `exclude_exhausted::` | `bool` | `0` | `0`, `1` | Hide 🟡 and 🔴 rows | 2 cmds |
+| 45 | `get::` | `string` | `""` | Field IDs (see 045_get.md) | Single column value extraction | 2 cmds |
 | 46 | `abs::` | — | — | — | REMOVED — registered no-op deleted; absolute-count display never implemented | — |
-| 47 | `no_color::` | `bool` | `0` | `0`, `1` | Strip emoji and ANSI from output | 1 cmd |
+| 47 | `no_color::` | `bool` | `0` | `0`, `1` | Strip emoji and ANSI from output | 2 cmds |
 | 48 | `host::` | `string` | `""` (auto) | Any string | Machine/host label at save; display toggle at list | 2 cmds |
 | 49 | `at::` | `string` | *(omit)* | ISO-8601 UTC datetime | Absolute renewal timestamp for `.account.renewal` | 1 cmd |
 | 50 | `from_now::` | `string` | *(omit)* | `+`/`-` duration (e.g., `+3h30m`) | Signed delta from now for `.account.renewal` | 1 cmd |
 | 51 | `clear::` | `bool` | `0` | `0`, `1` | Remove billing renewal override | 1 cmd |
 | 52 | `role::` (metadata label) | — | — | — | REMOVED (Feature 075; migration-to-`tags::` message itself removed, task 534) — plain unknown-parameter rejection | — |
 | 53 | `for::` | — | — | — | REMOVED (Feature 064) — absorbed into `active::` value (Feature 065: `active::` also REMOVED — use `assignee::`) | — |
-| 54 | `set_model::` | `enum` | *(omit)* | `opus`, `sonnet`, `haiku`, `default` | Explicit session model write to `settings.json` | 2 cmds |
+| 54 | `set_model::` | `enum` | *(omit)* | `opus`, `sonnet`, `haiku`, `default` | Explicit session model write to `settings.json` | 3 cmds |
 | 55 | `set::` | — | — | — | RETIRED (Feature 035) — use `model::` (76) on the unified `.model` | — |
 | 56 | `unclaim::` | — | — | — | REMOVED (Feature 064) — use `owner::0` | — |
 | 57 | `assign::` | — | — | — | REMOVED (Feature 064) — use `assignee::USER@MACHINE name::X` | — |
 | 58 | `force::` | `bool` | `0` | `0`, `1`, `false`, `true` | Bypass G5–G8 ownership enforcement on mutation commands | `.account.use`, `.account.delete`, `.account.relogin`, `.accounts`, `.usage` |
-| 59 | `rotate::` | `bool` | `0` | `0`, `1` | After quota table render, switch to footer-recommended account; mutually exclusive with `live::1`; G5 ownership gate | `.usage` |
-| 60 | `solo::` | `bool` | `0` | `0`, `1` | Token conservation: restrict all credential-consuming operations to current+owned account; others use `approximate_quota()` | `.usage` |
-| 61 | `who::` | `bool` | `auto` | `0` (hide), `1` (show); omit = auto | Sessions table visibility in `.usage` output | `.usage` |
+| 59 | `rotate::` | `bool` | `0` | `0`, `1` | After quota table render, switch to footer-recommended account; mutually exclusive with `live::1`; G5 ownership gate | `.accounts` (rejected when truthy), `.usage` |
+| 60 | `solo::` | `bool` | `0` | `0`, `1` | Token conservation: restrict all credential-consuming operations to current+owned account; others use `approximate_quota()` | `.accounts` (rejected when truthy), `.usage` |
+| 61 | `who::` | `bool` | `auto` | `0` (hide), `1` (show); omit = auto | Sessions table visibility in `.usage` output | `.accounts` (rejected when truthy), `.usage` |
 | 62 | `owner::` | `string` | *(omit)* | `USER@MACHINE`, `0` (release) | Set ownership (`USER@MACHINE`) or release (`0`); batch via comma-list `name::` | `.accounts`, `.usage` |
 | 63 | `assignee::` | `string` | *(omit)* | `USER@MACHINE`, `0` (current machine) | Assign/unassign active-account marker; `0` sentinel expands to `$USER@$HOSTNAME` (Feature 065) | `.accounts`, `.usage` |
 | 64 | `id::` | `string` | *(omit)* | Any non-empty provider name string | Select global inference provider in `~/.clr/config.toml`; activates set mode when present (narrowed, Feature 035) | `.provider.select` |
@@ -187,7 +187,7 @@ All `clp` CLI parameters with type, default, and command coverage.
 | 85 | `include::` | — | — | — | REMOVED (task 534) — `.identity.filter` removed | — |
 | 86 | `exclude::` | — | — | — | REMOVED (task 534) — `.identity.filter` removed | — |
 | 87 | `identity::` | — | — | — | REMOVED (task 534) — `.identity.filter` removed | — |
-| 88 | `alert::` | `u64` | `15` | `0` (off), minutes ≥ 1 | Burn-rate alert horizon: warn under the table when a 5h window is forecast to exhaust within N minutes | `.usage` |
+| 88 | `alert::` | `u64` | `15` | `0` (off), minutes ≥ 1 | Burn-rate alert horizon: warn under the table when a 5h window is forecast to exhaust within N minutes | `.accounts` (rejected when nonzero), `.usage` |
 
 *Param 1 = cross-command account selector (no formal group); params 48, 52, 73 = Group 006 Account Targeting; params 49–51 = ungrouped (`.account.renewal`-specific); param 53 = ungrouped (`.account.assign`-specific); param 55 = RETIRED (Feature 035, see row above); param 2 = Output Control group; params 5–18, 28–31 = Field Presence group; params 19–23, 34–36, 54, 60, 80–81 = Fetch Behavior group; param 24 = ungrouped; params 25–27, 32 = Sort Control group; params 33, 37–44, 47, 61, 88 = Display Control group (contains both display-toggle params and pipeline-coupled request-constraint row filters — see Pipeline Stage attribute in each param file); params 64, 66 = ungrouped (`.provider.select`-specific, narrowed Feature 035); param 65 = ungrouped (`.models`-specific); params 69–72, 74 = Group 007 Redirect Backend Config; params 75–79 = ungrouped (`.model`-specific, Feature 035); params 82–87 = REMOVED (task 534) — formerly Group 006 Account Targeting (82) and ungrouped `.account.tag`/`.identity.filter`-specific (83–87)*
 

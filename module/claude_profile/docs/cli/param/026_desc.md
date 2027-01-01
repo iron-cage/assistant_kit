@@ -40,6 +40,7 @@ sort::renews desc::1     → latest billing renewal on top (reversed)
 | # | Command | Role |
 |---|---------|------|
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | Sort direction override for quota table |
+| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | Same field, real — reverses the default alphabetical listing |
 
 ### Referenced User Stories
 

@@ -51,6 +51,7 @@ clp .usage set_model::default
 |---|---------|------|
 | 1 | [`.account.use`](../command/001_account.md#command-5-accountuse) | Set session model after account switch |
 | 2 | [`.usage`](../command/006_usage.md#command-9-usage) | Set session model for current account |
+| 3 | [`.accounts`](../command/001_account.md#command-3-accounts) | Same explicit-value write path — shared `validate_set_model`/`set_session_model` calls |
 
 ### Referenced User Stories
 
