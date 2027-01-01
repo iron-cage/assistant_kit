@@ -258,7 +258,13 @@ fn us3_session_file_populated_when_session_exists()
   let session_dir = claude_home.path().join( "projects" ).join( &encoded );
   std::fs::create_dir_all( &session_dir ).expect( "mkdir session_dir" );
   let uuid = "aabbccdd-1122-3344-5566-778899aabbcc";
-  std::fs::write( session_dir.join( format!( "{uuid}.jsonl" ) ), b"{}" )
+  // Fix(BUG-632): real `"type":"user"` turn — `clr scope`'s CLAUDE_SESSION_FILE is
+  // computed via most_recent_session_in_dir() (claude_storage_core/src/scope.rs),
+  // which now requires one to qualify a .jsonl as a resume candidate.
+  std::fs::write(
+    session_dir.join( format!( "{uuid}.jsonl" ) ),
+    br#"{"type":"user","message":{"role":"user","content":"hi"}}"#,
+  )
     .expect( "write session" );
 
   let out = run_cli_with_env(

@@ -19,11 +19,11 @@ The implementation is factored into two levels to support callers with different
 - **Upper level** — `most_recent_session_id(session_dir: &Path) -> Option<SessionId>`: encodes `session_dir` via `to_storage_path_for()`, then delegates to `most_recent_session_in_dir()`. Callers that work with the CWD or project directory call this.
 - **Boolean convenience** — `check_continuation(session_dir: &Path) -> bool`: independent implementation that also detects legacy `conversation.json` and `.claude*` files that `most_recent_session_in_dir()` intentionally excludes. Preserved for callers that only need existence detection and must handle pre-v2 session formats. NOT a delegate to `most_recent_session_id().is_some()` — doing so would silently drop legacy format detection.
 
-**UUID selection — most-recent mtime:**
+**UUID selection — most-recent mtime, among content-qualifying files:**
 
-When multiple `.jsonl` session files exist in the storage directory, `most_recent_session_in_dir()` returns the UUID of the file with the highest modification time. This matches Claude Code's own `-c`/`--continue` file-*selection* behavior — which file Claude would pick, if it accepts any. It does NOT match Claude's own resumability-*acceptance* criterion: Claude's real `--resume`/`-c` logic independently rejects a qualifying file whose originating run produced zero model turns (see `contract/claude_code/docs/version/088_v2_1_187.md`), a content-level check this function never performs. A file can satisfy every rule below and still be refused by Claude at resume time.
+When multiple `.jsonl` session files exist in the storage directory, `most_recent_session_in_dir()` returns the UUID of the most-recently-modified file that ALSO has at least one recorded user/assistant turn (BUG-632). Candidates are tried newest-to-oldest; a newer file with zero turns is skipped, not treated as a terminal failure — the scan falls through to the next-most-recent qualifying file. This now matches both dimensions of Claude Code's own `-c`/`--continue` behavior: which file Claude would pick (mtime), AND whether Claude would accept it at all — Claude's real `--resume`/`-c` logic independently rejects a file whose originating run produced zero model turns (see `contract/claude_code/docs/version/088_v2_1_187.md`). The acceptance check is necessarily a heuristic (a byte-level scan for `"type":"user"`/`"type":"assistant"`, not a reimplementation of Claude's own undocumented internal criterion) — see BUG-632's own Pitfall for what it does not cover.
 
-<!-- BUG-428 — qualified the file-selection/resumability-acceptance claim above; see bug file for the caller-side (`session_exists()`) consequence -->
+<!-- BUG-428 — identified the file-selection/resumability-acceptance gap this doc previously only documented as a caveat; BUG-632 closed it at the source (most_recent_session_in_dir() itself) — see bug file for the caller-side (`session_exists()`) consequence and which execution paths BUG-428's own reactive fix could not reach -->
 
 **File inclusion/exclusion rules:**
 
@@ -31,8 +31,10 @@ A file counts as a resumable conversation session if it:
 - Has a `.jsonl` extension (case-insensitive)
 - Is NOT prefixed with `agent-` — these are agent/sub-conversation definitions, not user sessions
 - Is NOT 0 bytes — Claude Code creates empty `.jsonl` files during initialization or after a crash; 0-byte files contain no conversation history and must be excluded to prevent false-positive detection
+- Is a regular file, not a directory — BUG-632; a directory can satisfy every other structural check on common filesystems, and the content check below opens and line-reads the candidate, which would never terminate on a directory fd (see that check's own Pitfall)
+- Contains at least one line recording a real user or assistant turn (`"type":"user"` or `"type":"assistant"`, compact or spaced) — BUG-632; a file with only system/init/summary lines recorded zero model turns and claude's own `--resume` logic refuses it
 
-These are structural/metadata checks only (extension, filename prefix, byte count) — none reads the file's actual JSONL content, so none can distinguish a transcript Claude would accept from one Claude's own logic would reject.
+The first three are structural/metadata checks (extension, filename prefix, byte count); the fourth (regular-file) is a structural safety guard the content check below depends on; the fifth is the one content-level check this function performs, specifically targeting the one documented claude-side rejection reason (zero model turns) — it does not attempt to replicate every content-level criterion claude's own undocumented internal logic might apply.
 
 Non-`.jsonl` formats (`conversation.json`, `.claude*` files) detected by `check_continuation()` for legacy compatibility do NOT yield UUIDs — `most_recent_session_in_dir()` only returns UUIDs from `.jsonl` stems. Callers that need the UUID must use the new API; callers that only need the boolean can continue using `check_continuation()`.
 
@@ -53,9 +55,17 @@ most_recent_session_in_dir(storage_path):
      a. skip if filename starts with "agent-"           # agent definitions, not user sessions
      b. skip if file is 0 bytes                         # initialization artifacts / crash remnants
      c. skip if extension is not ".jsonl" (case-insensitive)
-     d. record (mtime, stem) for qualifying entries
-  3. return SessionId::new(stem) for the entry with max mtime
-     None if no qualifying entry found
+     d. skip if entry is not a regular file (e.g. a directory)  # BUG-632 — see has_model_turn()'s own Pitfall
+     e. record (mtime, stem, path) for structurally-qualifying entries
+  3. sort recorded entries by mtime, descending
+  4. return SessionId::new(stem) for the first entry whose file has_model_turn()  # BUG-632
+     None if no entry passes both the structural checks and has_model_turn()
+
+has_model_turn(path):                                    # BUG-632
+  1. for each line in path, in order:
+     a. return true if line contains `"type":"user"` or `"type":"assistant"`
+        (compact or spaced — `"type": "user"` etc.)
+  2. return false                                         # read failure, or no match found
 
 check_continuation(cwd):
   1. storage_path = to_storage_path_for(cwd)?          # encode cwd → ~/.claude/projects/{enc}/
@@ -92,5 +102,5 @@ check_continuation(cwd):
 
 | File | Notes |
 |------|-------|
-| `../../tests/continuation_tests.rs` | `check_continuation_*` cases + new `most_recent_session_in_dir_*` cases |
+| `../../tests/continuation_tests.rs` | `check_continuation_*` cases + `most_recent_session_in_dir_*` cases + `bug_reproducer_632_*` content-qualification cases |
 | `../../tests/session_id_tests.rs` | `SessionId` newtype unit tests |

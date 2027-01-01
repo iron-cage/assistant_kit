@@ -26,6 +26,12 @@ use claude_storage_core::{ encode_path, continuation, SessionId };
 /// under `cargo test` thread-parallelism as well as nextest process-isolation.
 static ENV_LOCK : std::sync::Mutex< () > = std::sync::Mutex::new( () );
 
+/// Fix(BUG-632): a minimal real-turn `.jsonl` line — `most_recent_session_in_dir()`
+/// now requires at least one `"type":"user"`/`"type":"assistant"` line to qualify a
+/// candidate, so any test asserting `Some(...)` needs genuine turn content instead of
+/// the bare `b"{}"` placeholder every pre-fix test in this file used.
+const ONE_TURN_FIXTURE : &str = r#"{"type":"user","message":{"role":"user","content":"hi"}}"#;
+
 // ============================================================================
 // to_storage_path_for
 // ============================================================================
@@ -214,7 +220,10 @@ fn most_recent_session_in_dir_empty_dir_returns_none()
 fn most_recent_session_in_dir_single_file_returns_its_uuid()
 {
   let storage = TempDir::new().unwrap();
-  std::fs::write( storage.path().join( "uuid-a.jsonl" ), b"{}" ).unwrap();
+  // Fix(BUG-632): a real-turn fixture, not bare `b"{}"` — see this file's own
+  // `## Why Not Caught` note on `bug_reproducer_632_zero_turn_file_excluded` for why
+  // the placeholder content this test used before would now (correctly) yield None.
+  std::fs::write( storage.path().join( "uuid-a.jsonl" ), ONE_TURN_FIXTURE ).unwrap();
   let result = continuation::most_recent_session_in_dir( storage.path() );
   assert_eq!( result, Some( SessionId::new( "uuid-a" ) ) );
 }
@@ -224,9 +233,10 @@ fn most_recent_session_in_dir_returns_most_recent_of_two()
 {
   let storage = TempDir::new().unwrap();
   // Write file A first, then sleep 10ms, then write file B — B is newer.
-  std::fs::write( storage.path().join( "uuid-a.jsonl" ), b"{}" ).unwrap();
+  // Fix(BUG-632): both need real-turn content now — see note above.
+  std::fs::write( storage.path().join( "uuid-a.jsonl" ), ONE_TURN_FIXTURE ).unwrap();
   std::thread::sleep( core::time::Duration::from_millis( 10 ) );
-  std::fs::write( storage.path().join( "uuid-b.jsonl" ), b"{}" ).unwrap();
+  std::fs::write( storage.path().join( "uuid-b.jsonl" ), ONE_TURN_FIXTURE ).unwrap();
 
   let result = continuation::most_recent_session_in_dir( storage.path() );
   assert_eq!( result, Some( SessionId::new( "uuid-b" ) ), "must return the more recently written file" );
@@ -268,10 +278,215 @@ fn most_recent_session_id_encodes_cwd_and_finds_file()
   let session_dir = TempDir::new().unwrap();
   let claude_storage = make_claude_storage( session_dir.path(), home_dir.path() );
   std::fs::create_dir_all( &claude_storage ).unwrap();
-  std::fs::write( claude_storage.join( "test-uuid.jsonl" ), b"{}" ).unwrap();
+  // Fix(BUG-632): real-turn fixture, not bare `b"{}"` — see ONE_TURN_FIXTURE's own doc.
+  std::fs::write( claude_storage.join( "test-uuid.jsonl" ), ONE_TURN_FIXTURE ).unwrap();
 
   let result = continuation::most_recent_session_id( session_dir.path() );
   assert_eq!( result, Some( SessionId::new( "test-uuid" ) ) );
+}
+
+// ============================================================================
+// most_recent_session_in_dir — content qualification (BUG-632)
+// ============================================================================
+
+// A `.jsonl` file that passes every structural check (right extension, not
+// `agent-`-prefixed, non-empty) can still be one a `-p` run left behind after
+// recording zero model turns — e.g. only a `"type":"system"` init line, no
+// `"type":"user"`/`"type":"assistant"` turn ever written. Before this fix,
+// `most_recent_session_in_dir()` selected such a file anyway (mtime was the only
+// criterion), `clr` injected `-c` for it, and claude's own real `--resume` logic
+// rejected it with "No conversation found to continue"
+// (contract/claude_code/docs/version/088_v2_1_187.md:19) — in `run_interactive()`
+// and `claude_daemon_core::serve()`'s PTY-based resume, neither of which capture
+// subprocess output, that raw rejection reached the user with zero recovery (BUG-428's
+// own reactive fallback only exists in `run_print_mode()`, which does capture output).
+// This test asserts the FIXED end state: a zero-turn-only file is never selected.
+// test_kind: bug_reproducer(BUG-632)
+//
+// ## Root Cause
+// `most_recent_session_in_dir()` (`continuation.rs:109-147`, pre-fix) qualified a
+// candidate using only extension/prefix/size and picked by mtime alone — no line of
+// the file's actual content was ever read.
+//
+// ## Why Not Caught
+// Every pre-existing test in this file wrote the identical placeholder content
+// `b"{}"` regardless of which structural dimension it exercised (BUG-428's own `## Why
+// Not Caught` already flagged this); no test ever varied file content, so a suite
+// otherwise complete against the function's documented structural rules could not
+// surface a gap that depends on content none of them varied.
+//
+// ## Fix Applied
+// Added `has_model_turn()` (`continuation.rs`): an early-exiting scan for a
+// `"type":"user"`/`"type":"assistant"` line, reusing the JSON-escaping safety
+// invariant already proven by `claude_storage_core::session::Session::count_entries()`.
+// `most_recent_session_in_dir()` now collects all structurally-qualifying candidates,
+// sorts them by mtime descending, and returns the first that also passes
+// `has_model_turn()` — never the raw max-mtime winner regardless of content.
+//
+// ## Prevention
+// Same generalized lesson as BUG-428's own: a local qualification predicate standing
+// in for an external system's real acceptance criterion must be verified against that
+// system's own documented behavior, not assumed equivalent just because both operate
+// on the same class of artifact.
+//
+// ## Pitfall
+// This only catches the one documented zero-model-turn signature — any other,
+// currently-unknown content-level rejection reason claude's real engine applies would
+// still need BUG-428's reactive `run_print_mode()` fallback as a second line of
+// defense (print mode only; still no coverage for interactive/daemon resume).
+#[ test ]
+fn bug_reproducer_632_zero_turn_file_excluded()
+{
+  let storage = TempDir::new().unwrap();
+  // Structurally qualifies (right ext, not agent-prefixed, non-empty) but records
+  // zero model turns — exactly BUG-428's own MRE fixture shape.
+  std::fs::write(
+    storage.path().join( "00000000-0000-0000-0000-000000000001.jsonl" ),
+    r#"{"type":"system","subtype":"init"}"#,
+  ).unwrap();
+
+  let result = continuation::most_recent_session_in_dir( storage.path() );
+  assert!(
+    result.is_none(),
+    "a .jsonl file with zero recorded model turns must never qualify as a resume \
+     candidate, regardless of mtime — unfixed, this returned Some(...) and caused \
+     clr to inject -c for a file claude's own --resume logic would reject",
+  );
+}
+
+// Companion to `bug_reproducer_632_zero_turn_file_excluded`: confirms the fix skips
+// (not just rejects outright) a non-qualifying newest file, falling through to an
+// older file that DOES have a real turn — matching `session_exists()`'s actual need
+// ("is there ANY real session to resume", not just "is the newest file acceptable").
+// test_kind: bug_reproducer(BUG-632)
+//
+// ## Root Cause
+// Same as `bug_reproducer_632_zero_turn_file_excluded` — see that test's own section.
+//
+// ## Why Not Caught
+// Same as `bug_reproducer_632_zero_turn_file_excluded` — see that test's own section.
+//
+// ## Fix Applied
+// `most_recent_session_in_dir()`'s candidate list is sorted by mtime descending and
+// walked with `Iterator::find()`, so a non-qualifying newest candidate is skipped —
+// not treated as a terminal `None` — and the scan continues to the next-most-recent.
+//
+// ## Prevention
+// Same as `bug_reproducer_632_zero_turn_file_excluded` — see that test's own section.
+//
+// ## Pitfall
+// A naive fix that only special-cased "is the single newest file content-valid" would
+// have passed `bug_reproducer_632_zero_turn_file_excluded` alone while still returning
+// `None` here instead of falling back — this test exists specifically to catch that
+// narrower, incomplete fix shape.
+#[ test ]
+fn bug_reproducer_632_falls_back_to_older_qualifying_file()
+{
+  let storage = TempDir::new().unwrap();
+  std::fs::write( storage.path().join( "uuid-real.jsonl" ), ONE_TURN_FIXTURE ).unwrap();
+  std::thread::sleep( core::time::Duration::from_millis( 10 ) );
+  // Newer, but zero real turns — must not shadow the older, genuinely resumable file.
+  std::fs::write(
+    storage.path().join( "uuid-dead.jsonl" ),
+    r#"{"type":"system","subtype":"init"}"#,
+  ).unwrap();
+
+  let result = continuation::most_recent_session_in_dir( storage.path() );
+  assert_eq!(
+    result,
+    Some( SessionId::new( "uuid-real" ) ),
+    "a newer zero-turn file must be skipped in favor of an older file with a real turn",
+  );
+}
+
+#[ test ]
+fn most_recent_session_in_dir_accepts_assistant_only_turn()
+{
+  let storage = TempDir::new().unwrap();
+  std::fs::write(
+    storage.path().join( "uuid-asst.jsonl" ),
+    r#"{"type":"assistant","message":{"role":"assistant","content":"hi"}}"#,
+  ).unwrap();
+
+  let result = continuation::most_recent_session_in_dir( storage.path() );
+  assert_eq!(
+    result,
+    Some( SessionId::new( "uuid-asst" ) ),
+    "an assistant-only turn must qualify just as a user-only turn does",
+  );
+}
+
+#[ test ]
+fn most_recent_session_in_dir_accepts_spaced_type_colon()
+{
+  let storage = TempDir::new().unwrap();
+  // Spaced `"type": "user"` form — matches count_entries()'s own 4-armed tolerance.
+  std::fs::write(
+    storage.path().join( "uuid-spaced.jsonl" ),
+    r#"{"type": "user", "message": {"role": "user", "content": "hi"}}"#,
+  ).unwrap();
+
+  let result = continuation::most_recent_session_in_dir( storage.path() );
+  assert_eq!( result, Some( SessionId::new( "uuid-spaced" ) ) );
+}
+
+// A directory named like a session file satisfies every structural check that existed
+// before BUG-632 (matching extension, no `agent-` prefix, non-zero reported length on
+// common filesystems) — only the content check added by BUG-632 ever actually opens and
+// reads the candidate, so this specific hazard could not have been reached, let alone
+// caught, before that change existed.
+// test_kind: bug_reproducer(BUG-632)
+//
+// ## Root Cause
+// `most_recent_session_in_dir()`'s structural filter (`continuation.rs`) checked
+// extension, `agent-` prefix, and non-zero size, but never `metadata().is_file()` — a
+// directory can pass all three. `has_model_turn()` then calls `std::fs::File::open()` on
+// the candidate, which succeeds on a directory fd on Linux; every subsequent `read()`
+// fails with the same error, and `BufReader::lines()` does not fuse after an `Err` — it
+// retries `read_line()` on every `next()` call — so an unguarded directory candidate
+// would never return from the scanning loop.
+//
+// ## Why Not Caught
+// Before BUG-632, nothing in this function ever opened a candidate file at all — the
+// three pre-existing checks are pure `DirEntry`/`Metadata` inspection, so a directory
+// slipping past them had no observable consequence. The hazard only exists because
+// BUG-632 added the first code path in this function that reads a candidate's content.
+//
+// ## Fix Applied
+// Added `if !meta.is_file() { continue; }` to the structural filter, right alongside the
+// existing non-zero-size check it conceptually belongs with.
+//
+// ## Prevention
+// Adding a new "read this candidate's content" step to an existing "list structurally
+// plausible candidates" scan must re-examine every prior structural check for whether it
+// was ever actually sufficient to guarantee the new step is safe to run — a check that was
+// merely adequate for its OWN original purpose (picking a display name, say) can be
+// silently inadequate for a new purpose (opening the entry as a file) layered on top.
+//
+// ## Pitfall
+// This test's own timeout is the proof: if the fix regresses, this test does not fail
+// loudly — it hangs the whole test binary, which nextest's own test-level timeout then
+// kills. A hang here reads as an infrastructure flake, not a pointed assertion failure,
+// unless a future investigator already suspects this exact function.
+#[ test ]
+fn bug_reproducer_632_directory_candidate_skipped_not_hung()
+{
+  let storage = TempDir::new().unwrap();
+  // Structurally qualifies except for being a directory: right extension, no `agent-`
+  // prefix, and a non-empty directory reports a non-zero `len()` on common filesystems.
+  let dir_candidate = storage.path().join( "uuid-is-a-dir.jsonl" );
+  std::fs::create_dir( &dir_candidate ).unwrap();
+  std::fs::write( dir_candidate.join( "placeholder" ), b"x" ).unwrap();
+  // A genuine, older, real-turn file must still be found — the directory must be
+  // skipped, not merely cause a `None` by accident of being the only candidate.
+  std::fs::write( storage.path().join( "uuid-real.jsonl" ), ONE_TURN_FIXTURE ).unwrap();
+
+  let result = continuation::most_recent_session_in_dir( storage.path() );
+  assert_eq!(
+    result,
+    Some( SessionId::new( "uuid-real" ) ),
+    "a directory candidate must be skipped (not hung on, not mistaken for a file)",
+  );
 }
 
 // ============================================================================

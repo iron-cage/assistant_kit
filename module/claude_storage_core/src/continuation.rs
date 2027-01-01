@@ -78,8 +78,14 @@ pub fn to_storage_path_for( session_dir : &Path ) -> Option< PathBuf >
 /// file in a Claude storage directory.
 ///
 /// A file qualifies when it has a `.jsonl` extension, does not start with `agent-`,
-/// and is non-empty (> 0 bytes).  Returns the UUID stem (filename without `.jsonl`)
-/// as a [`SessionId`].
+/// is non-empty (> 0 bytes), and contains at least one recorded user/assistant turn
+/// (BUG-632 — see [`has_model_turn`]).  Returns the UUID stem (filename without
+/// `.jsonl`) as a [`SessionId`].
+///
+/// Among files passing the first three (purely structural) checks, candidates are
+/// tried from most-recently-modified to least, returning the first that also passes
+/// the content check — a dead, zero-turn file sitting newer than a real prior session
+/// no longer shadows it (BUG-632).
 ///
 /// Returns `None` if the directory does not exist, cannot be read, or contains no
 /// qualifying files.
@@ -104,12 +110,35 @@ pub fn to_storage_path_for( session_dir : &Path ) -> Option< PathBuf >
 ///   println!( "Most recent session UUID: {}", id.as_str() );
 /// }
 /// ```
+///
+/// Fix(BUG-632): also require at least one recorded user/assistant turn before a
+/// `.jsonl` file qualifies as a resume candidate — not just non-empty.
+///
+/// Root cause: the structural checks below this fix once stopped at extension,
+///   `agent-` prefix, and non-zero size, and picked by mtime alone — a `.jsonl` file
+///   left behind by a `-p` run that recorded zero model turns passed every one of
+///   them, so `-c` got injected for it, and claude's own real `--resume` logic then
+///   rejected it with "No conversation found to continue"
+///   (`contract/claude_code/docs/version/088_v2_1_187.md:19`). BUG-428 fixed the
+///   symptom reactively in `claude_runner`'s `run_print_mode()` (detect the rejection
+///   string in captured subprocess output, retry once without `-c`) — but
+///   `run_interactive()` and `claude_daemon_core::serve()`'s PTY-based resume both
+///   inherit the child's stdio directly and never capture output to scan, so neither
+///   had any equivalent coverage.
+///
+/// Pitfall: fixing this at the source instead of reactively at each caller covers
+///   every consumer uniformly, including ones with no output to react to — but it
+///   only catches the specific zero-model-turn signature this function can see (no
+///   `"type":"user"`/`"type":"assistant"` line anywhere in the file); any other,
+///   currently-undocumented content-level rejection reason claude's real engine might
+///   apply would still need BUG-428's reactive fallback as a second line of defense
+///   where the caller can capture output (print mode only).
 #[ inline ]
 #[ must_use ]
 pub fn most_recent_session_in_dir( storage_path : &Path ) -> Option< SessionId >
 {
   let entries = std::fs::read_dir( storage_path ).ok()?;
-  let mut best : Option< ( std::time::SystemTime, String ) > = None;
+  let mut candidates : Vec< ( std::time::SystemTime, String, PathBuf ) > = Vec::new();
 
   for entry in entries.flatten()
   {
@@ -127,6 +156,13 @@ pub fn most_recent_session_in_dir( storage_path : &Path ) -> Option< SessionId >
 
     let Ok( meta ) = entry.metadata() else { continue };
     if meta.len() == 0 { continue; }
+    // Fix(BUG-632): a directory can satisfy every check above it (an extension-matching
+    // name, no `agent-` prefix, non-zero reported length) on common filesystems, but
+    // `has_model_turn()` below opens and line-reads the candidate — `File::open` succeeds
+    // on a directory fd on Linux, every subsequent read() then fails with the same error,
+    // and `BufReader::lines()` does not fuse after an `Err`, so an unguarded directory
+    // candidate here would spin forever rather than just failing to qualify.
+    if !meta.is_file() { continue; }
 
     let Some( stem ) = Path::new( filename )
       .file_stem()
@@ -134,16 +170,65 @@ pub fn most_recent_session_in_dir( storage_path : &Path ) -> Option< SessionId >
       .map( str::to_owned )
     else { continue };
 
-    let mtime = meta.modified().ok();
-    match ( &best, mtime )
+    let Some( mtime ) = meta.modified().ok() else { continue };
+    candidates.push( ( mtime, stem, entry.path() ) );
+  }
+
+  // Fix(BUG-632): stable-sort descending by mtime, then take the first candidate that
+  // also passes the content check — never the raw max-mtime winner regardless of
+  // content. A stable sort preserves read_dir()'s own enumeration order within an
+  // exact mtime tie, matching the strict-`>` tie-breaking the previous single-pass
+  // `best` tracking used (first-encountered-on-tie wins either way).
+  candidates.sort_by( | a, b | b.0.cmp( &a.0 ) );
+
+  candidates
+    .into_iter()
+    .find( | ( _, _, path ) | has_model_turn( path ) )
+    .map( | ( _, stem, _ ) | SessionId::new( stem ) )
+}
+
+/// Returns `true` if `path` contains at least one line recording a real user or
+/// assistant turn, early-exiting on the first match rather than scanning the whole
+/// file. Returns `false` on a read failure or if no qualifying line is found.
+///
+/// Fix(BUG-632): content-qualification step for [`most_recent_session_in_dir`] —
+///   see that function's own Fix(BUG-632) comment for the root cause.
+///
+/// Root cause: see [`most_recent_session_in_dir`] above.
+///
+/// Pitfall: a top-level `"type":"user"`/`"type":"assistant"` field can never appear,
+///   unescaped, inside a nested JSON string value (JSON escaping turns an embedded
+///   occurrence into `\"type\":\"user\"`), so this literal substring match is safe
+///   without a full JSON parse per line — the same safety invariant already
+///   established and proven at scale by `claude_storage_core::session::Session::
+///   count_entries()` (`session.rs`). Deliberately NOT reusing that function
+///   directly: it always scans every line to produce an exact count (the right
+///   contract for `.list min_entries::N`'s filtering), where this call site runs on
+///   every `clr` invocation's session-continuation lookup and only ever needs a
+///   boolean — reusing the proven invariant via this early-exiting sibling, not the
+///   function itself, avoids paying for a full-file scan when the first line already
+///   answers the question (the common case for any real session).
+fn has_model_turn( path : &Path ) -> bool
+{
+  use std::io::{ BufRead, BufReader };
+
+  let Ok( file ) = std::fs::File::open( path ) else { return false; };
+  let reader = BufReader::new( file );
+
+  for line in reader.lines()
+  {
+    let Ok( line ) = line else { continue; };
+    let t = line.trim();
+    if t.contains( r#""type":"user""# )
+      || t.contains( r#""type":"assistant""# )
+      || t.contains( r#""type": "user""# )
+      || t.contains( r#""type": "assistant""# )
     {
-      ( None, Some( t ) ) => best = Some( ( t, stem ) ),
-      ( Some( ( prev_t, _ ) ), Some( t ) ) if t > *prev_t => best = Some( ( t, stem ) ),
-      _ => {}
+      return true;
     }
   }
 
-  best.map( | ( _, stem ) | SessionId::new( stem ) )
+  false
 }
 
 /// Return the `SessionId` of the most-recently-modified qualifying session file for

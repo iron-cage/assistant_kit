@@ -379,7 +379,22 @@ pub fn df( path : &str ) -> String
     .expect( "df(): path must encode successfully in test fixtures" )
 }
 
-/// Create `<claude_home>/projects/<df(src_dir)>/<uuid>.jsonl` with non-empty content.
+/// Create `<claude_home>/projects/<df(src_dir)>/<uuid>.jsonl` with genuine
+/// one-turn content — a real resumable session, as opposed to
+/// `make_zero_turn_session_for()`'s deliberately-unresumable fixture below.
+///
+/// Fix(BUG-632): content changed from the bare `b"{}"` placeholder to a real
+///   `"type":"user"` line.
+/// Root cause: `most_recent_session_in_dir()` now requires at least one recorded
+///   user/assistant turn before a `.jsonl` file qualifies as a resume candidate
+///   (`claude_storage_core/src/continuation.rs`) — every one of this function's ~40
+///   call sites across the test suite relies on the file it creates being treated as
+///   a genuine, resumable session, so `b"{}"` (zero turns) would silently make every
+///   one of them fail the moment that fix landed.
+/// Pitfall: do not revert this to a bare placeholder for "simplicity" — that is
+///   exactly the shape `most_recent_session_in_dir()` now excludes by design: use
+///   `make_zero_turn_session_for()` below when a test specifically wants a
+///   structurally-valid-but-unresumable fixture.
 ///
 /// Fix(BUG-493): the deterministic replacement for the old `make_session_dir()` +
 /// raw `--session-dir` isolation trick. `--session-dir` is deprecated and inert —
@@ -403,7 +418,8 @@ pub fn make_session_for( claude_home : &std::path::Path, src_dir : &str, uuid : 
   let session_dir = claude_home.join( "projects" ).join( df( src_dir ) );
   std::fs::create_dir_all( &session_dir ).expect( "create session dir" );
   let file = session_dir.join( format!( "{uuid}.jsonl" ) );
-  std::fs::write( &file, b"{}" ).expect( "write session jsonl" );
+  std::fs::write( &file, br#"{"type":"user","message":{"role":"user","content":"hi"}}"# )
+    .expect( "write session jsonl" );
   file
 }
 

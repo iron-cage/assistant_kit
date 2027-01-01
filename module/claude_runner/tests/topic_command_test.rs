@@ -225,7 +225,9 @@ mod transplant
     let base = tempfile::TempDir::new().expect( "target base dir" );
     let src_canon = std::fs::canonicalize( src.path() ).expect( "canonicalize source" );
     let uuid = "52104004-1111-2222-3333-444444444444";
-    let content = b"{\"seed\":\"topic clone source\"}\n";
+    // Fix(BUG-632): real `"type":"user"` turn — session_exists()/expected_id
+    // (builder.rs:605-641) must find it to build the transplant plan this test exercises.
+    let content = b"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"topic clone source\"}}\n";
     let src_jsonl = make_session( ch.path(), &src_canon, uuid, content );
 
     // Pre-create the empty effective dir (base/-NAME) so it can be canonicalized up
@@ -288,7 +290,8 @@ mod transplant
     let base = tempfile::TempDir::new().expect( "target base dir" );
     let src_canon = std::fs::canonicalize( src.path() ).expect( "canonicalize source" );
     let uuid = "52105005-1111-2222-3333-444444444444";
-    make_session( ch.path(), &src_canon, uuid, b"{\"seed\":\"original\"}\n" );
+    // Fix(BUG-632): real `"type":"user"` turn on the SOURCE — see t04's own note above.
+    make_session( ch.path(), &src_canon, uuid, b"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"original\"}}\n" );
 
     let effective_dir = base.path().join( "-521-topic-continue" );
     std::fs::create_dir_all( &effective_dir ).expect( "pre-create effective dir" );
@@ -330,7 +333,7 @@ mod transplant
 
     let after = std::fs::read( &dest_file ).expect( "dest must still exist" );
     assert_eq!(
-      after, b"{\"seed\":\"original\"}\n",
+      after, b"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"original\"}}\n",
       "explicit --from must overwrite the stale destination with a fresh copy of the source"
     );
     assert!(
@@ -355,7 +358,8 @@ mod transplant
     let base = tempfile::TempDir::new().expect( "target base dir" );
     let src_canon = std::fs::canonicalize( src.path() ).expect( "canonicalize source" );
     let uuid = "52120012-1111-2222-3333-444444444444";
-    make_session( ch.path(), &src_canon, uuid, b"{\"seed\":\"original\"}\n" );
+    // Fix(BUG-632): real `"type":"user"` turn on the SOURCE — see t04's own note above.
+    make_session( ch.path(), &src_canon, uuid, b"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"original\"}}\n" );
 
     let effective_dir = base.path().join( "-521-topic-keep" );
     std::fs::create_dir_all( &effective_dir ).expect( "pre-create effective dir" );
@@ -420,7 +424,11 @@ mod transplant
     let base = tempfile::TempDir::new().expect( "target base dir" );
     let src_canon = std::fs::canonicalize( src.path() ).expect( "canonicalize source" );
     let uuid = "52130013-1111-2222-3333-444444444444";
-    make_session( ch.path(), &src_canon, uuid, b"{\"seed\":\"original\"}\n" );
+    // Fix(BUG-632): real `"type":"user"` turn on the SOURCE — see t04's own note above.
+    // Needed even though this test asserts no `-c`/transplant text directly: without a
+    // qualifying source, expected_id is None, so the SessionTransplant plan this test's
+    // "kept existing session copy" announcement depends on is never even constructed.
+    make_session( ch.path(), &src_canon, uuid, b"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"original\"}}\n" );
 
     let effective_dir = base.path().join( "-521-topic-keep-env" );
     std::fs::create_dir_all( &effective_dir ).expect( "pre-create effective dir" );
@@ -516,7 +524,10 @@ mod transplant
     let proj = tempfile::TempDir::new().expect( "launching project dir (acts as cwd)" );
     let proj_canon = std::fs::canonicalize( proj.path() ).expect( "canonicalize proj" );
     let uuid_a = "54109001-1111-2222-3333-444444444444";
-    let content_a = b"{\"seed\":\"pre-existing unrelated cwd session A\"}\n";
+    // Fix(BUG-632): real `"type":"user"` turn — session_exists() must find it both when
+    // call 1 clones it in and (via content_b's own note below) so call 2's cwd-drift
+    // check stays meaningful.
+    let content_a = b"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"pre-existing unrelated cwd session A\"}}\n";
     make_session( ch.path(), &proj_canon, uuid_a, content_a );
 
     let effective_dir = proj.path().join( "-541-drift" );
@@ -564,7 +575,11 @@ mod transplant
     // proj's own storage — never touching the topic directory at all.
     std::thread::sleep( core::time::Duration::from_millis( 50 ) );
     let uuid_b = "54109002-1111-2222-3333-444444444444";
-    let content_b = b"{\"seed\":\"unrelated later cwd session B, nothing to do with the topic\"}\n";
+    // Fix(BUG-632): real `"type":"user"` turn — B must genuinely qualify as "cwd's most
+    // recent session" (not merely exist on disk), or a reintroduced BUG-541 would still
+    // pass this test by accident (session_exists() would skip a zero-turn B and fall
+    // through to A regardless of whether the cwd-drift bug was fixed or not).
+    let content_b = b"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"unrelated later cwd session B, nothing to do with the topic\"}}\n";
     make_session( ch.path(), &proj_canon, uuid_b, content_b );
     let dest_b = topic_storage.join( format!( "{uuid_b}.jsonl" ) );
 
@@ -662,7 +677,10 @@ mod transplant
     // session storage survived: the storage exists, the working directory does not.
     let orphan_dir = base.path().join( "-orphan-topic" );
     let uuid = "54209001-1111-2222-3333-444444444444";
-    make_session( ch.path(), &orphan_dir, uuid, b"{\"seed\":\"orphaned unrelated history\"}\n" );
+    // Fix(BUG-632): real `"type":"user"` turn — name_is_taken()'s freshness probe goes
+    // through session_exists(), which now requires one to detect the orphaned storage
+    // at all; a zero-turn orphan would be invisible to it regardless of BUG-542's fix.
+    make_session( ch.path(), &orphan_dir, uuid, b"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"orphaned unrelated history\"}}\n" );
     assert!( !orphan_dir.exists(), "fixture setup: working directory must NOT exist on disk" );
 
     let out = std::process::Command::new( env!( "CARGO_BIN_EXE_clr" ) )
@@ -756,7 +774,8 @@ mod transplant
     // deleted after use, its storage survives, keyed by the real (non-symlink) path.
     let orphan_dir_canon = real_base_canon.join( "-orphan-topic" );
     let uuid = "54309001-1111-2222-3333-444444444444";
-    make_session( ch.path(), &orphan_dir_canon, uuid, b"{\"seed\":\"orphaned unrelated history\"}\n" );
+    // Fix(BUG-632): real `"type":"user"` turn — see t10's own note above.
+    make_session( ch.path(), &orphan_dir_canon, uuid, b"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"orphaned unrelated history\"}}\n" );
     assert!( !orphan_dir_canon.exists(), "fixture setup: working directory must NOT exist on disk" );
 
     let out = std::process::Command::new( env!( "CARGO_BIN_EXE_clr" ) )

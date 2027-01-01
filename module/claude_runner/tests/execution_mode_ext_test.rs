@@ -12,7 +12,7 @@
 
 
 mod cli_binary_test_helpers;
-use cli_binary_test_helpers::{ fake_claude, fake_claude_dir, make_session_for, make_zero_turn_session_for, run_cli_with_env, run_dry, run_with_path, run_with_path_env, run_with_path_stdin };
+use cli_binary_test_helpers::{ fake_claude, fake_claude_dir, make_session_for, run_cli_with_env, run_dry, run_with_path, run_with_path_env, run_with_path_stdin };
 
 
 // BUG-425: completely empty piped stdin (`echo -n "" | clr`), no message, must also
@@ -356,6 +356,15 @@ fn chrome_suppression_holds_for_non_tty_file_only_invocation()
 // `classify_error()`): on match, emits an unconditional stderr diagnostic, builds
 // `active.clone().with_continue_conversation(false)`, and retries once.
 //
+// Post-BUG-632 note: `most_recent_session_in_dir()` itself became content-aware (requires
+// a real recorded turn to qualify a candidate at all), which proactively catches the exact
+// zero-model-turn fixture this test originally used — `-c` is no longer even attempted for
+// it, so the reactive path below would go untested. This test's fixture was therefore
+// changed to `make_session_for()` (a genuine turn) so claude's simulated rejection still has
+// a `-c` attempt to reject, keeping this test's actual target — the REACTIVE fallback
+// mechanism, BUG-632's own documented second line of defense for rejection causes it
+// doesn't proactively catch — genuinely exercised rather than short-circuited.
+//
 // ## Prevention
 // A local qualification predicate that selects a candidate on behalf of an external system
 // must be verified against that external system's own documented acceptance criteria, not
@@ -378,7 +387,8 @@ fn bug_reproducer_428_resume_rejected_no_retry()
   //   seeding (BUG-493) — see dry_run_test.rs::continuation_present_when_prior_session_exists.
   let claude_home = tempfile::TempDir::new().expect( "create claude home" );
   let src = "/tmp/bug428-resume-rejected-src";
-  let _jsonl = make_zero_turn_session_for( claude_home.path(), src, "00000000-0000-0000-0000-000000000001" );
+  // Fix(BUG-632): real-turn fixture — see this test's own post-BUG-632 doc note above.
+  let _jsonl = make_session_for( claude_home.path(), src, "00000000-0000-0000-0000-000000000001" );
   let claude_home_str = claude_home.path().to_str().expect( "claude home path valid utf-8" );
   // Rejects any invocation carrying `-c` (simulating claude's real refusal to resume a
   // zero-model-turn transcript); succeeds once `-c` is dropped, simulating the
@@ -458,7 +468,9 @@ fn bug_reproducer_428_retry_succeeds()
   //   seeding (BUG-493) — see dry_run_test.rs::continuation_present_when_prior_session_exists.
   let claude_home = tempfile::TempDir::new().expect( "create claude home" );
   let src = "/tmp/bug428-retry-succeeds-src";
-  let _jsonl = make_zero_turn_session_for( claude_home.path(), src, "00000000-0000-0000-0000-000000000001" );
+  // Fix(BUG-632): real-turn fixture — see bug_reproducer_428_resume_rejected_no_retry's
+  // post-BUG-632 doc note.
+  let _jsonl = make_session_for( claude_home.path(), src, "00000000-0000-0000-0000-000000000001" );
   let claude_home_str = claude_home.path().to_str().expect( "claude home path valid utf-8" );
   let jdir = tempfile::TempDir::new().expect( "failed to create temp journal dir" );
   let jdir_s = jdir.path().to_str().expect( "journal dir path must be valid UTF-8" );
@@ -528,10 +540,14 @@ fn bug_reproducer_428_retry_succeeds()
 // important to verify as its presence.
 //
 // ## Pitfall
-// `make_session_for()`'s placeholder content (`b"{}"`) is never semantically a "genuine"
-// transcript with real model turns — "genuineness" here is entirely simulated by the fake
-// claude script always succeeding regardless of `-c`, since `clr` itself never inspects
-// session file content (that is precisely BUG-428's own root cause).
+// "Genuineness" here is simulated by the fake claude script always succeeding regardless
+// of `-c`, not by this test asserting anything about the fake script's own continuation
+// behavior. Separately, as of BUG-632, `make_session_for()` does write a real `"type":"user"`
+// turn (not the bare `b"{}"` this comment originally described), and `most_recent_session_in_dir()`
+// now requires exactly that before treating a `.jsonl` file as a resume candidate at all —
+// so this fixture is "genuine" in both senses today. The test's own point survives unchanged:
+// it never depended on `clr` distinguishing genuine from non-genuine content itself, only on
+// the fake script's unconditional success standing in for "claude accepted the resume."
 #[ test ]
 fn bug_reproducer_428_genuine_resume_unaffected()
 {
@@ -671,6 +687,13 @@ fn bug_reproducer_428_unrelated_failure_no_overbroad_retry()
 // (which only rejects when `-c` is present); using the same conditional script here would
 // make the second (no-`-c`) attempt succeed, defeating the double-rejection scenario this
 // test exists to cover.
+//
+// Post-BUG-632 note: this test's fixture is also `make_session_for()` (real turn), same
+// reasoning as the sibling tests above — but since this script rejects unconditionally
+// regardless of args, the double-rejection outcome asserted below would hold either way;
+// the real-turn fixture is kept for fidelity to the two-attempt "`-c` rejected, fallback
+// also rejected" narrative these doc comments describe, not because this specific test's
+// pass/fail depends on it.
 #[ test ]
 fn bug_reproducer_428_fallback_also_rejected_falls_through()
 {
@@ -679,7 +702,8 @@ fn bug_reproducer_428_fallback_also_rejected_falls_through()
   //   resume again, restoring the "resume rejected, then fallback also rejected" arc.
   let claude_home = tempfile::TempDir::new().expect( "create claude home" );
   let src = "/tmp/bug428-fallback-rejected-src";
-  let _jsonl = make_zero_turn_session_for( claude_home.path(), src, "00000000-0000-0000-0000-000000000001" );
+  // Fix(BUG-632): real-turn fixture — see this test's own post-BUG-632 Pitfall note above.
+  let _jsonl = make_session_for( claude_home.path(), src, "00000000-0000-0000-0000-000000000001" );
   let claude_home_str = claude_home.path().to_str().expect( "claude home path valid utf-8" );
   // Rejects unconditionally regardless of -c presence, simulating an edge case where even
   // the post-fallback fresh-session attempt is rejected with the identical signature.

@@ -135,7 +135,14 @@ fn t490_dry_run_plans_transplant_and_drops_env_export()
   let src = tempfile::TempDir::new().expect( "source project" );
   let tgt = tempfile::TempDir::new().expect( "target project" );
   let src_canon = std::fs::canonicalize( src.path() ).expect( "canonicalize source" );
-  let jsonl = make_session( ch.path(), &src_canon, "aaa49001-1111-2222-3333-444444444444", b"{}" );
+  // Fix(BUG-632): real-turn content — `most_recent_session_in_dir()` now requires one
+  // to qualify as a resume candidate, which this test's own `-c`-injection assertion
+  // below depends on (expected_id -> session_exists -> -c, builder.rs:605/726).
+  let jsonl = make_session
+  (
+    ch.path(), &src_canon, "aaa49001-1111-2222-3333-444444444444",
+    br#"{"type":"user","message":{"role":"user","content":"hi"}}"#,
+  );
 
   let out = std::process::Command::new( env!( "CARGO_BIN_EXE_clr" ) )
     .args
@@ -182,7 +189,10 @@ fn t490_real_run_copies_source_session_into_target_storage_before_spawn()
   let work = tempfile::TempDir::new().expect( "work dir" );
   let src_canon = std::fs::canonicalize( src.path() ).expect( "canonicalize source" );
   let uuid = "bbb49002-1111-2222-3333-444444444444";
-  let content = b"{\"seed\":\"source history bytes\"}\n";
+  // Fix(BUG-632): real `"type":"user"` turn, not a bare seed marker — the transplant
+  // plan is gated on session_exists()/expected_id (builder.rs:605-641), which now
+  // requires has_model_turn() to return true for the source file.
+  let content = b"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"source history bytes\"}}\n";
   let src_jsonl = make_session( ch.path(), &src_canon, uuid, content );
 
   let dest_dir  = target_storage( ch.path(), tgt.path() );
@@ -248,7 +258,12 @@ fn t490_keep_clone_preserves_existing_dest_mtime_refreshed()
   let src_canon = std::fs::canonicalize( src.path() ).expect( "canonicalize source" );
   let tgt_canon = std::fs::canonicalize( tgt.path() ).expect( "canonicalize target" );
   let uuid = "ccc49003-1111-2222-3333-444444444444";
-  make_session( ch.path(), &src_canon, uuid, b"{\"seed\":\"original\"}\n" );
+  // Fix(BUG-632): real `"type":"user"` turn on the SOURCE — session_exists()/expected_id
+  // (builder.rs:605-641) must find it to build the transplant plan this test exercises.
+  // The destination's `diverged` content is read only via a byte-length existence check
+  // (execute_session_transplant, builder.rs:378-379), never through has_model_turn(), so
+  // it is deliberately left in its original zero-turn shape.
+  make_session( ch.path(), &src_canon, uuid, b"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"original\"}}\n" );
   // Pre-place a diverged prior clone under the SAME uuid in the target's storage.
   let diverged = b"{\"seed\":\"original\"}\n{\"turn\":\"target-local divergence\"}\n";
   let dest_file = make_session( ch.path(), &tgt_canon, uuid, diverged );
@@ -308,7 +323,8 @@ fn transplant_and_print_dispatch_are_independent_of_message_presence()
   let work = tempfile::TempDir::new().expect( "work dir" );
   let src_canon = std::fs::canonicalize( src.path() ).expect( "canonicalize source" );
   let uuid = "ddd49004-1111-2222-3333-444444444444";
-  let content = b"{\"seed\":\"no-message source bytes\"}\n";
+  // Fix(BUG-632): real `"type":"user"` turn — see the dry-run test's own note above.
+  let content = b"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"no-message source bytes\"}}\n";
   let src_jsonl = make_session( ch.path(), &src_canon, uuid, content );
 
   let dest_dir  = target_storage( ch.path(), tgt.path() );

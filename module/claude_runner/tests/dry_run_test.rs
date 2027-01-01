@@ -43,7 +43,7 @@
 //! - T-C: bare `--dry-run` with a prior session in storage (print mode, no message) does NOT inject `-c` (D-10 preserved)
 
 mod cli_binary_test_helpers;
-use cli_binary_test_helpers::{ make_session_for, run_cli, run_cli_with_env, run_dry, stdout_str };
+use cli_binary_test_helpers::{ make_session_for, make_zero_turn_session_for, run_cli, run_cli_with_env, run_dry, stdout_str };
 use claude_runner_core::DEFAULT_MODEL;
 use std::process::Command;
 
@@ -303,6 +303,70 @@ fn continuation_present_when_prior_session_exists()
   assert!(
     output.contains( " -c" ),
     "prior session in the --from source storage must inject -c. Got:\n{output}"
+  );
+}
+
+// BUG-632: a `--from` source whose only `.jsonl` recorded zero model turns must NOT get
+// `-c` injected — claude's real `--resume` logic rejects exactly this shape with "No
+// conversation found to continue" (contract/claude_code/docs/version/088_v2_1_187.md:19).
+//
+// ## Root Cause (bug_reproducer(BUG-632))
+//
+// `most_recent_session_in_dir()` (`claude_storage_core/src/continuation.rs`) qualified a
+// resume candidate using only structural properties (extension, `agent-` prefix, non-zero
+// size) — never content. `session_exists()`/`expected_id` (`builder.rs:605`) treated that
+// `Some(SessionId)` result as sufficient to inject `-c` (`builder.rs:726`), so a zero-turn
+// source still got `-c`, which claude's own engine then rejected.
+//
+// ## Why Not Caught
+//
+// This file's own `continuation_present_when_prior_session_exists` (immediately above)
+// and every other `--from`-sourced dry-run test seeded storage via `make_session_for()`,
+// whose placeholder content (`b"{}"`) was non-empty but recorded zero turns either way — so
+// "a session exists" and "that session has zero turns" were actually the SAME fixture shape
+// at this integration level. No test varied turn-content as its own dimension, so a gap
+// specific to that dimension could not surface here even though coverage of every
+// *structural* property (extension, prefix, size) was already complete.
+//
+// ## Fix Applied
+//
+// `most_recent_session_in_dir()` now requires `has_model_turn()` (a scan for
+// `"type":"user"`/`"type":"assistant"`) before accepting any candidate — fixed at the
+// shared primitive, so `clr`'s own `-c`-injection code path needed no change to pick up the
+// correct behavior verified here.
+//
+// ## Prevention
+//
+// An integration test must exercise the same dimension its underlying unit-level fix
+// targets (here: turn-content), not only the dimensions its own fixture helper already
+// varies — otherwise a regression in that dimension surfaces only indirectly, through
+// unrelated tests' fixtures silently breaking, rather than through a test built to name it.
+//
+// ## Pitfall
+//
+// Uses `make_zero_turn_session_for()`, not `make_session_for()` — confirming the missing
+// `-c` traces to zero-turn CONTENT specifically, not to an empty/missing source directory
+// (already covered by `bug_reproducer_214_no_session_dir_fresh_cwd_no_continue_flag`) or a
+// wrong `--from` path.
+//
+// test_kind: bug_reproducer(BUG-632)
+#[ test ]
+fn bug_reproducer_632_zero_turn_from_source_no_continue_flag()
+{
+  let claude_home = tempfile::tempdir().expect( "create temp claude home" );
+  let src = "/tmp/bug632-zero-turn-src";
+  let _jsonl = make_zero_turn_session_for( claude_home.path(), src, "00000000-0000-0000-0000-000000000002" );
+  let claude_home_str = claude_home.path().to_str().expect( "claude home path is valid utf-8" );
+  let out = run_cli_with_env(
+    &[ "--dry-run", "--from", src, "test" ],
+    &[ ( "CLAUDE_HOME", claude_home_str ) ],
+  );
+  let output = stdout_str( &out );
+  assert!(
+    !output.contains( " -c" ),
+    "a --from source whose only session recorded zero model turns must not inject -c \
+     (unfixed: claude's real --resume would reject it with \"No conversation found to \
+     continue\"). Got:\n{output}"
   );
 }
 

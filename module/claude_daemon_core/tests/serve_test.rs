@@ -871,12 +871,23 @@ fn srv16_spawn_resumes_the_most_recently_modified_transcript()
   let project_dir = home.path().join( "projects" ).join( encoded );
   std::fs::create_dir_all( &project_dir ).expect( "creating the project dir failed" );
 
-  std::fs::write( project_dir.join( "older-conversation.jsonl" ), "{}\n" )
+  // Fix(BUG-632): real `"type":"user"` turns, not bare `"{}\n"` — both transcripts must
+  // independently qualify as resume candidates so the mtime tiebreak below is what
+  // actually decides between them, matching most_recent_session_in_dir()'s own
+  // requirement (claude_storage_core/src/continuation.rs) that a candidate record at
+  // least one real turn before it is even considered.
+  std::fs::write(
+    project_dir.join( "older-conversation.jsonl" ),
+    r#"{"type":"user","message":{"role":"user","content":"older"}}"#,
+  )
     .expect( "writing the older transcript failed" );
   // The only thing distinguishing the two on disk. A filesystem's mtime
   // resolution is coarse enough on some setups that no gap risks a flaky tie.
   std::thread::sleep( Duration::from_millis( 50 ) );
-  std::fs::write( project_dir.join( "newer-conversation.jsonl" ), "{}\n" )
+  std::fs::write(
+    project_dir.join( "newer-conversation.jsonl" ),
+    r#"{"type":"user","message":{"role":"user","content":"newer"}}"#,
+  )
     .expect( "writing the newer transcript failed" );
 
   let seen_resume : Arc< Mutex< Option< Option< String > > > > = Arc::new( Mutex::new( None ) );
