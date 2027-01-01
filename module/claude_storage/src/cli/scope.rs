@@ -1,8 +1,8 @@
 //! Shared `scope::`/`path::` resolution for commands documented to support
-//! project-discovery scoping (`.projects`, `.list`, `.count`, `.search`,
-//! `.show`, `.export`).
+//! project-discovery scoping (`.project.list`, `.storage.count`, `.session.search`,
+//! `.session.show`, `.session.export`, `.usage.list`, `.usage.aggregate`).
 //!
-//! Extracted from `.projects`' original private implementation — see
+//! Extracted from `.project.list`'s original private implementation — see
 //! `docs/cli/param/12_scope.md` and `docs/cli/param/09_path.md` for the
 //! user-facing contract this module implements.
 
@@ -553,7 +553,7 @@ fn matches_relevant( dir_name : &str, eb : &str, base_path : &std::path::Path ) 
 /// directory, where only some real shallower ancestor still exists on disk)
 /// could never equal `base_path` exactly, wrongly EXCLUDING a case the
 /// original conservative-include fallback existed to protect — mirroring
-/// `matches_under`'s own T02 regression (`cli_cmd_show_test.rs`) one
+/// `matches_under`'s own T02 regression (`cli_cmd_session_show_test.rs`) one
 /// directory level up.
 /// Fix: for `Partial` only, also accept `base_path.starts_with(&p)` (`p` is
 /// an ancestor of, or equal to, `base_path`) — see `matches_under`'s own
@@ -1764,7 +1764,7 @@ pub( crate ) fn validate_scope( scope_raw : Option< &str >, default : &str ) -> 
 
 /// Resolve the scope anchor: `path_raw` when given, else the current directory.
 ///
-/// Shared by `resolve_scoped_projects` and `.usage`'s depth filter, which both
+/// Shared by `resolve_scoped_projects` and `.usage.list`'s depth filter, which both
 /// anchor on the same `path::`-or-cwd base.
 ///
 /// # Errors
@@ -1803,7 +1803,7 @@ pub( super ) fn resolve_base_path( path_raw : Option< &str > ) -> core::result::
 ///
 /// `scope` must already be validated (see `validate_scope`) — an unrecognized
 /// value falls through every match arm and yields an empty result rather than
-/// an error, matching the original `.projects` closure's own fallback.
+/// an error, matching the original `.project.list` closure's own fallback.
 ///
 /// # Errors
 ///

@@ -1,6 +1,6 @@
-//! `.cost` command — per-conversation token/cost accounting table.
+//! `.usage.price` command — per-conversation token/cost accounting table.
 //!
-//! See `docs/cli/command/15_cost.md` for the full CLI contract this
+//! See `docs/cli/command/15_usage_price.md` for the full CLI contract this
 //! implements. Scanning and aggregation are delegated entirely to
 //! `claude_storage_core::cost` (per-model usage, cache-TTL split,
 //! compactions, max context) and `claude_storage_core::family` (agent
@@ -74,7 +74,7 @@ struct SelectedConversation
 /// estimated USD cost — with each conversation's agent (subagent) sessions
 /// folded into its row.
 ///
-/// Parameters (see `docs/cli/command/15_cost.md`):
+/// Parameters (see `docs/cli/command/15_usage_price.md`):
 /// - `session_ids::` — comma-separated session IDs or unique ID prefixes,
 ///   searched across ALL projects (default: most recent session of the
 ///   current directory's project)
@@ -92,14 +92,14 @@ struct SelectedConversation
 ///
 /// Exits directly with code 2 when `session_ids::` is omitted and the
 /// current directory (or `path::`) has no project or the project has no
-/// session — matches the `.usage`/`.rollup` "not found = usage error"
+/// session — matches the `.usage.list`/`.usage.aggregate` "not found = usage error"
 /// convention.
 #[ inline ]
 pub fn cost_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   -> core::result::Result< OutputData, ErrorData >
 {
-  // Validate arguments before any storage access, mirroring `.rollup`
-  // (docs/cli/command/14_rollup.md's Algorithm step 1).
+  // Validate arguments before any storage access, mirroring `.usage.aggregate`
+  // (docs/cli/command/14_usage_aggregate.md's Algorithm step 1).
   let agents = cmd.get_integer( "agents" ).unwrap_or( 1 );
   if agents != 0 && agents != 1
   {
@@ -148,7 +148,7 @@ fn resolve_requested_ids( storage : &Storage, requested : &[ &str ] )
   -> core::result::Result< Vec< SelectedConversation >, ErrorData >
 {
   // One walk over all projects' non-agent sessions; per-project read
-  // failures are skipped gracefully, mirroring `.rollup`'s collect_inputs.
+  // failures are skipped gracefully, mirroring `.usage.aggregate`'s collect_inputs.
   let mut index : Vec< ( PathBuf, String ) > = Vec::new();
   let projects = storage.list_projects()
     .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to list projects: {e}" ) ) )?;
@@ -197,7 +197,7 @@ fn resolve_requested_ids( storage : &Storage, requested : &[ &str ] )
 
 /// Among physical copies of one session ID (same ID in several project
 /// directories — git-worktree-style forked history), pick the copy with the
-/// greatest entry count, the same tie-break `.rollup`'s `collect_inputs`
+/// greatest entry count, the same tie-break `.usage.aggregate`'s `collect_inputs`
 /// established (`Fix(BUG-528)`). Entry counts are only computed when more
 /// than one copy exists.
 fn richest_copy( copies : &[ &( PathBuf, String ) ] ) -> SelectedConversation
@@ -220,9 +220,9 @@ fn richest_copy( copies : &[ &( PathBuf, String ) ] ) -> SelectedConversation
 
 /// Default when `session_ids::` is omitted: the most recent non-agent
 /// session of the project owning `path::` (or the current directory).
-/// No project or no session exits 2 directly — the `.usage`/`.rollup`
+/// No project or no session exits 2 directly — the `.usage.list`/`.usage.aggregate`
 /// "not found = usage error" convention, deliberately a local copy of
-/// `.rollup`'s own `exit_no_project` shape.
+/// `.usage.aggregate`'s own `exit_no_project` shape.
 fn resolve_default_conversation( storage : &Storage, path_raw : Option< &str > ) -> SelectedConversation
 {
   let project = match path_raw
@@ -426,7 +426,7 @@ fn render_row( label : &str, usage : &ConversationUsage, max_ctx : &str, cost : 
 }
 
 /// Exact integer with thousands separators (`1234567` → `1,234,567`) — a
-/// deliberate divergence from `.usage`/`.rollup`'s rounded `N.Nk`/`N.NM`
+/// deliberate divergence from `.usage.list`/`.usage.aggregate`'s rounded `N.Nk`/`N.NM`
 /// `format_tokens`: this is a billing-audit table, and rounded token counts
 /// cannot be cross-checked against an invoice.
 fn group_thousands( n : u64 ) -> String
@@ -445,7 +445,7 @@ fn group_thousands( n : u64 ) -> String
 }
 
 /// First 8 characters of a UUID-shaped session ID; other labels pass
-/// through unchanged. Deliberately a local copy of `.rollup`'s own
+/// through unchanged. Deliberately a local copy of `.usage.aggregate`'s own
 /// `short_id` (see that file's `exit_no_project` precedent comment).
 fn short_id( id : &str ) -> &str
 {
@@ -462,7 +462,7 @@ fn short_id( id : &str ) -> &str
 }
 
 /// Cut `text` at `max_chars` characters, marking the cut with a trailing
-/// `…`. Deliberately a local copy of `.rollup`'s own `truncate_str`.
+/// `…`. Deliberately a local copy of `.usage.aggregate`'s own `truncate_str`.
 fn truncate_str( text : &str, max_chars : usize ) -> String
 {
   if text.chars().count() <= max_chars

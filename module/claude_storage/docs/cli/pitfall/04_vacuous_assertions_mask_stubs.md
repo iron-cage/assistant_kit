@@ -11,7 +11,7 @@
 
 ### Pitfall
 
-A command routine can read its parameters into discarded bindings and return a hardcoded literal, while its companion tests assert only `Command::output().is_ok()` or discard the exit code — proving the process didn't crash, never that it produced correct output. Both the implementation and its tests compile, run, and pass CI indistinguishably from a correct implementation. A prior regression shipped exactly this pattern in `.tail`: three tests all passed against a routine that ignored every parameter and always printed the same three hardcoded lines, regardless of the real session content or requested entry count.
+A command routine can read its parameters into discarded bindings and return a hardcoded literal, while its companion tests assert only `Command::output().is_ok()` or discard the exit code — proving the process didn't crash, never that it produced correct output. Both the implementation and its tests compile, run, and pass CI indistinguishably from a correct implementation. A prior regression shipped exactly this pattern in `.session.tail`: three tests all passed against a routine that ignored every parameter and always printed the same three hardcoded lines, regardless of the real session content or requested entry count.
 
 ### Trigger
 
@@ -36,9 +36,9 @@ This is a mechanical review step, not optional: any test whose only assertion is
 
 | # | Command | Notes |
 |---|---------|-------|
-| `.tail` | `.tail` | Stub returned hardcoded output; companion tests asserted only process liveness |
+| `.session.tail` | `.session.tail` | Stub returned hardcoded output; companion tests asserted only process liveness |
 
 ### Sources
 
 - `src/cli/tail.rs:32` — real `tail_routine`, replacing the prior hardcoded stub
-- `tests/cli_cmd_tail_test.rs` — real assertions replacing the vacuous liveness-only checks
+- `tests/cli_cmd_session_tail_test.rs` — real assertions replacing the vacuous liveness-only checks

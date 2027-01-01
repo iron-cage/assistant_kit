@@ -21,7 +21,7 @@ use tempfile::TempDir;
 
 /// Write a session into the HOME-based claude storage for a given project path.
 ///
-/// Uses the HOME env var pattern for .project.exists / .session.ensure commands.
+/// Uses the HOME env var pattern for .project.exists / `.session_dir.ensure` commands.
 fn setup_history( home : &std::path::Path, session_dir : &std::path::Path )
 {
   let storage_root = home.join( ".claude" );
@@ -99,7 +99,7 @@ fn rws_2_project_exists_exits_1_when_project_has_no_history()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: script needs the encoded storage path to locate
-/// project data; `.project.path` outputs a single absolute path line.
+/// project data; `.project.locate` outputs a single absolute path line.
 ///
 /// ## Coverage
 /// Single-line output; absolute storage path; ends with slash; exit 0.
@@ -113,7 +113,7 @@ fn rws_3_project_path_outputs_encoded_storage_path()
 
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
-    .arg( ".project.path" )
+    .arg( ".project.locate" )
     .arg( "path::/home/user/myproject" )
     .output()
     .unwrap();
@@ -123,18 +123,18 @@ fn rws_3_project_path_outputs_encoded_storage_path()
   let trimmed = s.trim();
   assert!(
     !trimmed.is_empty(),
-    "RWS-3: .project.path must produce output; stderr: {}",
+    "RWS-3: .project.locate must produce output; stderr: {}",
     common::stderr( &out )
   );
   // Output must be an absolute path containing storage path components
   assert!(
     trimmed.contains( ".claude" ) || trimmed.contains( "projects" ),
-    "RWS-3: .project.path must contain storage path components (.claude or projects); got:\n{s}"
+    "RWS-3: .project.locate must contain storage path components (.claude or projects); got:\n{s}"
   );
   // Should reference the encoded form of the input path
   assert!(
     trimmed.contains( "myproject" ) || trimmed.contains( "home" ),
-    "RWS-3: .project.path must encode the input path; got:\n{s}"
+    "RWS-3: .project.locate must encode the input path; got:\n{s}"
   );
 }
 
@@ -142,7 +142,7 @@ fn rws_3_project_path_outputs_encoded_storage_path()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: script computes the session directory path
-/// without creating it; `.session.dir` outputs `{path}/-{topic}`.
+/// without creating it; `.session_dir.locate` outputs `{path}/-{topic}`.
 ///
 /// ## Coverage
 /// Correct path format; directory NOT created; exit 0.
@@ -158,7 +158,7 @@ fn rws_4_session_dir_outputs_session_working_directory_path()
 
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
-    .arg( ".session.dir" )
+    .arg( ".session_dir.locate" )
     .arg( format!( "path::{base}" ) )
     .arg( "topic::work" )
     .output()
@@ -170,14 +170,14 @@ fn rws_4_session_dir_outputs_session_working_directory_path()
   assert_eq!(
     s,
     expected,
-    "RWS-4: .session.dir must output '{base}/-work\\n'; got:\n{s}"
+    "RWS-4: .session_dir.locate must output '{base}/-work\\n'; got:\n{s}"
   );
 
   // Directory must NOT be created
   let session_dir = project.path().join( "-work" );
   assert!(
     !session_dir.exists(),
-    "RWS-4: .session.dir must not create the directory; found: {session_dir:?}"
+    "RWS-4: .session_dir.locate must not create the directory; found: {session_dir:?}"
   );
 }
 
@@ -185,7 +185,7 @@ fn rws_4_session_dir_outputs_session_working_directory_path()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: script ensures the session directory exists and
-/// learns whether to resume or start fresh; `.session.ensure` creates the
+/// learns whether to resume or start fresh; `.session_dir.ensure` creates the
 /// directory and outputs path + strategy on two lines.
 ///
 /// ## Coverage
@@ -203,7 +203,7 @@ fn rws_5_session_ensure_creates_directory_and_reports_strategy()
   // No prior history — session directory does not exist
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
-    .arg( ".session.ensure" )
+    .arg( ".session_dir.ensure" )
     .arg( format!( "path::{base}" ) )
     .arg( "topic::work" )
     .output()
@@ -216,7 +216,7 @@ fn rws_5_session_ensure_creates_directory_and_reports_strategy()
   assert_eq!(
     lines.len(),
     2,
-    "RWS-5: .session.ensure must output exactly 2 lines; got:\n{s}"
+    "RWS-5: .session_dir.ensure must output exactly 2 lines; got:\n{s}"
   );
 
   let expected_path = format!( "{base}/-work" );
@@ -235,6 +235,6 @@ fn rws_5_session_ensure_creates_directory_and_reports_strategy()
   let session_dir = project.path().join( "-work" );
   assert!(
     session_dir.exists(),
-    "RWS-5: .session.ensure must create the session directory; path: {session_dir:?}"
+    "RWS-5: .session_dir.ensure must create the session directory; path: {session_dir:?}"
   );
 }

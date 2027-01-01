@@ -1,4 +1,4 @@
-//! Terse `.projects` overview rendering — flat recency table and directory tree.
+//! Terse `.project.list` overview rendering — flat recency table and directory tree.
 //!
 //! Renders the `detail::projects` view in two layouts over one shared row set:
 //! a flat table sorted by recency (default) and a directory tree
@@ -14,7 +14,7 @@
 //! longer exists — deleted `-commit` scratch directories are the common case.
 //! The `_`-versus-`/` decode ambiguity is only resolvable by consulting the real
 //! filesystem, so once the directory is gone the rendered path is a guess
-//! (`docs/cli/command/07_projects.md`, issue-029/031/035).
+//! (`docs/cli/command/07_project_list.md`, issue-029/031/035).
 //!
 //! **Solution**: Rows whose expanded path is not a directory carry a `⚠ gone`
 //! marker. The path is still shown — it is the only identifier the storage key

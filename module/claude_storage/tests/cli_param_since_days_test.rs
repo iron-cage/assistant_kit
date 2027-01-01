@@ -1,4 +1,4 @@
-//! Edge case tests for the `since_days::` parameter on `.projects`.
+//! Edge case tests for the `since_days::` parameter on `.project.list`.
 //!
 //! ## Coverage
 //!
@@ -46,7 +46,7 @@ fn set_mtime_days_ago( path : &std::path::Path, days : u64 )
 ///
 /// ## Validation Strategy
 /// Two sessions in one project with mtimes now-5d and now-25d; run
-/// `.projects scope::global since_days::20`; assert inclusion/exclusion.
+/// `.project.list scope::global since_days::20`; assert inclusion/exclusion.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/27_since_days.md` — EC-1
@@ -67,7 +67,7 @@ fn ec_1_since_days_window_includes_recent_excludes_old()
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .arg( "since_days::20" )
@@ -91,7 +91,7 @@ fn ec_1_since_days_window_includes_recent_excludes_old()
 /// A freshly written session (mtime = now) appears with `since_days::0`.
 ///
 /// ## Validation Strategy
-/// Write a session (mtime is current), run `.projects scope::global
+/// Write a session (mtime is current), run `.project.list scope::global
 /// since_days::0`, assert the session is listed.
 ///
 /// ## Related Requirements
@@ -108,7 +108,7 @@ fn ec_2_since_days_zero_shows_today()
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .arg( "since_days::0" )
@@ -129,7 +129,7 @@ fn ec_2_since_days_zero_shows_today()
 /// Exit 1; error output mentions `since_days`.
 ///
 /// ## Validation Strategy
-/// Run `.projects since_days::-1`. Assert exit 1 and the error names the
+/// Run `.project.list since_days::-1`. Assert exit 1 and the error names the
 /// parameter.
 ///
 /// ## Related Requirements
@@ -138,7 +138,7 @@ fn ec_2_since_days_zero_shows_today()
 fn ec_3_since_days_negative_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "since_days::-1" )
     .output()
@@ -162,7 +162,7 @@ fn ec_3_since_days_negative_rejected()
 /// Both a 5-day-old and a 25-day-old session appear in bare output.
 ///
 /// ## Validation Strategy
-/// Same fixture as EC-1, run `.projects scope::global` with no window,
+/// Same fixture as EC-1, run `.project.list scope::global` with no window,
 /// assert both sessions and the unfiltered count.
 ///
 /// ## Related Requirements
@@ -184,7 +184,7 @@ fn ec_4_since_days_omitted_no_filtering()
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .output()
@@ -206,7 +206,7 @@ fn ec_4_since_days_omitted_no_filtering()
 /// Exit non-zero; coercion error on the `since_days` argument.
 ///
 /// ## Validation Strategy
-/// Run `.projects since_days::abc`. Assert exit non-zero.
+/// Run `.project.list since_days::abc`. Assert exit non-zero.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/27_since_days.md` — EC-5
@@ -214,7 +214,7 @@ fn ec_4_since_days_omitted_no_filtering()
 fn ec_5_since_days_non_integer_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "since_days::abc" )
     .output()

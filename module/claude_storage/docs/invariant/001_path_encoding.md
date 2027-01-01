@@ -229,9 +229,9 @@ this section states only the CURRENT resulting contract.
 
 | # | Command | Context |
 |---|---------|---------|
-| 8 | [`.project.path`](../cli/command/08_project_path.md) | Returns encoded storage key for a project directory |
-| 10 | [`.session.dir`](../cli/command/10_session_dir.md) | Uses encoded path to locate session directory |
-| 11 | [`.session.ensure`](../cli/command/11_session_ensure.md) | Creates directory using encoded path |
+| 8 | [`.project.locate`](../cli/command/08_project_locate.md) | Returns encoded storage key for a project directory |
+| 10 | [`.session_dir.locate`](../cli/command/10_session_dir_locate.md) | Uses encoded path to locate session directory |
+| 11 | [`.session_dir.ensure`](../cli/command/11_session_dir_ensure.md) | Creates directory using encoded path |
 
 ### Sources
 

@@ -213,16 +213,16 @@ fn test_v1_3_0_release_versions()
     let commands = get_command_versions();
 
     // REQ-011 Content-First Display affected these commands:
-    let show_cmd = commands.iter().find( |( n, _ )| n == ".show" )
-      .expect( ".show command exists" );
+    let show_cmd = commands.iter().find( |( n, _ )| n == ".project.show" )
+      .expect( ".project.show command exists" );
 
     assert_eq!(
       show_cmd.1, "1.3.0",
-      ".show command must be v1.3.0 (breaking change in REQ-011)"
+      ".project.show command must be v1.3.0 (breaking change in REQ-011)"
     );
 
     // Note: .show.project was removed in task-013 — no longer validated here
-    println!( "\n✅ v1.3.0 release: .show correctly versioned" );
+    println!( "\n✅ v1.3.0 release: .project.show correctly versioned" );
   }
   else
   {

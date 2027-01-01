@@ -6,14 +6,13 @@
 //!
 //! ## Coverage
 //!
-//! - EC-1: Absolute path accepted in .status
-//! - EC-2: ~ prefix expanded in .status
+//! - EC-1: Absolute path accepted in .storage.show
+//! - EC-2: ~ prefix expanded in .storage.show
 //! - EC-3: Relative path accepted in .project.exists
 //! - EC-4: Empty value rejected
-//! - EC-5: Substring filter in .list matches case-insensitively
-//! - EC-6: Substring filter in .list with no match returns empty list
-//! - EC-7: Default in .exists resolves to cwd
-//! - EC-8: Nonexistent path in .exists exits with code 1 (not error)
+//! - EC-5, EC-6: removed with `.list` (task 633); the IDs stay retired
+//! - EC-7: Default in .project.exists resolves to cwd
+//! - EC-8: Nonexistent path in .project.exists exits with code 1 (not error)
 
 mod common;
 
@@ -22,16 +21,16 @@ use tempfile::TempDir;
 
 
 
-/// EC-1: Absolute path accepted in .status.
+/// EC-1: Absolute path accepted in .storage.show.
 ///
 /// ## Purpose
-/// Validates that an absolute path for `path::` is accepted in .status.
+/// Validates that an absolute path for `path::` is accepted in .storage.show.
 ///
 /// ## Coverage
 /// Exit 0; status output references the given absolute path.
 ///
 /// ## Validation Strategy
-/// Create a storage root. Run `.status ``path::``{abs_path}`. Assert exit 0.
+/// Create a storage root. Run `.storage.show ``path::``{abs_path}`. Assert exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/09_path.md` — EC-1
@@ -43,7 +42,7 @@ fn ec_1_path_absolute_accepted_in_status()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .arg( format!( "path::{}", root.path().display() ) )
     .output()
     .unwrap();
@@ -51,16 +50,16 @@ fn ec_1_path_absolute_accepted_in_status()
   common::assert_exit( &out, 0 );
 }
 
-/// EC-2: ~ prefix expanded in .status.
+/// EC-2: ~ prefix expanded in .storage.show.
 ///
 /// ## Purpose
-/// Validates that `path::~/.claude/` is tilde-expanded in .status.
+/// Validates that `path::~/.claude/` is tilde-expanded in .storage.show.
 ///
 /// ## Coverage
 /// Exit 0; ~ expanded correctly and storage at that path reported.
 ///
 /// ## Validation Strategy
-/// Set HOME to a temp dir. Run `.status ``path::``~/.claude/`. Assert exit 0.
+/// Set HOME to a temp dir. Run `.storage.show ``path::``~/.claude/`. Assert exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/09_path.md` — EC-2
@@ -73,7 +72,7 @@ fn ec_2_path_tilde_expanded_in_status()
 
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .arg( "path::~/.claude/" )
     .output()
     .unwrap();
@@ -125,7 +124,7 @@ fn ec_3_path_relative_accepted_in_exists()
 /// Exit 1; error message "path must be non-empty".
 ///
 /// ## Validation Strategy
-/// Run `.status path::`. Assert exit 1 and error mentions path.
+/// Run `.storage.show path::`. Assert exit 1 and error mentions path.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/09_path.md` — EC-4
@@ -133,7 +132,7 @@ fn ec_3_path_relative_accepted_in_exists()
 fn ec_4_path_empty_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .arg( "path::" )
     .output()
     .unwrap();
@@ -146,93 +145,7 @@ fn ec_4_path_empty_rejected()
   );
 }
 
-/// EC-5: Substring filter in .list matches case-insensitively.
-///
-/// ## Purpose
-/// Validates that `path::MYPROJECT` matches project paths containing
-/// "myproject" (case-insensitive).
-///
-/// ## Coverage
-/// Exit 0; results match what lowercase `path::myproject` would return.
-///
-/// ## Validation Strategy
-/// Create project with lowercase path. Run `.list ``path::MYPROJEC``T` (uppercase).
-/// Assert exit 0 and same project found.
-///
-/// ## Related Requirements
-/// `tests/docs/cli/param/09_path.md` — EC-5
-#[ test ]
-fn ec_5_path_list_substring_case_insensitive()
-{
-  let root = TempDir::new().unwrap();
-  // Create a project whose encoded path contains "myproject"
-  common::write_path_project_session(
-    root.path(),
-    &std::path::PathBuf::from( "/home/user/myproject" ),
-    "sess",
-    2,
-  );
-
-  let out_upper = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "path::MYPROJECT" )
-    .output()
-    .unwrap();
-
-  let out_lower = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "path::myproject" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out_upper, 0 );
-  common::assert_exit( &out_lower, 0 );
-  // Both should return the same result (case-insensitive match)
-  assert_eq!(
-    common::stdout( &out_upper ),
-    common::stdout( &out_lower ),
-    "EC-5: uppercase and lowercase path filter must produce identical results"
-  );
-}
-
-/// EC-6: Substring filter in .list with no match returns empty list.
-///
-/// ## Purpose
-/// Validates that a non-matching path filter produces empty output without error.
-///
-/// ## Coverage
-/// Exit 0; empty result set (no error for non-matching filter).
-///
-/// ## Validation Strategy
-/// Create fixture. Run `.list ``path::zzznomatch99``9`. Assert exit 0 and
-/// no projects in output.
-///
-/// ## Related Requirements
-/// `tests/docs/cli/param/09_path.md` — EC-6
-#[ test ]
-fn ec_6_path_list_no_match_returns_empty()
-{
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-path6", "sess", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "path::zzznomatch999" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out, 0 );
-  let output = common::stdout( &out );
-  assert!(
-    !output.contains( "proj-path6" ),
-    "EC-6: non-matching path filter must return empty list; got: {output}"
-  );
-}
-
-/// EC-7: Default in .exists resolves to cwd.
+/// EC-7: Default in .project.exists resolves to cwd.
 ///
 /// ## Purpose
 /// Validates that omitting `path::` in .project.exists uses cwd as the project path.
@@ -276,7 +189,7 @@ fn ec_7_path_default_resolves_to_cwd()
   );
 }
 
-/// EC-8: Nonexistent path in .exists exits with code 1 (not error).
+/// EC-8: Nonexistent path in .project.exists exits with code 1 (not error).
 ///
 /// ## Purpose
 /// Validates that .project.exists with a nonexistent path exits 1 gracefully.

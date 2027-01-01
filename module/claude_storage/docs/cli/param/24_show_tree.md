@@ -15,7 +15,7 @@ Select the tree layout — what is nested depends on [`detail::`](30_detail.md).
 
 **Default:** `0`
 
-**Commands:** `.projects`
+**Commands:** `.project.list`
 
 **Purpose:** `show_tree::1` nests the output; what gets nested is whatever the active `detail::` level lists.
 
@@ -46,7 +46,7 @@ detail::sessions show_tree::1    # Tree-indented agents under root sessions
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 7 | [`.projects`](../command/07_projects.md) | `0` | Nests projects by directory (`detail::projects`) or agents under roots (`detail::sessions`) |
+| 7 | [`.project.list`](../command/07_project_list.md) | `0` | Nests projects by directory (`detail::projects`) or agents under roots (`detail::sessions`) |
 
 ### Referenced User Stories
 | # | User Story | Persona |

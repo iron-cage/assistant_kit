@@ -1,4 +1,4 @@
-//! `.count` command — count entries, sessions, or projects.
+//! `.storage.count` command — count entries, sessions, or projects.
 
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
 use claude_storage_core::Storage;
@@ -11,7 +11,7 @@ use super::scope::{ validate_scope, resolve_scoped_projects };
 /// Fast counting without loading all data into memory.
 ///
 /// Context-aware: When called without parameters, counts entries in the current project
-/// (detected from CWD), matching the behavior of `.show` for UX consistency.
+/// (detected from CWD), matching the behavior of `.project.show` for UX consistency.
 ///
 /// # Errors
 ///

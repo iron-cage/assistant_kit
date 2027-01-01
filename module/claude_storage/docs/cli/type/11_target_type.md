@@ -7,7 +7,7 @@
 - **In Scope**: Parsing rules, valid/invalid values, error messages.
 - **Out of Scope**: Parameter usage (→ `param/`), command context (→ `command/`).
 
-**Purpose:** Selects the granularity for `.count` operations. Determines whether to count projects, sessions within a project, entries within a session, or conversations within a project.
+**Purpose:** Selects the granularity for `.storage.count` operations. Determines whether to count projects, sessions within a project, entries within a session, or conversations within a project.
 
 **Fundamental Type:** Wrapper around string enum
 
@@ -39,13 +39,13 @@ Parse string to enum variant (case-insensitive):
 - `requires_project() -> boolean` — True for Sessions, Entries, and Conversations
 - `requires_session() -> boolean` — True for Entries only
 
-**Commands:** `.count`
+**Commands:** `.storage.count`
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
-| 4 | [`.count`](../command/04_count.md) | `target::` |
+| 4 | [`.storage.count`](../command/04_storage_count.md) | `target::` |
 
 ### Referenced Parameters
 

@@ -15,7 +15,7 @@ clp .token.status            # active token — expiry and health
 
 clr "review this file"       # run Claude Code with session continuity
 
-clg .search "auth"           # search across session history
+clg .session.search "auth"   # search across session history
 
 ast .help                    # all ~40 commands in one place
 ```

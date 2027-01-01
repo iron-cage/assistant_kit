@@ -1,14 +1,14 @@
-//! Tests for the terse `.projects` overview — flat recency table and tree.
+//! Tests for the terse `.project.list` overview — flat recency table and tree.
 //!
 //! Covers `src/cli/projects_overview.rs`, reached whenever `detail::projects`
-//! is in effect — which, since the default flip, is every bare `.projects`
+//! is in effect — which, since the default flip, is every bare `.project.list`
 //! invocation. The full session listing (`detail::sessions`) is covered by
-//! `cli_cmd_projects_test.rs` and friends; only the guard case OV-9 touches it
+//! `cli_cmd_project_list_test.rs` and friends; only the guard case OV-9 touches it
 //! here, to prove the terse renderer did not leak into that path.
 //!
 //! | ID    | What it covers                                                    |
 //! |-------|-------------------------------------------------------------------|
-//! | OV-1  | Bare `.projects` renders the terse overview, not session listings |
+//! | OV-1  | Bare `.project.list` renders the terse overview, not session listings |
 //! | OV-2  | Flat layout emits the LAST/CONV/AGENTS/PROJECT header             |
 //! | OV-3  | Zero agents render as `·`, non-zero as `N ag`                     |
 //! | OV-4  | Summary line uses singular nouns at a count of one                |
@@ -30,12 +30,12 @@ use tempfile::TempDir;
 
 // ─── OV-1 ─────────────────────────────────────────────────────────────────────
 
-/// OV-1: Bare `.projects` renders the terse overview, not session listings.
+/// OV-1: Bare `.project.list` renders the terse overview, not session listings.
 ///
 /// ## Purpose
 /// Pin the default flip. Before it, `detail::sessions` was the default purely to
 /// preserve the behavior of the deprecated `.list` command through its
-/// absorption into `.projects`; the terse overview is now the primary view.
+/// absorption into `.project.list`; the terse overview is now the primary view.
 ///
 /// ## Coverage
 /// Summary line present; session ids, agent brackets, and the old
@@ -56,7 +56,7 @@ fn ov_1_bare_projects_renders_terse_overview()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .output()
     .unwrap();
@@ -91,7 +91,7 @@ fn ov_2_flat_layout_emits_column_header()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .output()
     .unwrap();
@@ -140,7 +140,7 @@ fn ov_3_zero_agents_render_as_middot()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .output()
     .unwrap();
@@ -175,7 +175,7 @@ fn ov_4_summary_line_uses_singular_nouns()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .output()
     .unwrap();
@@ -216,7 +216,7 @@ fn ov_5_absent_decoded_path_marked_gone()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .output()
     .unwrap();
@@ -250,7 +250,7 @@ fn ov_6_cwd_project_carries_gutter_marker()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
     .current_dir( &project )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .output()
     .unwrap();
@@ -259,7 +259,7 @@ fn ov_6_cwd_project_carries_gutter_marker()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
     .current_dir( root.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .output()
     .unwrap();
@@ -304,7 +304,7 @@ fn ov_7_show_tree_nests_projects_by_directory()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .arg( "show_tree::1" )
     .output()
@@ -344,7 +344,7 @@ fn ov_8_empty_storage_renders_summary_only()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .output()
     .unwrap();
@@ -382,7 +382,7 @@ fn ov_9_detail_sessions_renders_full_listing()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .arg( "detail::sessions" )
     .output()
@@ -426,7 +426,7 @@ fn ov_10_flat_layout_prints_full_paths()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .output()
     .unwrap();
@@ -478,7 +478,7 @@ fn ov_11_tree_layout_marks_absent_decoded_path_gone()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .arg( "show_tree::1" )
     .output()
@@ -520,7 +520,7 @@ fn ov_12_single_child_chain_collapses_to_one_node()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .arg( "show_tree::1" )
     .output()

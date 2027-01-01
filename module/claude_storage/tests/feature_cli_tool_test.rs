@@ -24,14 +24,14 @@ use tempfile::TempDir;
 /// FT-1: One-shot command executes and exits cleanly.
 ///
 /// ## Purpose
-/// Verify that the CLI tool's one-shot invocation mode runs `.status` and exits 0
+/// Verify that the CLI tool's one-shot invocation mode runs `.storage.show` and exits 0
 /// when at least one project is present in storage.
 ///
 /// ## Coverage
-/// One-shot mode; `.status` stdout non-empty; exit 0.
+/// One-shot mode; `.storage.show` stdout non-empty; exit 0.
 ///
 /// ## Validation Strategy
-/// Write one project session to a temp storage root, run `clg .status` with
+/// Write one project session to a temp storage root, run `clg .storage.show` with
 /// `CLAUDE_STORAGE_ROOT` pointing to it. Assert exit 0 and stdout non-empty.
 ///
 /// ## Related Requirements
@@ -45,14 +45,14 @@ fn ft_1_one_shot_command_executes_and_exits_cleanly()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .output()
     .unwrap();
 
   common::assert_exit( &out, 0 );
   assert!(
     !common::stdout( &out ).is_empty(),
-    "FT-1: .status must produce output; got silence; stderr: {}",
+    "FT-1: .storage.show must produce output; got silence; stderr: {}",
     common::stderr( &out )
   );
 }
@@ -96,13 +96,13 @@ fn ft_2_unknown_command_rejected_with_non_zero_exit()
 /// FT-3: Path-encoded project returned in project list.
 ///
 /// ## Purpose
-/// Verify that a path-encoded project identifier appears in `.list` output.
+/// Verify that a path-encoded project identifier appears in `.project.list` output.
 ///
 /// ## Coverage
-/// Path-encoded project scheme; project visible in `.list`; exit 0.
+/// Path-encoded project scheme; project visible in `.project.list`; exit 0.
 ///
 /// ## Validation Strategy
-/// Write a path-encoded project, run `clg .list`, assert the project path
+/// Write a path-encoded project, run `clg .project.list scope::global`, assert the project path
 /// appears in stdout. Assert exit 0.
 ///
 /// ## Related Requirements
@@ -116,7 +116,8 @@ fn ft_3_path_encoded_project_returned_in_project_list()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
+    .arg( ".project.list" )
+    .arg( "scope::global" )
     .output()
     .unwrap();
 
@@ -124,7 +125,7 @@ fn ft_3_path_encoded_project_returned_in_project_list()
   let s = common::stdout( &out );
   assert!(
     s.contains( "myproject" ),
-    "FT-3: path-encoded project must appear in .list output; got:\n{s}"
+    "FT-3: path-encoded project must appear in .project.list output; got:\n{s}"
   );
 }
 
@@ -132,13 +133,13 @@ fn ft_3_path_encoded_project_returned_in_project_list()
 ///
 /// ## Purpose
 /// Verify that a UUID-named project and a path-encoded project both appear
-/// in the same `.list` output.
+/// in the same `.project.list` output.
 ///
 /// ## Coverage
 /// UUID project scheme; both project types in one listing; exit 0.
 ///
 /// ## Validation Strategy
-/// Write one path-encoded and one UUID-named project, run `clg .list`,
+/// Write one path-encoded and one UUID-named project, run `clg .project.list scope::global`,
 /// assert both identifiers appear in stdout. Assert exit 0.
 ///
 /// ## Related Requirements
@@ -155,7 +156,8 @@ fn ft_4_uuid_named_project_returned_in_project_list()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
+    .arg( ".project.list" )
+    .arg( "scope::global" )
     .output()
     .unwrap();
 
@@ -163,7 +165,7 @@ fn ft_4_uuid_named_project_returned_in_project_list()
   let s = common::stdout( &out );
   assert!(
     s.contains( uuid ) || s.contains( "feed0001" ),
-    "FT-4: UUID project must appear in .list output; got:\n{s}"
+    "FT-4: UUID project must appear in .project.list output; got:\n{s}"
   );
   assert!(
     s.contains( "myproject" ),
@@ -175,14 +177,14 @@ fn ft_4_uuid_named_project_returned_in_project_list()
 ///
 /// ## Purpose
 /// Verify that sessions in the flat layout (`.jsonl` directly in the project
-/// directory) are visible via `.list ``show_sessions::``1`, with no layout error.
+/// directory) are visible via `.project.list scope::global detail::sessions`, with no layout error.
 ///
 /// ## Coverage
 /// Flat-layout (B7) storage transparency; sessions appear in listing; exit 0.
 ///
 /// ## Validation Strategy
 /// Write a flat-layout project (`write_path_project_session` produces
-/// `{project_id}/{session_id}.jsonl` directly), run `clg .list ``show_sessions::``1`,
+/// `{project_id}/{session_id}.jsonl` directly), run `clg .project.list scope::global detail::sessions`,
 /// assert stdout non-empty and no layout error on stderr. Assert exit 0.
 ///
 /// ## Related Requirements
@@ -196,8 +198,9 @@ fn ft_5_flat_layout_project_sessions_accessible()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "show_sessions::1" )
+    .arg( ".project.list" )
+    .arg( "scope::global" )
+    .arg( "detail::sessions" )
     .output()
     .unwrap();
 
@@ -206,7 +209,7 @@ fn ft_5_flat_layout_project_sessions_accessible()
   let err = common::stderr( &out );
   assert!(
     !s.is_empty(),
-    "FT-5: flat-layout sessions must appear in .list show_sessions::1; stderr: {err}"
+    "FT-5: flat-layout sessions must appear in .project.list detail::sessions; stderr: {err}"
   );
   assert!(
     !err.contains( "unrecognized layout" ),
@@ -218,14 +221,14 @@ fn ft_5_flat_layout_project_sessions_accessible()
 ///
 /// ## Purpose
 /// Verify that sessions in the hierarchical layout (subagent directory structure,
-/// B13+) appear in `.list ``show_sessions::``1` output alongside flat-layout sessions.
+/// B13+) appear in `.project.list scope::global detail::sessions` output alongside flat-layout sessions.
 ///
 /// ## Coverage
 /// Hierarchical-layout (B13+) storage transparency; both layouts in one listing; exit 0.
 ///
 /// ## Validation Strategy
 /// Write one flat-layout and one hierarchical project (`write_hierarchical_path_session`),
-/// run `clg .list ``show_sessions::``1`, assert stdout non-empty and no layout error on
+/// run `clg .project.list scope::global detail::sessions`, assert stdout non-empty and no layout error on
 /// stderr. Assert exit 0.
 ///
 /// ## Related Requirements
@@ -249,8 +252,9 @@ fn ft_6_hierarchical_layout_project_sessions_accessible()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "show_sessions::1" )
+    .arg( ".project.list" )
+    .arg( "scope::global" )
+    .arg( "detail::sessions" )
     .output()
     .unwrap();
 
@@ -259,7 +263,7 @@ fn ft_6_hierarchical_layout_project_sessions_accessible()
   let err = common::stderr( &out );
   assert!(
     !s.is_empty(),
-    "FT-6: hierarchical-layout sessions must appear in .list show_sessions::1; stderr: {err}"
+    "FT-6: hierarchical-layout sessions must appear in .project.list detail::sessions; stderr: {err}"
   );
   assert!(
     !err.contains( "unrecognized layout" ),

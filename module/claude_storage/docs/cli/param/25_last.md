@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`).
 
-Number of trailing turns to print for `.tail`, or trailing messages shown in `.show`'s project-overview branches. Zero means show all.
+Number of trailing turns to print for `.session.tail`, or trailing messages shown by `.project.show`. Zero means show all.
 
 **Type:** Integer
 
@@ -18,35 +18,35 @@ Number of trailing turns to print for `.tail`, or trailing messages shown in `.s
 - `0` means no cap (all turns/messages shown)
 - Error on negative: `"last must be non-negative"`
 
-**Default:** `4` for `.tail`; `10` for `.show` (context-dependent — see Referenced Commands)
+**Default:** `4` for `.session.tail`; `10` for `.project.show` (see Referenced Commands)
 
-**Commands:** `.tail`, `.show`
+**Commands:** `.session.tail`, `.project.show`
 
 **Alias:** `l`
 
-**Purpose:** Caps how many trailing conversation units are printed. Mirrors `limit::`'s "0 = unlimited" convention, applied within a single resolved session rather than to sessions within a project. On `.tail`, counts **turns** — displayable groups of records, not raw JSONL records (see [`../command/12_tail.md`](../command/12_tail.md)'s Turn Grouping). On `.show`'s project-overview branches (no `session_id::`), caps the messages shown from the project's most-recently-active session, beneath the project summary block; no effect when `session_id::` is given (see [`../command/03_show.md`](../command/03_show.md)).
+**Purpose:** Caps how many trailing conversation units are printed. Mirrors `limit::`'s "0 = unlimited" convention, applied within a single resolved session rather than to sessions within a project. On `.session.tail`, counts **turns** — displayable groups of records, not raw JSONL records (see [`../command/12_session_tail.md`](../command/12_session_tail.md)'s Turn Grouping). On `.project.show`, caps the messages shown from the project's most-recently-active session, beneath the project summary block (see [`../command/03_project_show.md`](../command/03_project_show.md)).
 
-**Unit differs by command:** `.tail`'s unit is a turn; `.show`'s is a raw entry. One assistant response commonly spans several records, so `.tail last::4` and `.show last::4` do not select the same amount of history.
+**Unit differs by command:** `.session.tail`'s unit is a turn; `.project.show`'s is a raw entry. One assistant response commonly spans several records, so `.session.tail last::4` and `.project.show last::4` do not select the same amount of history.
 
 **Examples:**
 ```bash
 # Print the last 4 turns (default)
-.tail
+.session.tail
 
 # Print the last 10 turns
-.tail last::10
+.session.tail last::10
 
 # Same, using the alias
-.tail l::10
+.session.tail l::10
 
 # Print all turns
-.tail last::0
+.session.tail last::0
 
 # Project overview with the default last 10 messages
-.show
+.project.show
 
 # Project overview with the last 25 messages instead
-.show last::25
+.project.show last::25
 ```
 
 ### Referenced Type
@@ -57,8 +57,8 @@ Number of trailing turns to print for `.tail`, or trailing messages shown in `.s
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 3 | [`.show`](../command/03_show.md) | `10` | Caps trailing messages shown from the most-recently-active session in project-overview branches; no effect when `session_id::` given |
-| 12 | [`.tail`](../command/12_tail.md) | `4` | Caps trailing **turns** printed — not raw entries |
+| 3 | [`.project.show`](../command/03_project_show.md) | `10` | Caps trailing messages shown from the most-recently-active session |
+| 12 | [`.session.tail`](../command/12_session_tail.md) | `4` | Caps trailing **turns** printed — not raw entries |
 
 ### Referenced User Stories
 | # | User Story | Persona |

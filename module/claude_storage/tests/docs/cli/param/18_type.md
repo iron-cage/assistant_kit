@@ -4,7 +4,7 @@ Edge case tests for the `type::` parameter. Tests validate enum parsing and proj
 
 **Source:** [param/18_type.md](../../../../docs/cli/param/18_type.md) | [type/06_project_type.md](../../../../docs/cli/type/06_project_type.md)
 
-> **Note:** `.list` is deprecated (see [`command/02_list.md`](../command/02_list.md)), superseded by [`.projects`](../command/07_projects.md). `type::`'s value semantics (EC-1–EC-7) carry over unchanged — `.projects` also filters projects by naming scheme via `type::`, with the identical `uuid`/`path`/`all` values and `all` default. `.list`'s dropped fourth value `conversation` has no equivalent value on `type::` — that capability is now the separate `ids::` parameter (see [`31_ids.md`](../../../../docs/cli/param/31_ids.md)), orthogonal to naming-scheme filtering rather than a value of it.
+> **Note:** Every case runs on [`.project.list`](../command/07_project_list.md), the parameter's only command, with `detail::sessions scope::global`. EC-1–EC-7 were written against the removed `.list` and keep their meaning: the same `uuid`/`path`/`all` values and `all` default. `.list`'s fourth value `conversation` has no equivalent on `type::` — that capability is the separate `ids::` parameter (see [`31_ids.md`](../../../../docs/cli/param/31_ids.md)), orthogonal to naming-scheme filtering.
 
 ## Test Case Index
 
@@ -36,10 +36,10 @@ Edge case tests for the `type::` parameter. Tests validate enum parsing and proj
 
 ### EC-1: Value "uuid" accepted
 
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list type::uuid`
-- **Then:** stdout lists only projects whose directory name matches a UUID pattern (e.g., `feed0001-0000-4000-8000-000000000001`); no path-encoded entries like `-home-alice-projects`.; output contains only UUID-named projects (or empty if none exist)
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with a UUID-named project (session `uuidsess`) and a path-encoded project (session `pathsess`)
+- **When:** `clg .project.list detail::sessions scope::global type::uuid`
+- **Then:** Accepted; the UUID-named project is listed.; + `uuidsess` listed
 - **Exit:** 0
 - **Source:** [param/18_type.md](../../../../docs/cli/param/18_type.md)
 
@@ -47,10 +47,10 @@ Edge case tests for the `type::` parameter. Tests validate enum parsing and proj
 
 ### EC-2: Value "path" accepted
 
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list type::path`
-- **Then:** stdout lists only projects whose directory name is path-encoded (e.g., `-home-alice-projects`); no UUID-format entries.; output contains only path-encoded projects
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with a UUID-named project (session `uuidsess`) and a path-encoded project (session `pathsess`)
+- **When:** `clg .project.list detail::sessions scope::global type::path`
+- **Then:** Only path-encoded projects listed: `pathsess` appears, `uuidsess` doesn't.; + UUID-named project dropped
 - **Exit:** 0
 - **Source:** [param/18_type.md](../../../../docs/cli/param/18_type.md)
 
@@ -58,10 +58,10 @@ Edge case tests for the `type::` parameter. Tests validate enum parsing and proj
 
 ### EC-3: Value "all" accepted
 
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list type::all`
-- **Then:** stdout lists all projects in storage — both path-encoded and UUID-named.; output contains all projects (no naming-scheme filter)
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with a UUID-named project (session `uuidsess`) and a path-encoded project (session `pathsess`)
+- **When:** `clg .project.list detail::sessions scope::global type::all`
+- **Then:** Both project kinds listed.; + `uuidsess` and `pathsess` listed
 - **Exit:** 0
 - **Source:** [param/18_type.md](../../../../docs/cli/param/18_type.md)
 
@@ -69,10 +69,10 @@ Edge case tests for the `type::` parameter. Tests validate enum parsing and proj
 
 ### EC-4: Value "PATH" accepted (case-insensitive)
 
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list type::PATH`
-- **Then:** No error; output is identical to using lowercase `type::path`.; output identical to lowercase variant (case normalization applied)
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with a UUID-named project (session `uuidsess`) and a path-encoded project (session `pathsess`)
+- **When:** `clg .project.list detail::sessions scope::global type::PATH`
+- **Then:** Same listing as `type::path` — values match case-insensitively.; + output identical to `type::path`
 - **Exit:** 0
 - **Source:** [param/18_type.md](../../../../docs/cli/param/18_type.md)
 
@@ -80,10 +80,10 @@ Edge case tests for the `type::` parameter. Tests validate enum parsing and proj
 
 ### EC-5: Invalid value "both" rejected with error
 
-- **Commands:** `.list`
+- **Commands:** `.project.list`
 - **Given:** clean environment
-- **When:** `clg .list type::both`
-- **Then:** stderr contains `type must be uuid|path|all, got both`; error message `type must be uuid|path|all, got both`
+- **When:** `clg .project.list type::both`
+- **Then:** `type must be uuid|path|all, got both`; + error names the valid set and the rejected value
 - **Exit:** 1
 - **Source:** [param/18_type.md](../../../../docs/cli/param/18_type.md)
 
@@ -91,10 +91,10 @@ Edge case tests for the `type::` parameter. Tests validate enum parsing and proj
 
 ### EC-6: Omitted defaults to "all"
 
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list`
-- **Then:** stdout lists all projects in storage, identical to running with `type::all`.; output includes all projects (default applied)
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with a UUID-named project (session `uuidsess`) and a path-encoded project (session `pathsess`)
+- **When:** `clg .project.list detail::sessions scope::global`
+- **Then:** Both project kinds listed, as with `type::all`.; + `uuidsess` and `pathsess` listed
 - **Exit:** 0
 - **Source:** [param/18_type.md](../../../../docs/cli/param/18_type.md)
 
@@ -102,9 +102,9 @@ Edge case tests for the `type::` parameter. Tests validate enum parsing and proj
 
 ### EC-7: type::uuid returns only UUID-named projects
 
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` (fixture must contain at least one path-encoded project and at least one UUID project)
-- **When:** `clg .list type::uuid`
-- **Then:** Output contains UUID-named entries only; path-encoded project entries are absent.; path-encoded projects absent from output when fixture contains both types
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with a UUID-named project (session `uuidsess`) and a path-encoded project (session `pathsess`)
+- **When:** `clg .project.list detail::sessions scope::global type::uuid`
+- **Then:** Only UUID-named projects remain: `pathsess` and its project are absent, and the header reports one project.; + `Found 1 project`
 - **Exit:** 0
 - **Source:** [param/18_type.md](../../../../docs/cli/param/18_type.md)

@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`).
 
-Export output format for `.export` operations.
+Export output format for `.session.export` operations.
 
 **Type:** [`ExportFormat`](../type/03_export_format.md)
 
@@ -20,7 +20,7 @@ Export output format for `.export` operations.
 
 **Default:** `markdown`
 
-**Commands:** `.export`
+**Commands:** `.session.export`
 
 **Purpose:** Selects the output serialization format. `markdown` produces a human-readable conversation document; `json` produces the raw JSONL entries as a JSON array suitable for programmatic processing; `text` produces a plain text transcript without markup.
 
@@ -44,7 +44,7 @@ format::pdf        # "format must be markdown|json|text, got pdf"
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 6 | [`.export`](../command/06_export.md) | `markdown` | Selects export rendering format |
+| 6 | [`.session.export`](../command/06_session_export.md) | `markdown` | Selects export rendering format |
 
 ### Referenced User Stories
 | # | User Story | Persona |

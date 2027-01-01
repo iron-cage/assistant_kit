@@ -103,7 +103,7 @@ fn in_3_output_contains_only_safe_chars()
   assert!( !encoded.is_empty(), "IN-3: encoded output must be non-empty" );
 }
 
-/// IN-4: `encode(decode(k)) == k` round-trip via CLI `.projects scope::global`.
+/// IN-4: `encode(decode(k)) == k` round-trip via CLI `.project.list scope::global`.
 ///
 /// Creates a storage session for a project path containing an underscore component.
 /// The filesystem-guided decoder must restore the original `_` character (not split
@@ -126,7 +126,7 @@ fn in_4_encode_decode_round_trip_via_cli()
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .output()
@@ -173,7 +173,7 @@ fn in_5_collision_paths_disambiguated_by_dfs()
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .output()
@@ -397,10 +397,10 @@ fn in_5_flat_and_hierarchical_coexist()
   assert!( has_hierarchical, "IN-5: hierarchical agent def456 must be discovered" );
 }
 
-/// IN-6: Empty `.meta.json` (0 bytes) parsed without error via CLI `.projects`.
+/// IN-6: Empty `.meta.json` (0 bytes) parsed without error via CLI `.project.list`.
 ///
 /// Creates an agent session with a 0-byte `.meta.json` sidecar file. The CLI
-/// `.projects` command must succeed (exit 0) — no parse error from empty metadata.
+/// `.project.list` command must succeed (exit 0) — no parse error from empty metadata.
 ///
 /// ## Related Requirements
 /// `tests/docs/invariant/002_session_family.md` — IN-6
@@ -433,7 +433,7 @@ fn in_6_empty_meta_json_parsed_without_error()
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .output()
@@ -448,7 +448,7 @@ fn in_6_empty_meta_json_parsed_without_error()
   let s = common::stdout( &out );
   assert!(
     !s.is_empty(),
-    "IN-6: .projects must produce non-empty output when meta.json is empty; stderr: {}",
+    "IN-6: .project.list must produce non-empty output when meta.json is empty; stderr: {}",
     common::stderr( &out )
   );
 }

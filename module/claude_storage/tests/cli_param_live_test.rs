@@ -52,7 +52,7 @@ use tempfile::TempDir;
 /// Exit 0; both fixture projects present.
 ///
 /// ## Validation Strategy
-/// Two path-based projects under one temp root. Run `.projects scope::global
+/// Two path-based projects under one temp root. Run `.project.list scope::global
 /// live::0` with `HOME` redirected so no real history file is consulted.
 ///
 /// ## Related Requirements
@@ -73,7 +73,7 @@ fn ec_1_live_0_lists_every_non_live_project()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .arg( "live::0" )
     .output()
@@ -116,7 +116,7 @@ fn ec_2_live_0_matches_unset_when_nothing_is_live()
   let filtered = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .arg( "live::0" )
     .output()
@@ -125,7 +125,7 @@ fn ec_2_live_0_matches_unset_when_nothing_is_live()
   let unset = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .output()
     .unwrap();
@@ -171,7 +171,7 @@ fn ec_3_live_1_excludes_projects_without_an_attached_process()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .arg( "live::1" )
     .output()
@@ -200,7 +200,7 @@ fn ec_3_live_1_excludes_projects_without_an_attached_process()
 /// Exit 1; non-empty stderr; no listing on stdout.
 ///
 /// ## Validation Strategy
-/// Run `.projects live::bogus` against an empty temp root from a neutral cwd.
+/// Run `.project.list live::bogus` against an empty temp root from a neutral cwd.
 ///
 /// ## Related Requirements
 /// `docs/cli/param/44_live.md` — EC-4
@@ -212,7 +212,7 @@ fn ec_4_live_non_boolean_rejected()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( "/tmp" )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "live::bogus" )
     .output()
     .unwrap();
@@ -236,7 +236,7 @@ fn ec_4_live_non_boolean_rejected()
 /// Exit 1; non-empty stderr.
 ///
 /// ## Validation Strategy
-/// Run `.projects live::2` from a neutral cwd.
+/// Run `.project.list live::2` from a neutral cwd.
 ///
 /// ## Related Requirements
 /// `docs/cli/param/44_live.md` — EC-5
@@ -248,7 +248,7 @@ fn ec_5_live_out_of_range_rejected()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( "/tmp" )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "live::2" )
     .output()
     .unwrap();
@@ -276,7 +276,7 @@ fn ec_5_live_out_of_range_rejected()
 /// One fixture project, default flat layout, `HOME` redirected.
 ///
 /// ## Related Requirements
-/// `docs/cli/command/07_projects.md` § Session Liveness
+/// `docs/cli/command/07_project_list.md` § Session Liveness
 #[ test ]
 fn ec_6_status_column_absent_when_no_row_is_live()
 {
@@ -289,7 +289,7 @@ fn ec_6_status_column_absent_when_no_row_is_live()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .output()
     .unwrap();
@@ -321,7 +321,7 @@ fn ec_6_status_column_absent_when_no_row_is_live()
 /// session id renders (proving the listing path ran) and both labels are absent.
 ///
 /// ## Related Requirements
-/// `docs/cli/command/07_projects.md` § Session Liveness
+/// `docs/cli/command/07_project_list.md` § Session Liveness
 #[ test ]
 fn ec_7_session_lines_carry_no_state_tag_when_not_live()
 {
@@ -334,7 +334,7 @@ fn ec_7_session_lines_carry_no_state_tag_when_not_live()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .arg( "detail::sessions" )
     .output()
@@ -379,7 +379,7 @@ fn ec_8_live_composes_with_filter()
   let out = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .arg( "live::0" )
     .arg( "filter::ec8-alpha" )
@@ -423,7 +423,7 @@ fn ec_9_ids_with_live_0_keeps_a_non_live_project()
   let ids = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( format!( "project::{}", project.display() ) )
     .arg( "ids::1" )
     .arg( "live::0" )
@@ -440,7 +440,7 @@ fn ec_9_ids_with_live_0_keeps_a_non_live_project()
   let counted = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( format!( "project::{}", project.display() ) )
     .arg( "ids::1" )
     .arg( "count::1" )
@@ -484,7 +484,7 @@ fn ec_10_ids_with_live_1_withholds_a_non_live_project()
   let ids = common::clg_cmd()
     .env( "HOME", root.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( format!( "project::{}", project.display() ) )
     .arg( "ids::1" )
     .arg( "live::1" )
@@ -502,7 +502,7 @@ fn ec_10_ids_with_live_1_withholds_a_non_live_project()
     let counted = common::clg_cmd()
       .env( "HOME", root.path() )
       .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-      .arg( ".projects" )
+      .arg( ".project.list" )
       .arg( format!( "project::{}", project.display() ) )
       .arg( "ids::1" )
       .arg( "count::1" )
@@ -556,7 +556,7 @@ fn ec_11_tree_and_flat_layouts_agree_on_the_state_tag()
     cmd
       .env( "HOME", root.path() )
       .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-      .arg( ".projects" )
+      .arg( ".project.list" )
       .arg( "scope::global" )
       .arg( "detail::sessions" );
     if tree { cmd.arg( "show_tree::1" ); }

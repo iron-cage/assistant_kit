@@ -165,7 +165,7 @@ pub fn parse_project_parameter( input : &str )
   use claude_storage_core::{ ProjectId, decode_path };
   use std::path::PathBuf;
 
-  // [1] Check for Debug format from .list output
+  // [1] Debug format `Path("…")`, as the removed `.list` command once printed it
   if let Some( path_str ) = input.strip_prefix( "Path(\"" ).and_then( | s | s.strip_suffix( "\")" ) )
   {
     return Ok( ProjectId::path( path_str ) );

@@ -96,7 +96,7 @@ clr topics --file flaky-test
 jq '.message.usage' "$( clr topics --file flaky-test )"
 
 # Byte-identical cross-check from the storage CLI
-claude_storage .session.path path::. topic::flaky-test
+claude_storage .session.locate path::. topic::flaky-test
 
 # Recover a global topic's path in a later shell, by name alone
 cd "$( clr topics --global --path auth-refactor )"
@@ -109,7 +109,7 @@ clr topics --global | tail -n +2 | awk '{ print $1 }'
 
 **Deterministic by construction.** `topics --path NAME` and the directory `topic`/`--topic NAME` actually runs in are computed by the same `claude_topic_core::topic_dir()` call; `topics --file NAME` and the session id a fork-mode run uses are computed by the same `claude_storage_core::topic_session_file()`/`topic_session_id()` rule — so neither resolve form can ever disagree with a real run. That is what makes a global topic addressable from its name alone, and a fork topic's session file scriptable, in any later shell.
 
-**`--file` is byte-identical to `claude_storage .session.path`.** Both delegate to `claude_storage_core::topic_session_file` keyed on the canonical physical base: `clr topics --file NAME` ≡ `claude_storage .session.path path::<base> topic::NAME`. Verify: run both against the same base and `diff` the outputs.
+**`--file` is byte-identical to `claude_storage .session.locate`.** Both delegate to `claude_storage_core::topic_session_file` keyed on the canonical physical base: `clr topics --file NAME` ≡ `claude_storage .session.locate path::<base> topic::NAME`. Verify: run both against the same base and `diff` the outputs.
 
 **`--path`/`--file` never require the topic to exist.** They answer "where would this topic live?", not "does it exist?". Use the list form (or `test -d` for a directory, `test -s` for a session file) when existence matters.
 

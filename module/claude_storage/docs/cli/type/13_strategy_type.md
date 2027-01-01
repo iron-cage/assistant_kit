@@ -7,7 +7,7 @@
 - **In Scope**: Parsing rules, valid/invalid values, error messages.
 - **Out of Scope**: Parameter usage (→ `param/`), command context (→ `command/`).
 
-**Purpose:** Resume strategy for `.session.ensure`. Determines whether a session should continue an existing conversation (`resume`) or start fresh (`fresh`).
+**Purpose:** Resume strategy for `.session_dir.ensure`. Determines whether a session should continue an existing conversation (`resume`) or start fresh (`fresh`).
 
 **Fundamental Type:** Wrapper around string enum
 
@@ -42,13 +42,13 @@ else:
 - `is_resume() -> boolean` — True when strategy is Resume
 - `is_fresh() -> boolean` — True when strategy is Fresh
 
-**Commands:** `.session.ensure`
+**Commands:** `.session_dir.ensure`
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
-| 11 | [`.session.ensure`](../command/11_session_ensure.md) | `strategy::` |
+| 11 | [`.session_dir.ensure`](../command/11_session_dir_ensure.md) | `strategy::` |
 
 ### Referenced Parameters
 

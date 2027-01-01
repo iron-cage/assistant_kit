@@ -31,7 +31,7 @@ use tempfile::TempDir;
 /// Entries/Assistant Entries) is present.
 ///
 /// ## Validation Strategy
-/// Create project with session. Run `.show session_id::session-test show_stat::0`.
+/// Create project with session. Run `.session.show session_id::session-test show_stat::0`.
 /// Assert exit 0, output does not contain "Session Metadata:" footer, and
 /// each key:val field is present (positive case — MAAV Tier 5 G3 non-blocking
 /// finding: this test previously only asserted the old footer's absence).
@@ -54,7 +54,7 @@ fn ec_1_show_stat_0_no_footer()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .current_dir( project_cwd.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::session-test" )
     .arg( "show_stat::0" )
     .output()
@@ -88,7 +88,7 @@ fn ec_1_show_stat_0_no_footer()
 /// Entries/Assistant Entries) is present regardless.
 ///
 /// ## Validation Strategy
-/// Create project with session. Run `.show session_id::session-test show_stat::1`.
+/// Create project with session. Run `.session.show session_id::session-test show_stat::1`.
 /// Assert exit 0, output does not contain "Session Metadata:" footer, and
 /// each key:val field is present (positive case — MAAV Tier 5 G3 non-blocking
 /// finding: this test previously only asserted the old footer's absence).
@@ -111,7 +111,7 @@ fn ec_2_show_stat_1_no_op_no_footer()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .current_dir( project_cwd.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::session-test" )
     .arg( "show_stat::1" )
     .output()
@@ -141,7 +141,10 @@ fn ec_2_show_stat_1_no_op_no_footer()
 /// Exit non-zero; error message about boolean expected.
 ///
 /// ## Validation Strategy
-/// Run `.show show_stat::abc`. Assert exit non-zero and error in stderr.
+/// Run `.session.show session_id::any show_stat::abc`. Assert exit non-zero and
+/// the boolean-coercion error in stderr — `show_stat::` belongs to
+/// `.session.show`, so the error must be about the value, not an unknown
+/// parameter.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/19_show_stat.md` — EC-3
@@ -149,7 +152,8 @@ fn ec_2_show_stat_1_no_op_no_footer()
 fn ec_3_show_stat_non_boolean_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".show" )
+    .arg( ".session.show" )
+    .arg( "session_id::any" )
     .arg( "show_stat::abc" )
     .output()
     .unwrap();
@@ -158,6 +162,11 @@ fn ec_3_show_stat_non_boolean_rejected()
     out.status.code().unwrap_or( -1 ),
     0,
     "EC-3: show_stat::abc should be rejected; stderr: {}",
+    common::stderr( &out )
+  );
+  assert!(
+    common::stderr( &out ).contains( "Cannot coerce value for argument 'show_stat' to Boolean" ),
+    "EC-3: rejection must be the boolean-coercion error; stderr: {}",
     common::stderr( &out )
   );
 }
@@ -172,7 +181,7 @@ fn ec_3_show_stat_non_boolean_rejected()
 /// content-mode key:val block is present.
 ///
 /// ## Validation Strategy
-/// Create project with session. Run `.show session_id::session-test` without
+/// Create project with session. Run `.session.show session_id::session-test` without
 /// `show_stat`. Assert exit 0, no "Session Metadata:" footer, and each
 /// key:val field is present (positive case — MAAV Tier 5 G3 non-blocking
 /// finding: this test previously only asserted the old footer's absence).
@@ -195,7 +204,7 @@ fn ec_4_show_stat_omitted_default_0()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .current_dir( project_cwd.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::session-test" )
     .output()
     .unwrap();
@@ -224,7 +233,7 @@ fn ec_4_show_stat_omitted_default_0()
 /// Exit 0; metadata mode output regardless of `show_stat` setting.
 ///
 /// ## Validation Strategy
-/// Create project with session. Run `.show session_id::session-test show_stat::1
+/// Create project with session. Run `.session.show session_id::session-test show_stat::1
 /// show_metadata::1`. Assert exit 0 and no "Session Metadata:" footer
 /// (metadata mode uses its own format, ignoring `show_stat`).
 ///
@@ -246,7 +255,7 @@ fn ec_5_show_stat_no_effect_in_metadata_mode()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .current_dir( project_cwd.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::session-test" )
     .arg( "show_stat::1" )
     .arg( "show_metadata::1" )
@@ -271,7 +280,7 @@ fn ec_5_show_stat_no_effect_in_metadata_mode()
 /// Exit 0; output includes the token usage section; no separate statistics footer.
 ///
 /// ## Validation Strategy
-/// Create project with session. Run `.show session_id::session-test
+/// Create project with session. Run `.session.show session_id::session-test
 /// show_stat::1 show_tokens::1`. Assert exit 0 and output contains
 /// "Token Usage:" section.
 ///
@@ -293,7 +302,7 @@ fn ec_6_show_stat_combined_with_show_tokens()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .current_dir( project_cwd.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::session-test" )
     .arg( "show_stat::1" )
     .arg( "show_tokens::1" )

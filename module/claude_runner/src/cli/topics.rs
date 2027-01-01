@@ -13,7 +13,7 @@
 //! - `--file NAME` — the FORK-mode topic session file,
 //!   `<storage of base>/<UUIDv5( canonical base, name )>.jsonl`. Equally pure (the
 //!   file need not exist) and byte-identical to
-//!   `claude_storage .session.path path::<base> topic::NAME` — both delegate to
+//!   `claude_storage .session.locate path::<base> topic::NAME` — both delegate to
 //!   `claude_storage_core::topic_session_file`.
 //!
 //! The listing merges both mechanisms: directory topics are discovered by scanning
@@ -143,7 +143,7 @@ pub( crate ) fn dispatch_topics( tokens : &[ String ] ) -> !
   }
   // --file: the fork-mode topic session file — the shared UUIDv5 rule keyed on the
   // canonical physical base, so the printed path is byte-identical to
-  // `claude_storage .session.path path::<base> topic::NAME`. The file need not exist.
+  // `claude_storage .session.locate path::<base> topic::NAME`. The file need not exist.
   if let Some( name ) = file_arg
   {
     let canonical_base = claude_storage_core::physical_abs( &base );

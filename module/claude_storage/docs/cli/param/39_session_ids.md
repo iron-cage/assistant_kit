@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`).
 
-Comma-separated conversation selector for [`.cost`](../command/15_cost.md): full session IDs or unique ID prefixes, each resolved against every non-agent session across ALL projects.
+Comma-separated conversation selector for [`.usage.price`](../command/15_usage_price.md): full session IDs or unique ID prefixes, each resolved against every non-agent session across ALL projects.
 
 **Type:** String (comma list)
 
@@ -21,22 +21,22 @@ Comma-separated conversation selector for [`.cost`](../command/15_cost.md): full
 - Duplicate requests for one conversation collapse to the first occurrence; row order follows request order
 - Agent (`agent-*`) sessions are never directly addressable — they fold into their root's row per [`agents::`](40_agents.md)
 
-**Default:** none — when omitted, [`.cost`](../command/15_cost.md) reports the most recent non-agent session of the project owning [`path::`](09_path.md) (or the current directory), exiting `2` when no project or session exists
+**Default:** none — when omitted, [`.usage.price`](../command/15_usage_price.md) reports the most recent non-agent session of the project owning [`path::`](09_path.md) (or the current directory), exiting `2` when no project or session exists
 
-**Commands:** [`.cost`](../command/15_cost.md) — the only command registering this parameter.
+**Commands:** [`.usage.price`](../command/15_usage_price.md) — the only command registering this parameter.
 
 **Purpose:** Selects which conversations the table reports on, one row per resolved conversation, in request order. Plural and cross-project by design — the single-selector precedents ([`session_id::`](14_session_id.md), [`session::`](13_session.md)) are scoped to one project or one exact ID and would not compose into a multi-row comparison table; a new parameter avoids overloading either with a third semantic.
 
 **Examples:**
 ```bash
 # One conversation by unique 8-char prefix
-.cost session_ids::feed0011
+.usage.price session_ids::feed0011
 
 # Compare two conversations — adds a TOTAL row
-.cost session_ids::aaaa1111,bbbb2222
+.usage.price session_ids::aaaa1111,bbbb2222
 
 # Full IDs work anywhere prefixes do
-.cost session_ids::feed0011-0000-4000-8000-000000000011
+.usage.price session_ids::feed0011-0000-4000-8000-000000000011
 ```
 
 ### Referenced Type
@@ -47,7 +47,7 @@ Comma-separated conversation selector for [`.cost`](../command/15_cost.md): full
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 15 | [`.cost`](../command/15_cost.md) | most recent session of cwd's project | One row per resolved conversation, request order |
+| 15 | [`.usage.price`](../command/15_usage_price.md) | most recent session of cwd's project | One row per resolved conversation, request order |
 
 ### Referenced User Stories
 | # | User Story | Persona |

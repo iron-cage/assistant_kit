@@ -1,4 +1,4 @@
-//! `.status` command — storage statistics overview.
+//! `.storage.show` command — storage statistics overview.
 
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
 use claude_storage_core::Storage;

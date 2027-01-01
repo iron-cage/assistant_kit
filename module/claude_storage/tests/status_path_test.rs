@@ -2,7 +2,7 @@
 //!
 //! ## Purpose
 //!
-//! Validates path parameter functionality for .status command.
+//! Validates path parameter functionality for .storage.show command.
 //! Tests ensure proper handling of default path, custom paths, and error cases.
 //!
 //! ## Coverage
@@ -21,29 +21,29 @@
 //!
 //! ## Related Requirements
 //!
-//! .status path parameter documentation (spec.md:272-276)
+//! .storage.show path parameter documentation (spec.md:272-276)
 
 mod common;
 
 use std::fs;
 use tempfile::TempDir;
 
-/// Test `.status` uses `CLAUDE_STORAGE_ROOT` when no path parameter specified
+/// Test `.storage.show` uses `CLAUDE_STORAGE_ROOT` when no path parameter specified
 ///
 /// ## Purpose
-/// Validates that `.status` command respects the `CLAUDE_STORAGE_ROOT` env var
+/// Validates that `.storage.show` command respects the `CLAUDE_STORAGE_ROOT` env var
 /// when no path parameter is provided (covers the default-path code path).
 ///
 /// ## Coverage
 /// Tests default parameter behavior with isolated storage. Creates 2 known
-/// projects in temp storage, verifies `.status` reports them correctly.
+/// projects in temp storage, verifies `.storage.show` reports them correctly.
 ///
 /// ## Validation Strategy
-/// Write 2 projects to temp storage. Run `.status` with `CLAUDE_STORAGE_ROOT`.
+/// Write 2 projects to temp storage. Run `.storage.show` with `CLAUDE_STORAGE_ROOT`.
 /// Assert exit 0 and output shows project information.
 ///
 /// ## Related Requirements
-/// `.status` path parameter: default behavior uses `CLAUDE_STORAGE_ROOT` or `~/.claude/`
+/// `.storage.show` path parameter: default behavior uses `CLAUDE_STORAGE_ROOT` or `~/.claude/`
 #[ test ]
 fn test_status_default_path()
 {
@@ -54,10 +54,10 @@ fn test_status_default_path()
   common::write_test_session( storage.path(), "status-proj-beta", "s001", 2 );
 
   let output = common::clg_cmd()
-    .args( [ ".status" ] )
+    .args( [ ".storage.show" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .status" );
+    .expect( "Failed to execute .storage.show" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
   let stdout = String::from_utf8_lossy( &output.stdout );
@@ -75,10 +75,10 @@ fn test_status_default_path()
   );
 }
 
-/// Test .status accepts custom path parameter
+/// Test .storage.show accepts custom path parameter
 ///
 /// ## Purpose
-/// Validates that .status command can use custom storage path via `path::` parameter.
+/// Validates that .storage.show command can use custom storage path via `path::` parameter.
 ///
 /// ## Coverage
 /// Tests custom path parameter functionality. Should successfully execute
@@ -86,12 +86,12 @@ fn test_status_default_path()
 ///
 /// ## Validation Strategy
 /// Setup: Create temp directory with projects/ subdirectory structure
-/// Execute .status with `path::{temp_dir`}. Assert:
+/// Execute .storage.show with `path::{temp_dir`}. Assert:
 /// - Command succeeds (zero exit)
 /// - Output shows 0 projects (empty storage)
 ///
 /// ## Related Requirements
-/// .status path parameter: accepts custom storage location
+/// .storage.show path parameter: accepts custom storage location
 #[ test ]
 fn test_status_custom_path()
 {
@@ -102,7 +102,7 @@ fn test_status_custom_path()
   fs::create_dir_all( &projects_dir ).expect( "Failed to create projects dir" );
 
   let output = common::clg_cmd()
-    .args( [ ".status", &format!( "path::{}", storage_path.display() ) ] )
+    .args( [ ".storage.show", &format!( "path::{}", storage_path.display() ) ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -123,10 +123,10 @@ fn test_status_custom_path()
   );
 }
 
-/// Test .status rejects nonexistent path with an error
+/// Test .storage.show rejects nonexistent path with an error
 ///
 /// ## Purpose
-/// Validates that .status command fails with a clear error message when
+/// Validates that .storage.show command fails with a clear error message when
 /// the specified storage root does not exist.
 ///
 /// ## Coverage
@@ -134,17 +134,17 @@ fn test_status_custom_path()
 /// and emit an error message on stderr describing the missing path.
 ///
 /// ## Validation Strategy
-/// Execute .status with `path::/nonexistent/path/12345`. Assert:
+/// Execute .storage.show with `path::/nonexistent/path/12345`. Assert:
 /// - Command fails (non-zero exit)
 /// - Error message present on stderr
 ///
 /// ## Related Requirements
-/// .status path parameter: rejects nonexistent storage roots with exit 2
+/// .storage.show path parameter: rejects nonexistent storage roots with exit 2
 #[ test ]
 fn test_status_nonexistent_path()
 {
   let output = common::clg_cmd()
-    .args( [ ".status", "path::/nonexistent/path/12345" ] )
+    .args( [ ".storage.show", "path::/nonexistent/path/12345" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -165,27 +165,27 @@ fn test_status_nonexistent_path()
   );
 }
 
-/// Test .status rejects empty path parameter
+/// Test .storage.show rejects empty path parameter
 ///
 /// ## Purpose
-/// Validates that .status command rejects empty path parameter value.
+/// Validates that .storage.show command rejects empty path parameter value.
 ///
 /// ## Coverage
 /// Tests empty string edge case. Empty parameter values should be rejected
 /// with clear error message.
 ///
 /// ## Validation Strategy
-/// Execute .status with `path::` (empty value). Assert:
+/// Execute .storage.show with `path::` (empty value). Assert:
 /// - Command fails (non-zero exit)
 /// - Error mentions "path" or "expected value"
 ///
 /// ## Related Requirements
-/// .status path parameter: rejects empty path values
+/// .storage.show path parameter: rejects empty path values
 #[ test ]
 fn test_status_empty_path()
 {
   let output = common::clg_cmd()
-    .args( [ ".status", "path::" ] )
+    .args( [ ".storage.show", "path::" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -206,7 +206,7 @@ fn test_status_empty_path()
   );
 }
 
-/// Test .status `path::`. resolves to current directory (Finding #014)
+/// Test .storage.show `path::`. resolves to current directory (Finding #014)
 ///
 /// ## Root Cause
 /// `status_routine` at line 74 passes path directly to `Storage::with_root()` without
@@ -236,7 +236,7 @@ fn test_status_path_dot_resolves_to_cwd()
   let manifest_dir = env!( "CARGO_MANIFEST_DIR" );
 
   let output = common::clg_cmd()
-    .args( [ ".status", "path::." ] )
+    .args( [ ".storage.show", "path::." ] )
     .current_dir( manifest_dir )
     .output()
     .expect( "Failed to execute command" );
@@ -258,7 +258,7 @@ fn test_status_path_dot_resolves_to_cwd()
   );
 }
 
-/// Test .status `path::`~ resolves to home directory (Finding #014)
+/// Test .storage.show `path::`~ resolves to home directory (Finding #014)
 ///
 /// ## Purpose
 /// Validates that `status_routine` resolves ~ to home directory.
@@ -275,7 +275,7 @@ fn test_status_path_tilde_resolves_to_home()
 
   let output = common::clg_cmd()
     .env( "HOME", home.path() )
-    .args( [ ".status", "path::~" ] )
+    .args( [ ".storage.show", "path::~" ] )
     .current_dir( manifest_dir )
     .output()
     .expect( "Failed to execute command" );

@@ -46,7 +46,7 @@ Test JSONL entries must include **all** of:
 
 The minimal example above covers the required-field floor, but omits several
 fields that exist only on richer entries — needed when a test fixture must
-exercise `fields::all` or any single one of `.show`'s 18 canonical attributes
+exercise `fields::all` or any single one of `fields::`'s 18 canonical attributes
 (see [`../type/15_field_selector.md`](../type/15_field_selector.md)). Two gaps
 recur:
 
@@ -100,10 +100,11 @@ top-level field fails the whole entry — see `parse_content_block` in
 
 | # | Command | Notes |
 |---|---------|-------|
-| 1 | [`.status`](../command/01_status.md) | Entry counting requires correct `type` field (show_tokens::1 path) |
-| 3 | [`.show`](../command/03_show.md) | Entry display requires correct type classification |
-| 4 | [`.count`](../command/04_count.md) | `target::entries` depends on correct `type` field |
-| 5 | [`.search`](../command/05_search.md) | Content search iterates over classified entries |
+| 1 | [`.storage.show`](../command/01_storage_show.md) | Entry counting requires correct `type` field (show_tokens::1 path) |
+| 3 | [`.project.show`](../command/03_project_show.md) | Entry display requires correct type classification |
+| 4 | [`.storage.count`](../command/04_storage_count.md) | `target::entries` depends on correct `type` field |
+| 5 | [`.session.search`](../command/05_session_search.md) | Content search iterates over classified entries |
+| 17 | [`.session.show`](../command/17_session_show.md) | Entry display requires correct type classification |
 
 ### Sources
 

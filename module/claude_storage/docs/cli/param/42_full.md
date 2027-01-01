@@ -19,11 +19,11 @@ Print every body line of every turn instead of folding long turns behind a conti
 
 **Default:** unset (folding active)
 
-**Commands:** `.tail`
+**Commands:** `.session.tail`
 
 **Alias:** none
 
-**Purpose:** `.tail` folds any turn longer than 8 body lines, printing the first 8 and replacing the remainder with `⋯ N more lines · clg .show session_id::… index::…`. That keeps one long answer from pushing the rest of the window off screen, but it is the wrong default when the long turn is precisely what is being read. `full::1` lifts the cap for every turn in the window.
+**Purpose:** `.session.tail` folds any turn longer than 8 body lines, printing the first 8 and replacing the remainder with `⋯ N more lines · clg .session.show session_id::… index::…`. That keeps one long answer from pushing the rest of the window off screen, but it is the wrong default when the long turn is precisely what is being read. `full::1` lifts the cap for every turn in the window.
 
 The fold counts **body lines as written**, not as wrapped by the terminal — a single 900-character paragraph is one line and is never folded. `full::1` therefore changes nothing for prose-heavy turns and everything for list-, diff-, or code-heavy ones.
 
@@ -32,13 +32,13 @@ The fold counts **body lines as written**, not as wrapped by the terminal — a 
 **Examples:**
 ```bash
 # Fold long turns (default)
-.tail
+.session.tail
 
 # Print every line of the last 4 turns
-.tail full::1
+.session.tail full::1
 
 # Read one long turn in its entirety
-.tail last::1 full::1
+.session.tail last::1 full::1
 ```
 
 ### Referenced Type
@@ -49,7 +49,7 @@ The fold counts **body lines as written**, not as wrapped by the terminal — a 
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 12 | [`.tail`](../command/12_tail.md) | unset | Disables the 8-line per-turn fold |
+| 12 | [`.session.tail`](../command/12_session_tail.md) | unset | Disables the 8-line per-turn fold |
 
 ### Referenced User Stories
 | # | User Story | Persona |

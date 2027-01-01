@@ -1,4 +1,4 @@
-//! Edge case tests for the `show_topic::` parameter on `.projects`.
+//! Edge case tests for the `show_topic::` parameter on `.project.list`.
 //!
 //! ## Coverage
 //!
@@ -86,7 +86,7 @@ fn set_mtime_days_ago( path : &std::path::Path, days : u64 )
 /// Topic text appears on the same line as the session's short ID.
 ///
 /// ## Validation Strategy
-/// Write a session with a known first message, run `.projects
+/// Write a session with a known first message, run `.project.list
 /// scope::global show_topic::1`, assert the ID line carries the topic.
 ///
 /// ## Related Requirements
@@ -103,7 +103,7 @@ fn ec_1_show_topic_appends_first_user_message()
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .arg( "show_topic::1" )
@@ -149,7 +149,7 @@ fn ec_2_show_topic_flattens_newlines_and_truncates()
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .arg( "show_topic::1" )
@@ -208,7 +208,7 @@ fn ec_3_show_topic_off_shows_no_topic()
     cmd
       .env( "HOME", root.path().to_str().unwrap() )
       .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-      .arg( ".projects" )
+      .arg( ".project.list" )
       .arg( "detail::sessions" )
       .arg( "scope::global" );
     if let Some( arg ) = extra
@@ -237,7 +237,7 @@ fn ec_3_show_topic_off_shows_no_topic()
 /// Exit non-zero; coercion error on the `show_topic` argument.
 ///
 /// ## Validation Strategy
-/// Run `.projects show_topic::abc`. Assert exit non-zero.
+/// Run `.project.list show_topic::abc`. Assert exit non-zero.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/28_show_topic.md` — EC-4
@@ -245,7 +245,7 @@ fn ec_3_show_topic_off_shows_no_topic()
 fn ec_4_show_topic_non_boolean_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "show_topic::abc" )
     .output()
@@ -296,7 +296,7 @@ fn ec_5_show_topic_combined_with_since_days()
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .arg( "since_days::20" )

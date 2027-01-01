@@ -13,30 +13,29 @@
 
 **Purpose:** Together these three parameters filter which sessions appear in a listing — by ID pattern, by session type, and by minimum size.
 
-**Used By (full implementors):** `.list` (deprecated), `.projects` (2 commands total, 1 deprecated)
+**Used By (full implementors):** `.project.list` (1 command)
 
 **Partial implementors:**
-- `.count` (`session::` only — as exact `SessionId`, not substring filter): scopes entry counting to a session
-- `.search` (`session::` only — as exact `SessionId`, not substring filter): restricts search to a session
+- `.storage.count` (`session::` only — as exact `SessionId`, not substring filter): scopes entry counting to a session
+- `.session.search` (`session::` only — as exact `SessionId`, not substring filter): restricts search to a session
 
-Note: In `.count` and `.search`, `session::` behaves as a `SessionId` (exact match), not as a `SessionFilter` (substring). The group semantics (substring filtering of session listings) apply only to `.list` and `.projects`.
+Note: In `.storage.count` and `.session.search`, `session::` behaves as a `SessionId` (exact match), not as a `SessionFilter` (substring). The group semantics (substring filtering of session listings) apply only to `.project.list`.
 
 **Semantic Coherence Test:**
-- "Does `session::` control which sessions appear in listing?" → YES (by ID substring) — in `.list` and `.projects`
+- "Does `session::` control which sessions appear in listing?" → YES (by ID substring) — in `.project.list`
 - "Does `agent::` control which sessions appear in listing?" → YES (by session type)
 - "Does `min_entries::` control which sessions appear in listing?" → YES (by size threshold)
 
-**Why NOT `show_sessions::` (bool, deprecated) / `detail::` (its successor):**
-- `show_sessions::` controlled whether sessions were shown at all — an on/off toggle for the entire session display tier; its successor [`detail::`](../param/30_detail.md) plays the identical tier-visibility role on `.projects`
+**Why NOT `detail::`:**
+- [`detail::`](../param/30_detail.md) controls whether sessions are shown at all — a tier-visibility selector for the entire session display tier, the role the removed `show_sessions::` toggle played on `.list`
 - These three parameters determine *which* sessions appear, assuming session display is enabled
-- Different semantic level: tier visibility vs session predicate — this is also why `detail::` (like `show_sessions::` before it) is not a member of this group either
+- Different semantic level: tier visibility vs session predicate
 
-
-**Auto-enable behavior (historical — `.list` only, deprecated):** In `.list`, providing any of `session::`, `agent::`, or `min_entries::` automatically enabled `show_sessions::1`, overridable with `show_sessions::0`. `.projects` has no equivalent auto-enable: a session filter narrows the per-project counts shown by the default `detail::projects` view; pass `detail::sessions` explicitly to see individual session lines (see [`../param/30_detail.md`](../param/30_detail.md)).
+**No auto-enable:** a session filter narrows the per-project counts shown by the default `detail::projects` view; pass `detail::sessions` explicitly to see individual session lines (see [`../param/30_detail.md`](../param/30_detail.md)). The removed `.list` turned its session display on whenever one of these filters was given.
 
 **Parameter Details:**
 
-| Parameter | Type | Description | Side Effect (current — `.projects`) |
+| Parameter | Type | Description | Side Effect |
 |-----------|------|-------------|-------------|
 | `session::` | [`SessionFilter`](../type/08_session_filter.md) | Filter sessions by ID substring | None — narrows already-visible session lines |
 | `agent::` | Boolean | `0`=main only, `1`=agent only, unset=all | None — narrows already-visible session lines |
@@ -44,20 +43,19 @@ Note: In `.count` and `.search`, `session::` behaves as a `SessionId` (exact mat
 
 **Examples:**
 ```bash
-.projects session::commit
-.projects agent::1
-.projects agent::0 min_entries::5
-.projects session::feature agent::0 min_entries::10
+.project.list session::commit
+.project.list agent::1
+.project.list agent::0 min_entries::5
+.project.list session::feature agent::0 min_entries::10
 ```
 
 ### Referenced Commands
 
 | # | Command | Membership | Excluded Params | Notes |
 |---|---------|------------|-----------------|-------|
-| 2 | [`.list`](../command/02_list.md) (deprecated) | Full | — | Historical; auto-enabled `show_sessions::1` |
-| 4 | [`.count`](../command/04_count.md) | Partial | `agent::`, `min_entries::` | `session::` as SessionId |
-| 5 | [`.search`](../command/05_search.md) | Partial | `agent::`, `min_entries::` | `session::` as SessionId |
-| 7 | [`.projects`](../command/07_projects.md) | Full | — | No auto-enable side effect (see `detail::`) |
+| 4 | [`.storage.count`](../command/04_storage_count.md) | Partial | `agent::`, `min_entries::` | `session::` as SessionId |
+| 5 | [`.session.search`](../command/05_session_search.md) | Partial | `agent::`, `min_entries::` | `session::` as SessionId |
+| 7 | [`.project.list`](../command/07_project_list.md) | Full | — | No auto-enable side effect (see `detail::`) |
 
 ### Referenced Parameters
 

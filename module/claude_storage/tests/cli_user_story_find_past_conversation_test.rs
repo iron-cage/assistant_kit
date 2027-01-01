@@ -47,7 +47,8 @@ fn rws_1_list_all_projects_shows_projects_in_storage()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
+    .arg( ".project.list" )
+    .arg( "scope::global" )
     .output()
     .unwrap();
 
@@ -55,15 +56,15 @@ fn rws_1_list_all_projects_shows_projects_in_storage()
   let s = common::stdout( &out );
   assert!(
     s.contains( "findprojone" ),
-    "RWS-1: findprojone must appear in .list; got:\n{s}"
+    "RWS-1: findprojone must appear in .project.list; got:\n{s}"
   );
   assert!(
     s.contains( "findprojtwo" ),
-    "RWS-1: findprojtwo must appear in .list; got:\n{s}"
+    "RWS-1: findprojtwo must appear in .project.list; got:\n{s}"
   );
   assert!(
     s.contains( "findprojthree" ),
-    "RWS-1: findprojthree must appear in .list; got:\n{s}"
+    "RWS-1: findprojthree must appear in .project.list; got:\n{s}"
   );
 }
 
@@ -98,7 +99,7 @@ fn rws_2_search_by_keyword_finds_matching_sessions()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::authentication" )
     .arg( format!( "project::{enc_a}" ) )
     .output()
@@ -147,7 +148,7 @@ fn rws_3_project_filter_restricts_search_to_one_project()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::config" )
     .arg( format!( "project::{}", target.display() ) )
     .output()
@@ -169,7 +170,7 @@ fn rws_3_project_filter_restricts_search_to_one_project()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: developer lists only main sessions with
-/// substantial content using `show_sessions::1 ``agent::0`` ``min_entries::1``0`.
+/// substantial content using `detail::sessions agent::0 min_entries::10`.
 ///
 /// ## Coverage
 /// Combined filter; below-threshold session excluded; agent session excluded; exit 0.
@@ -192,8 +193,9 @@ fn rws_4_session_metadata_filters_narrow_listing()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "show_sessions::1" )
+    .arg( ".project.list" )
+    .arg( "scope::global" )
+    .arg( "detail::sessions" )
     .arg( "agent::0" )
     .arg( "min_entries::10" )
     .output()
@@ -219,7 +221,7 @@ fn rws_4_session_metadata_filters_narrow_listing()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: developer found a session ID and inspects its
-/// content; `.show` displays metadata and entry content.
+/// content; `.session.show` displays metadata and entry content.
 ///
 /// ## Coverage
 /// Session metadata visible; entries listed with type and content; exit 0.
@@ -237,7 +239,7 @@ fn rws_5_show_session_displays_full_session_details()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( &proj )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .output()
     .unwrap();
@@ -246,12 +248,12 @@ fn rws_5_show_session_displays_full_session_details()
   let s = common::stdout( &out );
   assert!(
     !s.is_empty(),
-    "RWS-5: .show must produce session detail output; stderr: {}",
+    "RWS-5: .session.show must produce session detail output; stderr: {}",
     common::stderr( &out )
   );
   // Should contain entry count or session metadata
   assert!(
     s.contains( '3' ) || s.contains( "entry" ) || s.contains( "session" ),
-    "RWS-5: .show must include session metadata or entry info; got:\n{s}"
+    "RWS-5: .session.show must include session metadata or entry info; got:\n{s}"
   );
 }

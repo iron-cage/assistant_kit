@@ -50,10 +50,9 @@ Both layouts coexist within a single project directory. Neither is deprecated.
 
 | # | Command | Context |
 |---|---------|---------|
-| 2 | [`.list`](../cli/command/02_list.md) | Lists sessions with optional agent inclusion |
-| 3 | [`.show`](../cli/command/03_show.md) | Displays a single session (root or agent) |
-| 7 | [`.projects`](../cli/command/07_projects.md) | Groups sessions into families for tree display |
-| 15 | [`.cost`](../cli/command/15_cost.md) | Folds agent sessions into per-conversation cost totals (`agents::1`) |
+| 7 | [`.project.list`](../cli/command/07_project_list.md) | Groups sessions into families for tree display |
+| 15 | [`.usage.price`](../cli/command/15_usage_price.md) | Folds agent sessions into per-conversation cost totals (`agents::1`) |
+| 17 | [`.session.show`](../cli/command/17_session_show.md) | Displays a single session (root or agent) |
 
 ### Sources
 

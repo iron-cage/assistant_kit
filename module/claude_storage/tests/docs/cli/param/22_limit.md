@@ -32,9 +32,9 @@ Edge case tests for the `limit::` parameter. Tests validate integer enforcement,
 
 ### EC-1: `limit::5` → max 5 sessions per project
 
-- **Commands:** `.projects`
+- **Commands:** `.project.list`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` (fixture: project with 10 sessions)
-- **When:** `clg .projects limit::5`
+- **When:** `clg .project.list limit::5`
 - **Then:** At most 5 sessions shown per project; excess sessions omitted
 - **Exit:** 0
 - **Source:** [param/22_limit.md](../../../../docs/cli/param/22_limit.md)
@@ -43,9 +43,9 @@ Edge case tests for the `limit::` parameter. Tests validate integer enforcement,
 
 ### EC-2: `limit::0` → all sessions shown (no cap)
 
-- **Commands:** `.projects`
+- **Commands:** `.project.list`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .projects limit::0`
+- **When:** `clg .project.list limit::0`
 - **Then:** All sessions shown per project; no capping applied
 - **Exit:** 0
 - **Source:** [param/22_limit.md](../../../../docs/cli/param/22_limit.md)
@@ -54,9 +54,9 @@ Edge case tests for the `limit::` parameter. Tests validate integer enforcement,
 
 ### EC-3: Negative limit rejected
 
-- **Commands:** `.projects`
+- **Commands:** `.project.list`
 - **Given:** clean environment
-- **When:** `clg .projects limit::-1`
+- **When:** `clg .project.list limit::-1`
 - **Then:** Exit 1; error indicating `limit` must be a non-negative integer
 - **Exit:** 1
 - **Source:** [param/22_limit.md](../../../../docs/cli/param/22_limit.md)
@@ -65,9 +65,9 @@ Edge case tests for the `limit::` parameter. Tests validate integer enforcement,
 
 ### EC-4: Empty value rejected
 
-- **Commands:** `.projects`
+- **Commands:** `.project.list`
 - **Given:** clean environment
-- **When:** `clg .projects limit::`
+- **When:** `clg .project.list limit::`
 - **Then:** Exit 1; error indicating `limit` requires a value
 - **Exit:** 1
 - **Source:** [param/22_limit.md](../../../../docs/cli/param/22_limit.md)
@@ -76,9 +76,9 @@ Edge case tests for the `limit::` parameter. Tests validate integer enforcement,
 
 ### EC-5: `limit::100` when project has fewer sessions → all shown
 
-- **Commands:** `.projects`
+- **Commands:** `.project.list`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` (fixture: project with 3 sessions)
-- **When:** `clg .projects limit::100`
+- **When:** `clg .project.list limit::100`
 - **Then:** All 3 sessions shown (limit not reached); no error
 - **Exit:** 0
 - **Source:** [param/22_limit.md](../../../../docs/cli/param/22_limit.md)
@@ -87,9 +87,9 @@ Edge case tests for the `limit::` parameter. Tests validate integer enforcement,
 
 ### EC-6: Non-integer value rejected
 
-- **Commands:** `.projects`
+- **Commands:** `.project.list`
 - **Given:** clean environment
-- **When:** `clg .projects limit::five`
+- **When:** `clg .project.list limit::five`
 - **Then:** Exit 1; error indicating `limit` requires a non-negative integer
 - **Exit:** 1
 - **Source:** [param/22_limit.md](../../../../docs/cli/param/22_limit.md)

@@ -4,10 +4,10 @@
 
 - **Purpose**: Document edge case coverage for individual clg parameters.
 - **Responsibility**: Index of per-parameter edge case test files covering parameter-level behavior.
-- **In Scope**: All 44 clg parameter test files.
+- **In Scope**: All 43 clg parameter test files.
 - **Out of Scope**: Command-level tests (→ `command/`), parameter group interactions (→ `param_group/`).
 
-Every parameter documented in [`docs/cli/param/`](../../../../docs/cli/param/readme.md) has a mirror here — the directory is a complete 1:1 mirror, with no numbering gaps.
+Every parameter documented in [`docs/cli/param/`](../../../../docs/cli/param/readme.md) has a mirror here — the directory is a complete 1:1 mirror. Its one numbering gap, `15`, mirrors the reserved param #15 (`show_sessions::`, removed with `.list`).
 
 ### Responsibility Table
 
@@ -28,7 +28,6 @@ Every parameter documented in [`docs/cli/param/`](../../../../docs/cli/param/rea
 | 12_scope.md | Edge case tests for `scope::` parameter | ✅ |
 | 13_session.md | Edge case tests for `session::` parameter | ✅ |
 | 14_session_id.md | Edge case tests for `session_id::` parameter | ✅ |
-| 15_sessions.md | Edge case tests for `show_sessions::` parameter | ✅ |
 | 16_target.md | Edge case tests for `target::` parameter | ✅ |
 | 17_topic.md | Edge case tests for `topic::` parameter | ✅ |
 | 18_type.md | Edge case tests for `type::` parameter | ✅ |

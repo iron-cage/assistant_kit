@@ -356,7 +356,7 @@ fn format_session_output(
     // Old entries::1 behavior (UUID list) for backward compat. `index::`
     // narrows this list to one line (T18/EC-8); `fields::` swaps each line
     // for the same field-projection block used elsewhere — per
-    // docs/cli/command/03_show.md, it projects "any per-entry rendering"
+    // docs/cli/command/17_session_show.md, it projects "any per-entry rendering"
     // show_metadata::1 includes, which covers this show_entries::1 list.
     if opts.show_entries
     {

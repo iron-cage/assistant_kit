@@ -30,7 +30,7 @@ use tempfile::TempDir;
 /// Exit 0; summary output without individual entry records.
 ///
 /// ## Validation Strategy
-/// Create a session. Run `.show ``session_id::`` ``show_entries::``0`.
+/// Create a session. Run `.session.show ``session_id::`` ``show_entries::``0`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -43,7 +43,7 @@ fn ec_1_entries_0_shows_summary_view()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-ent" )
     .arg( "show_entries::0" )
@@ -67,7 +67,7 @@ fn ec_1_entries_0_shows_summary_view()
 /// Exit 0; individual entry records listed in output.
 ///
 /// ## Validation Strategy
-/// Create a session. Run `.show ``session_id::`` ``show_entries::``1`.
+/// Create a session. Run `.session.show ``session_id::`` ``show_entries::``1`.
 /// Assert exit 0 and non-empty output.
 ///
 /// ## Related Requirements
@@ -80,7 +80,7 @@ fn ec_2_entries_1_shows_all_records()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-ent2" )
     .arg( "show_entries::1" )
@@ -105,7 +105,7 @@ fn ec_2_entries_1_shows_all_records()
 /// Exit 0 or non-type-error exit; no type validation error emitted.
 ///
 /// ## Validation Strategy
-/// Run `.show ``session_id::`` ``show_entries::ye``s`. Assert no type error (may exit 1
+/// Run `.session.show ``session_id::`` ``show_entries::ye``s`. Assert no type error (may exit 1
 /// due to missing project, but not due to invalid entries value).
 ///
 /// ## Related Requirements
@@ -120,7 +120,7 @@ fn ec_3_entries_yes_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( "show_entries::yes" )
     .output()
@@ -142,7 +142,7 @@ fn ec_3_entries_yes_accepted()
 /// Exit 0; summary view identical to `show_entries::0`.
 ///
 /// ## Validation Strategy
-/// Create session. Run `.show session_id::` with no entries param.
+/// Create session. Run `.session.show session_id::` with no entries param.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -155,7 +155,7 @@ fn ec_4_omitted_defaults_to_summary_view()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-ent4" )
     .output()
@@ -173,7 +173,7 @@ fn ec_4_omitted_defaults_to_summary_view()
 /// Exit 0; entry record count equals fixture session's actual entry count.
 ///
 /// ## Validation Strategy
-/// Create a 3-entry session. Run `.show ``session_id::`` ``show_entries::``1`.
+/// Create a 3-entry session. Run `.session.show ``session_id::`` ``show_entries::``1`.
 /// Assert exit 0 and non-empty output.
 ///
 /// ## Related Requirements
@@ -186,7 +186,7 @@ fn ec_5_entries_1_small_session_shows_all()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-ent5" )
     .arg( "show_entries::1" )
@@ -210,7 +210,7 @@ fn ec_5_entries_1_small_session_shows_all()
 /// Exit 0; UUID-format string and timestamp string present in output.
 ///
 /// ## Validation Strategy
-/// Create session with known UUIDs. Run `.show ``session_id::`` ``show_entries::``1`.
+/// Create session with known UUIDs. Run `.session.show ``session_id::`` ``show_entries::``1`.
 /// Assert output contains "uuid" or timestamp markers.
 ///
 /// ## Related Requirements
@@ -223,7 +223,7 @@ fn ec_6_entries_1_includes_uuid_and_timestamp()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-ent6" )
     .arg( "show_entries::1" )

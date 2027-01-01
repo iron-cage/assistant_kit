@@ -198,7 +198,7 @@ by calling env-reading helpers whose env differs from the subprocess's.
 ### F15: `topics --file NAME` matches the core rule (parity contract)
 
 - **Command:** `clr topics --file x` (cwd = base)
-- **Expected behavior:** stdout is exactly `<CLAUDE_HOME>/projects/<encode_path(base)>/<UUIDv5(base, "x")>.jsonl` + newline — the value `claude_storage_core::topic_session_file` computes. The claude_storage side pins `.session.path path::<base> topic::x` to the same core value (SP-6 in `cli_cmd_session_path_test.rs`), so the two CLIs are byte-identical by transitivity
+- **Expected behavior:** stdout is exactly `<CLAUDE_HOME>/projects/<encode_path(base)>/<UUIDv5(base, "x")>.jsonl` + newline — the value `claude_storage_core::topic_session_file` computes. The claude_storage side pins `.session.locate path::<base> topic::x` to the same core value (SP-6 in `cli_cmd_session_locate_test.rs`), so the two CLIs are byte-identical by transitivity
 - **Exit:** 0
 - **Source:** [command/12_topics.md](../../../../docs/cli/command/12_topics.md)
 

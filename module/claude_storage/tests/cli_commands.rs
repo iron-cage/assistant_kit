@@ -5,28 +5,28 @@
 //!
 //! # Test Matrix
 //!
-//! ## Storage operations (.status command logic)
+//! ## Storage operations (.storage.show command logic)
 //! - [x] `global_stats` with empty storage
 //! - [x] `global_stats` with multiple projects
 //! - [x] `global_stats` counts projects correctly
 //! - [x] `global_stats` counts sessions correctly
 //! - [x] `global_stats` counts entries correctly
 //!
-//! ## Project listing (.list command logic)
+//! ## Project listing (.project.list command logic)
 //! - [x] `list_projects` returns all projects
 //! - [x] `list_uuid_projects` filters correctly
 //! - [x] `list_path_projects` filters correctly
 //! - [x] `list_projects` with empty storage
 //! - [x] `count_sessions` for specific project
 //!
-//! ## Session operations (.show command logic)
+//! ## Session operations (.session.show command logic)
 //! - [x] load session and get statistics
 //! - [x] session stats include entry counts
 //! - [x] session stats include token usage
 //! - [x] session stats include timestamps
 //! - [x] handle non-existent session gracefully
 //!
-//! ## Counting operations (.count command logic)
+//! ## Counting operations (.storage.count command logic)
 //! - [x] `count_projects` returns correct total
 //! - [x] `count_sessions` for project
 //! - [x] `count_entries` for session
@@ -148,7 +148,7 @@ fn write_test_session( storage_dir : &Path, project_id : &str, session_id : &str
   std::fs::write( session_path, content ).expect( "Failed to write session file" );
 }
 
-// Storage operations tests (.status command logic)
+// Storage operations tests (.storage.show command logic)
 
 #[ test ]
 fn global_stats_empty_storage()
@@ -203,7 +203,7 @@ fn global_stats_counts_entries_correctly()
   assert_eq!( stats.total_entries, 42, "Should count 42 entries" );
 }
 
-// Project listing tests (.list command logic)
+// Project listing tests (.project.list command logic)
 
 #[ test ]
 fn list_projects_empty()
@@ -289,7 +289,7 @@ fn project_stats_comprehensive()
   assert_eq!( stats.total_entries, 30, "Should have 30 total entries" );
 }
 
-// Session operations tests (.show command logic)
+// Session operations tests (.session.show command logic)
 
 #[ test ]
 fn show_session_stats()
@@ -358,7 +358,7 @@ fn session_entry_counts()
   assert_eq!( stats.total_entries, 20, "Stats should show 20 total entries" );
 }
 
-// Counting operations tests (.count command logic)
+// Counting operations tests (.storage.count command logic)
 
 #[ test ]
 fn count_projects_multiple()
@@ -451,7 +451,7 @@ fn full_workflow_integration()
 
   let storage = Storage::with_root( storage_path );
 
-  // Verify global stats (.status logic)
+  // Verify global stats (.storage.show logic)
   let global_stats = storage.global_stats().expect( "Failed to get global stats" );
   assert_eq!( global_stats.total_projects, 2, "Should have 2 projects" );
   assert_eq!( global_stats.uuid_projects, 1, "Should have 1 UUID project" );
@@ -459,11 +459,11 @@ fn full_workflow_integration()
   assert_eq!( global_stats.total_sessions, 3, "Should have 3 sessions" );
   assert_eq!( global_stats.total_entries, 85, "Should have 85 total entries" );
 
-  // Verify project listing (.list logic)
+  // Verify project listing (.project.list logic)
   let projects = storage.list_projects().expect( "Failed to list projects" );
   assert_eq!( projects.len(), 2, "Should list 2 projects" );
 
-  // Verify session details (.show logic)
+  // Verify session details (.session.show logic)
   let project = storage.load_project( &ProjectId::uuid( "uuid-project-001" ) )
     .expect( "Failed to load project" );
   let mut sessions = project.all_sessions().expect( "Failed to get sessions" );
@@ -474,7 +474,7 @@ fn full_workflow_integration()
   let session_stats = main_session.stats().expect( "Failed to get session stats" );
   assert_eq!( session_stats.total_entries, 25, "main-session should have 25 entries" );
 
-  // Verify counting (.count logic)
+  // Verify counting (.storage.count logic)
   let entry_count = main_session.count_entries().expect( "Failed to count entries" );
   assert_eq!( entry_count, 25, "Should count 25 entries in main-session" );
 }

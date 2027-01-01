@@ -17,19 +17,19 @@ For the complete four-level taxonomy (Project / Conversation / Session / Entry) 
 
 ### Active Project
 
-The project directory most recently modified within the current scope. Bare `clg .projects` shows all projects in the bidirectional neighborhood (scope::around), listed by recency. Computed by grouping sessions by project path and sorting projects by last-session write time. Distinct from Active Session: Active Project aggregates all conversations in one directory; Active Session is one JSONL file (one session) within that directory.
+The project directory most recently modified within the current scope. Bare `clg .project.list` shows all projects in the bidirectional neighborhood (scope::around), listed by recency. Computed by grouping sessions by project path and sorting projects by last-session write time. Distinct from Active Session: Active Project aggregates all conversations in one directory; Active Session is one JSONL file (one session) within that directory.
 
 ---
 
 ### Active Session
 
-The most-recently modified session (JSONL file) within the current scope. Computed by sorting all sessions in scope by last-write time and taking the latest. The session belongs to the Active Project. `clg .projects` operates at the project level (not session level); use `.show` with a specific session ID to inspect the active session directly.
+The most-recently modified session (JSONL file) within the current scope. Computed by sorting all sessions in scope by last-write time and taking the latest. The session belongs to the Active Project. `clg .project.list` operates at the project level (not session level); use `.session.show` with a specific session ID to inspect the active session directly.
 
 ---
 
 ### Agent Session
 
-A sub-agent conversation spawned during a main session. Two storage layouts coexist (per-project, neither deprecated): **flat** (older projects) where `agent-*.jsonl` files are siblings of the main session at project root, and **hierarchical** (newer projects) where agents live in `{session-uuid}/subagents/agent-{agentId}.jsonl` with optional `.meta.json` sidecars. Agents have `isSidechain: true` in their entries. The `sessionId` field in agent entries references the parent session UUID. Use `agent::1` in `.projects` to filter to agent sessions only. See [storage/readme.md](../../../../contract/claude_code/docs/storage/readme.md#conceptual-model) for layout diagrams.
+A sub-agent conversation spawned during a main session. Two storage layouts coexist (per-project, neither deprecated): **flat** (older projects) where `agent-*.jsonl` files are siblings of the main session at project root, and **hierarchical** (newer projects) where agents live in `{session-uuid}/subagents/agent-{agentId}.jsonl` with optional `.meta.json` sidecars. Agents have `isSidechain: true` in their entries. The `sessionId` field in agent entries references the parent session UUID. Use `agent::1` in `.project.list` to filter to agent sessions only. See [storage/readme.md](../../../../contract/claude_code/docs/storage/readme.md#conceptual-model) for layout diagrams.
 
 ---
 
@@ -85,7 +85,7 @@ A top-level Claude Code conversation, as opposed to an agent session. Stored as 
 
 The algorithm Claude Code uses to convert a filesystem path into a safe directory name for `~/.claude/projects/`. **Every** non-alphanumeric character becomes a hyphen (`-`) — the real algorithm is a blanket `${path//[^a-zA-Z0-9]/-}` substitution, so path separators, underscores, and dots are all indistinguishable in the result. Example: `/home/alice/my_app` and `/home/alice/my/app` both encode to `-home-alice-my-app`. Path-encoded IDs are accepted by the `project::` parameter.
 
-The encoding is therefore **lossy and not invertible**. `decode_path` applies a heuristic, and callers that need a real path fall back to a filesystem-guided walk when the heuristic's guess does not exist on disk (`src/cli/scope.rs` `decode_storage_base`). When neither resolves, the displayed path is a guess — `.projects` marks such rows `⚠ gone`. See `Fix(BUG-366)` in `claude_storage_core::encode_path` for the character class, and issue-024/029/030/031/032/035 for the ambiguity cases this creates.
+The encoding is therefore **lossy and not invertible**. `decode_path` applies a heuristic, and callers that need a real path fall back to a filesystem-guided walk when the heuristic's guess does not exist on disk (`src/cli/scope.rs` `decode_storage_base`). When neither resolves, the displayed path is a guess — `.project.list` marks such rows `⚠ gone`. See `Fix(BUG-366)` in `claude_storage_core::encode_path` for the character class, and issue-024/029/030/031/032/035 for the ambiguity cases this creates.
 
 See [storage/readme.md](../../../../contract/claude_code/docs/storage/readme.md) for the encoding specification.
 
@@ -99,13 +99,13 @@ A directory on the filesystem that has been opened in Claude Code. Each project 
 
 ### Scope
 
-The discovery boundary for project and conversation listing. Controls which projects are searched: `local` (current project only), `relevant` (all ancestor projects up to `/`), `under` (all descendant projects), `around` (bidirectional: ancestors + current + descendants), or `global` (all projects in storage). Applies to `.projects` (scope default: `around`), `.search`, and `.count`. (`.list`, deprecated, also specified this, scope default `global`, before its role migrated to `.projects`.)
+The discovery boundary for project and conversation listing. Controls which projects are searched: `local` (current project only), `relevant` (all ancestor projects up to `/`), `under` (all descendant projects), `around` (bidirectional: ancestors + current + descendants), or `global` (all projects in storage). Applies to `.project.list` (scope default: `around`), `.session.search`, `.storage.count`, `.session.show`, `.session.export`, `.usage.list`, and `.usage.aggregate`.
 
 ---
 
 ### Session Directory
 
-A hyphen-prefixed directory inside a base project directory used as the working directory for a specific Claude Code session topic. Takes the form `{base}/-{topic}` (e.g., `/home/user/project/-default_topic`). Claude Code stores conversation history keyed to this directory path, not to the parent base directory. Use `.session.dir` to compute the path and `.session.ensure` to create it.
+A hyphen-prefixed directory inside a base project directory used as the working directory for a specific Claude Code session topic. Takes the form `{base}/-{topic}` (e.g., `/home/user/project/-default_topic`). Claude Code stores conversation history keyed to this directory path, not to the parent base directory. Use `.session_dir.locate` to compute the path and `.session_dir.ensure` to create it.
 
 ---
 
@@ -117,19 +117,19 @@ The human-readable name component of a session directory. Stored without the lea
 
 ### Fork-Mode Topic
 
-A named session INSIDE a base directory's own storage, rather than a `-{topic}` sibling directory. The topic name maps deterministically to a session file via UUIDv5: `{storage}/{UUIDv5( canonical base path + NUL + name )}.jsonl`. Used only by `.session.path topic::` — every other `topic::` consumer keeps the Session Topic dir-suffix sense above. Because all fork-mode topics share the base directory's storage (and therefore its path-keyed prompt cache), forking preserves cache where a Session Directory switch invalidates it. The name-to-UUID mapping is one-way; the `clr` runner keeps a name registry for listing. See [`command/16_session_path.md`](command/16_session_path.md) § Topic Sense Collision.
+A named session INSIDE a base directory's own storage, rather than a `-{topic}` sibling directory. The topic name maps deterministically to a session file via UUIDv5: `{storage}/{UUIDv5( canonical base path + NUL + name )}.jsonl`. Used only by `.session.locate topic::` — every other `topic::` consumer keeps the Session Topic dir-suffix sense above. Because all fork-mode topics share the base directory's storage (and therefore its path-keyed prompt cache), forking preserves cache where a Session Directory switch invalidates it. The name-to-UUID mapping is one-way; the `clr` runner keeps a name registry for listing. See [`command/16_session_locate.md`](command/16_session_locate.md) § Topic Sense Collision.
 
 ---
 
 ### Conversation Topic
 
-The first user message text of a conversation, used as its one-line display preview. Rendered by `.projects show_topic::1` — newlines flattened to spaces, trimmed, truncated to 90 characters. Distinct from Session Topic (above): a Session Topic names the working directory a session is keyed to; a Conversation Topic summarizes what the conversation is about.
+The first user message text of a conversation, used as its one-line display preview. Rendered by `.project.list show_topic::1` — newlines flattened to spaces, trimmed, truncated to 90 characters. Distinct from Session Topic (above): a Session Topic names the working directory a session is keyed to; a Conversation Topic summarizes what the conversation is about.
 
 ---
 
 ### Strategy
 
-The resume/fresh decision for `.session.ensure`. `resume` means an existing conversation history was found in storage for the session directory; `fresh` means no history was found and the session starts clean. Can be auto-detected from storage (default) or forced via `strategy::resume|fresh`.
+The resume/fresh decision for `.session_dir.ensure`. `resume` means an existing conversation history was found in storage for the session directory; `fresh` means no history was found and the session starts clean. Can be auto-detected from storage (default) or forced via `strategy::resume|fresh`.
 
 ---
 
@@ -147,7 +147,7 @@ Session files have no explicit cross-file links — no `parentUuid` or `continue
 
 ### Session Family
 
-A root (main) session together with all agent sessions it spawned, treated as a single display unit. In the current implementation, one Session Family corresponds to one Conversation — each root `.jsonl` file is one conversation, and its agent sessions are part of that conversation. Families are not shown by bare `.projects`, whose default `detail::projects` overview reports only a per-project agent count. Under `detail::sessions`, `.projects` shows one family per root: the root line carries an inline `[N agents: type breakdown]` suffix and the agents are collapsed; adding `show_tree::1` tree-indents the agents under their root. An orphan family is one whose root session file has been deleted; it is shown with a `?` marker. A childless root (no agents) shows no bracket suffix.
+A root (main) session together with all agent sessions it spawned, treated as a single display unit. In the current implementation, one Session Family corresponds to one Conversation — each root `.jsonl` file is one conversation, and its agent sessions are part of that conversation. Families are not shown by bare `.project.list`, whose default `detail::projects` overview reports only a per-project agent count. Under `detail::sessions`, `.project.list` shows one family per root: the root line carries an inline `[N agents: type breakdown]` suffix and the agents are collapsed; adding `show_tree::1` tree-indents the agents under their root. An orphan family is one whose root session file has been deleted; it is shown with a `?` marker. A childless root (no agents) shows no bracket suffix.
 
 ---
 
@@ -159,10 +159,10 @@ The `session::` parameter matches sessions by case-insensitive substring of the 
 
 ### Storage Root
 
-The root directory where Claude Code stores all data. Default: `~/.claude/`. Can be overridden with the `path::` parameter in `.status`, or with the `CLAUDE_STORAGE_ROOT` environment variable for test isolation.
+The root directory where Claude Code stores all data. Default: `~/.claude/`. Can be overridden with the `path::` parameter in `.storage.show`, or with the `CLAUDE_STORAGE_ROOT` environment variable for test isolation.
 
 ---
 
 ### Output Toggle
 
-A boolean parameter (0 or 1) enabling an optional output section. The CLI uses per-block toggles: `show_stat::` for statistics footer in `.show`, `show_tokens::` for token usage in `.show`/`.status`, `show_tree::` for agent tree display in `.projects`. See [Output Control group](param_group/01_output_control.md).
+A boolean parameter (0 or 1) enabling an optional output section. The CLI uses per-block toggles: `show_stat::` for statistics footer in `.session.show`, `show_tokens::` for token usage in `.session.show`/`.storage.show`, `show_tree::` for agent tree display in `.project.list`. See [Output Control group](param_group/01_output_control.md).

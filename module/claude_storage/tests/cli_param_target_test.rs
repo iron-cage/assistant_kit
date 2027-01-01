@@ -24,13 +24,13 @@ use tempfile::TempDir;
 /// EC-1: Value "projects" accepted.
 ///
 /// ## Purpose
-/// Validates that `target::projects` is accepted by .count.
+/// Validates that `target::projects` is accepted by .storage.count.
 ///
 /// ## Coverage
 /// Exit 0; numeric output representing project count.
 ///
 /// ## Validation Strategy
-/// Create fixture with projects. Run `.count ``target::project``s`. Assert exit 0
+/// Create fixture with projects. Run `.storage.count ``target::project``s`. Assert exit 0
 /// and output is a non-negative integer.
 ///
 /// ## Related Requirements
@@ -43,7 +43,7 @@ fn ec_1_target_projects_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".count" )
+    .arg( ".storage.count" )
     .arg( "target::projects" )
     .output()
     .unwrap();
@@ -60,13 +60,13 @@ fn ec_1_target_projects_accepted()
 /// EC-2: Value "sessions" accepted.
 ///
 /// ## Purpose
-/// Validates that `target::sessions` is accepted by .count.
+/// Validates that `target::sessions` is accepted by .storage.count.
 ///
 /// ## Coverage
 /// Exit 0; numeric output representing session count.
 ///
 /// ## Validation Strategy
-/// Create fixture with sessions. Run `.count ``target::session``s`. Assert exit 0
+/// Create fixture with sessions. Run `.storage.count ``target::session``s`. Assert exit 0
 /// and output is a non-negative integer.
 ///
 /// ## Related Requirements
@@ -80,7 +80,7 @@ fn ec_2_target_sessions_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".count" )
+    .arg( ".storage.count" )
     .arg( "target::sessions" )
     .output()
     .unwrap();
@@ -97,13 +97,13 @@ fn ec_2_target_sessions_accepted()
 /// EC-3: Value "entries" accepted.
 ///
 /// ## Purpose
-/// Validates that `target::entries` is accepted by .count.
+/// Validates that `target::entries` is accepted by .storage.count.
 ///
 /// ## Coverage
 /// Exit 0; numeric output representing entry count.
 ///
 /// ## Validation Strategy
-/// Create session with known entry count. Run `.count ``target::entries`` ``session::``-default_topic ``project::``...`.
+/// Create session with known entry count. Run `.storage.count ``target::entries`` ``session::``-default_topic ``project::``...`.
 /// Assert exit 0 and output is a non-negative integer.
 ///
 /// ## Related Requirements
@@ -116,7 +116,7 @@ fn ec_3_target_entries_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".count" )
+    .arg( ".storage.count" )
     .arg( "target::entries" )
     .arg( "session::-default_topic" )
     .arg( "project::proj-tgt3" )
@@ -135,13 +135,13 @@ fn ec_3_target_entries_accepted()
 /// EC-4: Value "SESSIONS" rejected (target parsing is case-sensitive).
 ///
 /// ## Purpose
-/// Validates that uppercase target values are rejected by .count.
+/// Validates that uppercase target values are rejected by .storage.count.
 ///
 /// ## Coverage
 /// Exit 1; error mentions "Invalid target: SESSIONS".
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.count ``target::SESSION``S`. Assert exit 1 and
+/// Create fixture. Run `.storage.count ``target::SESSION``S`. Assert exit 1 and
 /// error contains "Invalid target".
 ///
 /// ## Related Requirements
@@ -154,7 +154,7 @@ fn ec_4_target_uppercase_accepted()
 
   let out_upper = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".count" )
+    .arg( ".storage.count" )
     .arg( "target::SESSIONS" )
     .output()
     .unwrap();
@@ -176,7 +176,7 @@ fn ec_4_target_uppercase_accepted()
 /// Exit 1; error message contains "target must be projects|sessions|entries, got files".
 ///
 /// ## Validation Strategy
-/// Run `.count ``target::file``s`. Assert exit 1 and error text.
+/// Run `.storage.count ``target::file``s`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/16_target.md` — EC-5
@@ -184,7 +184,7 @@ fn ec_4_target_uppercase_accepted()
 fn ec_5_target_files_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".count" )
+    .arg( ".storage.count" )
     .arg( "target::files" )
     .output()
     .unwrap();
@@ -206,7 +206,7 @@ fn ec_5_target_files_rejected()
 /// Exit 0; numeric output matching project count (same as `target::projects`).
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.count` and `.count ``target::project``s`.
+/// Create fixture. Run `.storage.count` and `.storage.count ``target::project``s`.
 /// Assert identical output.
 ///
 /// ## Related Requirements
@@ -219,13 +219,13 @@ fn ec_6_target_omitted_defaults_to_projects()
 
   let out_default = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".count" )
+    .arg( ".storage.count" )
     .output()
     .unwrap();
 
   let out_explicit = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".count" )
+    .arg( ".storage.count" )
     .arg( "target::projects" )
     .output()
     .unwrap();
@@ -248,7 +248,7 @@ fn ec_6_target_omitted_defaults_to_projects()
 /// Exit 0; count reflects all sessions in storage (no implicit project filter).
 ///
 /// ## Validation Strategy
-/// Create sessions in two different projects. Run `.count ``target::session``s`.
+/// Create sessions in two different projects. Run `.storage.count ``target::session``s`.
 /// Assert count >= 2.
 ///
 /// ## Related Requirements
@@ -262,7 +262,7 @@ fn ec_7_target_sessions_counts_all_without_project()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".count" )
+    .arg( ".storage.count" )
     .arg( "target::sessions" )
     .output()
     .unwrap();

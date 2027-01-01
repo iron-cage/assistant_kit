@@ -12,259 +12,218 @@
 //! - EC-4: Negative value rejected
 //! - EC-5: Float value rejected
 //! - EC-6: String "ten" rejected
-//! - EC-7: Auto-enables sessions display in .list
+//! - EC-7: removed with `.list`'s auto-enabled session display (task 633); the ID stays retired
 //! - EC-8: Unset shows all sessions (no threshold)
+//!
+//! Every case runs on `.project.list`, the filter's remaining listing command;
+//! `detail::sessions` is what puts session IDs in its output.
 
 mod common;
 
 use tempfile::TempDir;
 
+/// Isolated home holding one project at `cwd` with `session-short`
+/// (2 entries) and `session-long` (6 entries).
+fn short_long_fixture() -> ( TempDir, TempDir )
+{
+  let home = TempDir::new().unwrap();
+  let cwd  = TempDir::new().unwrap();
+  let storage_root = home.path().join( ".claude" );
+  common::write_path_project_session( &storage_root, cwd.path(), "session-short", 2 );
+  common::write_path_project_session( &storage_root, cwd.path(), "session-long", 6 );
+  ( home, cwd )
+}
 
+/// `.project.list detail::sessions scope::global [extra]` in the fixture.
+fn list_sessions( home : &TempDir, cwd : &TempDir, extra : &[ &str ] ) -> std::process::Output
+{
+  let mut args = vec![ ".project.list", "detail::sessions", "scope::global" ];
+  args.extend_from_slice( extra );
+  common::clg_in( home.path(), cwd.path(), &args )
+}
 
+/// Assert `out` succeeded and lists both fixture sessions.
+fn assert_lists_both( out : &std::process::Output, case : &str )
+{
+  common::assert_exit( out, 0 );
+  let output = common::stdout( out );
+  assert!(
+    output.contains( "session-short" ) && output.contains( "session-long" ),
+    "{case}: both sessions must be listed; got: {output}"
+  );
+}
 
 /// EC-1: Value 0 accepted (no minimum).
 ///
 /// ## Purpose
-/// Validates that `min_entries::0` is accepted and returns all sessions.
+/// Validates that `min_entries::0` is accepted and filters nothing out.
 ///
 /// ## Coverage
-/// Exit 0; all sessions included regardless of entry count.
+/// Exit 0; both the 2-entry and the 6-entry session listed.
 ///
 /// ## Validation Strategy
-/// Create two sessions (one large, one small). Run `.list ``min_entries::``0`.
-/// Assert exit 0.
+/// Two sessions of different lengths. Run the listing with `min_entries::0`.
+/// Assert both session IDs appear.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/07_min_entries.md` — EC-1
 #[ test ]
 fn ec_1_min_entries_0_no_minimum()
 {
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-me", "sess-large", 6 );
-  common::write_test_session( root.path(), "proj-me", "sess-small", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "min_entries::0" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out, 0 );
+  let ( home, cwd ) = short_long_fixture();
+  assert_lists_both( &list_sessions( &home, &cwd, &[ "min_entries::0" ] ), "EC-1" );
 }
 
 /// EC-2: Value 1 accepted.
 ///
 /// ## Purpose
-/// Validates that `min_entries::1` filters sessions with at least 1 entry.
+/// Validates the smallest threshold that can exclude anything: every
+/// non-empty session passes `min_entries::1`.
 ///
 /// ## Coverage
-/// Exit 0; only sessions with >= 1 entry shown.
+/// Exit 0; both sessions listed.
 ///
 /// ## Validation Strategy
-/// Create session with entries. Run `.list ``min_entries::``1`. Assert exit 0.
+/// Two sessions of different lengths. Run the listing with `min_entries::1`.
+/// Assert both session IDs appear.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/07_min_entries.md` — EC-2
 #[ test ]
 fn ec_2_min_entries_1_accepted()
 {
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-me2", "sess-one", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "min_entries::1" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out, 0 );
+  let ( home, cwd ) = short_long_fixture();
+  assert_lists_both( &list_sessions( &home, &cwd, &[ "min_entries::1" ] ), "EC-2" );
 }
 
 /// EC-3: Large value (e.g., 10000) accepted.
 ///
 /// ## Purpose
-/// Validates that very large `min_entries` values are accepted (result: empty).
+/// Validates that a threshold above every session's length is accepted and
+/// filters everything out, rather than being rejected as out of range.
 ///
 /// ## Coverage
-/// Exit 0; empty result (large threshold accepted, no sessions match).
+/// Exit 0; neither session listed.
 ///
 /// ## Validation Strategy
-/// Create session with a few entries. Run `.list ``min_entries::1000``0`.
-/// Assert exit 0.
+/// Two sessions of different lengths. Run the listing with
+/// `min_entries::10000`. Assert exit 0 and no session IDs in output.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/07_min_entries.md` — EC-3
 #[ test ]
 fn ec_3_min_entries_large_value_accepted()
 {
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-me3", "sess-few", 4 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "min_entries::10000" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = short_long_fixture();
+  let out = list_sessions( &home, &cwd, &[ "min_entries::10000" ] );
 
   common::assert_exit( &out, 0 );
+  let output = common::stdout( &out );
+  assert!(
+    !output.contains( "session-short" ) && !output.contains( "session-long" ),
+    "EC-3: no session reaches 10000 entries, so none may be listed; got: {output}"
+  );
 }
 
 /// EC-4: Negative value rejected.
 ///
 /// ## Purpose
-/// Validates that negative `min_entries` values are rejected.
+/// Validates that `min_entries::-1` is rejected by the command's own
+/// non-negative check.
 ///
 /// ## Coverage
-/// Exit 1; error message contains "`min_entries` must be >= 0".
+/// Exit 1; error `Invalid min_entries: -1. Must be non-negative`.
 ///
 /// ## Validation Strategy
-/// Run `.list ``min_entries::``-1`. Assert exit 1 and error text.
+/// Run `.project.list min_entries::-1`. Assert exit 1 and the error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/07_min_entries.md` — EC-4
 #[ test ]
 fn ec_4_min_entries_negative_rejected()
 {
-  let out = common::clg_cmd()
-    .arg( ".list" )
-    .arg( "min_entries::-1" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = short_long_fixture();
+  let out = common::clg_in( home.path(), cwd.path(), &[ ".project.list", "min_entries::-1" ] );
 
   common::assert_exit( &out, 1 );
   let err = common::stderr( &out );
   assert!(
-    err.contains( "min_entries" ),
-    "EC-4: expected 'min_entries' in stderr; got: {err}"
+    err.contains( "Invalid min_entries: -1. Must be non-negative" ),
+    "EC-4: negative min_entries must be rejected; got: {err}"
   );
 }
 
 /// EC-5: Float value rejected.
 ///
 /// ## Purpose
-/// Validates that float `min_entries` values are rejected.
+/// Validates that `min_entries::2.5` fails Integer coercion.
 ///
 /// ## Coverage
-/// Exit 1; error message indicates non-integer value rejected.
+/// Exit 1; the error names the `min_entries` argument and its Integer type.
 ///
 /// ## Validation Strategy
-/// Run `.list ``min_entries::2``.5`. Assert exit 1 and error text.
+/// Run `.project.list min_entries::2.5`. Assert exit 1 and the coercion error.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/07_min_entries.md` — EC-5
 #[ test ]
 fn ec_5_min_entries_float_rejected()
 {
-  let out = common::clg_cmd()
-    .arg( ".list" )
-    .arg( "min_entries::2.5" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = short_long_fixture();
+  let out = common::clg_in( home.path(), cwd.path(), &[ ".project.list", "min_entries::2.5" ] );
 
   common::assert_exit( &out, 1 );
   let err = common::stderr( &out );
   assert!(
-    !err.is_empty(),
-    "EC-5: expected non-empty error for float min_entries value; got empty stderr"
+    err.contains( "'min_entries'" ) && err.contains( "Integer" ),
+    "EC-5: float min_entries must fail Integer coercion; got: {err}"
   );
 }
 
 /// EC-6: String "ten" rejected.
 ///
 /// ## Purpose
-/// Validates that string `min_entries` values are rejected.
+/// Validates that a non-numeric word fails Integer coercion.
 ///
 /// ## Coverage
-/// Exit 1; error message indicates non-integer value rejected.
+/// Exit 1; the error names the `min_entries` argument and its Integer type.
 ///
 /// ## Validation Strategy
-/// Run `.list ``min_entries::te``n`. Assert exit 1 and error text.
+/// Run `.project.list min_entries::ten`. Assert exit 1 and the coercion error.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/07_min_entries.md` — EC-6
 #[ test ]
 fn ec_6_min_entries_string_rejected()
 {
-  let out = common::clg_cmd()
-    .arg( ".list" )
-    .arg( "min_entries::ten" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = short_long_fixture();
+  let out = common::clg_in( home.path(), cwd.path(), &[ ".project.list", "min_entries::ten" ] );
 
   common::assert_exit( &out, 1 );
   let err = common::stderr( &out );
   assert!(
-    !err.is_empty(),
-    "EC-6: expected non-empty error for string min_entries value; got empty stderr"
-  );
-}
-
-/// EC-7: Auto-enables sessions display in .list.
-///
-/// ## Purpose
-/// Validates that setting `min_entries::` implicitly enables session display.
-///
-/// ## Coverage
-/// Exit 0; sessions section visible (auto-enabled by `min_entries::2`).
-///
-/// ## Validation Strategy
-/// Create sessions with varying entry counts. Run `.list ``min_entries::``2`.
-/// Assert exit 0.
-///
-/// ## Related Requirements
-/// `tests/docs/cli/param/07_min_entries.md` — EC-7
-#[ test ]
-fn ec_7_min_entries_auto_enables_sessions()
-{
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-me7", "sess-many", 6 );
-  common::write_test_session( root.path(), "proj-me7", "sess-one", 1 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "min_entries::2" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out, 0 );
-  let output = common::stdout( &out );
-  // Session with 6 entries must appear; 1-entry session filtered
-  assert!(
-    output.contains( "sess-many" ) || !output.contains( "sess-one" ) || output.is_empty(),
-    "EC-7: min_entries::2 must filter out sessions with < 2 entries; got: {output}"
+    err.contains( "'min_entries'" ) && err.contains( "Integer" ),
+    "EC-6: word min_entries must fail Integer coercion; got: {err}"
   );
 }
 
 /// EC-8: Unset shows all sessions (no threshold).
 ///
 /// ## Purpose
-/// Validates that omitting `min_entries::` applies no entry-count filter.
+/// Validates that omitting `min_entries::` applies no threshold at all.
 ///
 /// ## Coverage
-/// Exit 0; all sessions in fixture included.
+/// Exit 0; both sessions listed.
 ///
 /// ## Validation Strategy
-/// Create sessions with different entry counts. Run `.list` with no filter.
-/// Assert exit 0.
+/// Two sessions of different lengths. Run the listing with no
+/// `min_entries::`. Assert both session IDs appear.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/07_min_entries.md` — EC-8
 #[ test ]
 fn ec_8_min_entries_unset_shows_all()
 {
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-me8", "sess-a", 6 );
-  common::write_test_session( root.path(), "proj-me8", "sess-b", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out, 0 );
+  let ( home, cwd ) = short_long_fixture();
+  assert_lists_both( &list_sessions( &home, &cwd, &[] ), "EC-8" );
 }

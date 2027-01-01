@@ -30,7 +30,7 @@ Type constraint tests for `DetailLevel` — output verbosity enum (`projects`/`s
 - **Given:** Input string `"projects"`
 - **When:** `DetailLevel` is parsed
 - **Then:** Accepted as `DetailLevel::Projects`; `is_projects()` returns true — header-only view selected
-- **Source:** same test as [command/07_projects.md INT-53](../command/07_projects.md) (`int_53_detail_projects_header_only_no_body_lines`)
+- **Source:** same test as [command/07_project_list.md INT-53](../command/07_project_list.md) (`int_53_detail_projects_header_only_no_body_lines`)
 
 ---
 
@@ -38,8 +38,8 @@ Type constraint tests for `DetailLevel` — output verbosity enum (`projects`/`s
 
 - **Given:** Input string `"sessions"`, or the parameter omitted entirely
 - **When:** `DetailLevel` is parsed
-- **Then:** Accepted as `DetailLevel::Sessions`; `is_projects()` returns false — full session/family detail selected; matches the omitted-parameter default on `.projects`
-- **Source:** same test as [command/07_projects.md INT-54](../command/07_projects.md) (`int_54_detail_omitted_matches_explicit_sessions`)
+- **Then:** Accepted as `DetailLevel::Sessions`; `is_projects()` returns false — full session/family detail selected; matches the omitted-parameter default on `.project.list`
+- **Source:** same test as [command/07_project_list.md INT-54](../command/07_project_list.md) (`int_54_detail_omitted_matches_explicit_sessions`)
 
 ---
 
@@ -48,7 +48,7 @@ Type constraint tests for `DetailLevel` — output verbosity enum (`projects`/`s
 - **Given:** Input string `"bogus"`
 - **When:** `DetailLevel` is parsed
 - **Then:** Rejected; error message is `detail must be projects|sessions, got bogus`
-- **Source:** same test as [command/07_projects.md INT-55](../command/07_projects.md) (`int_55_detail_invalid_value_rejected`)
+- **Source:** same test as [command/07_project_list.md INT-55](../command/07_project_list.md) (`int_55_detail_invalid_value_rejected`)
 
 ---
 
@@ -56,5 +56,5 @@ Type constraint tests for `DetailLevel` — output verbosity enum (`projects`/`s
 
 - **Given:** Input string `"PROJECTS"`
 - **When:** `DetailLevel` is parsed
-- **Then:** Accepted as `DetailLevel::Projects` — identical to lowercase `"projects"`; output byte-identical between the two invocations. Closes the gap flagged in this file's earlier "Known gap" note; unlike `ProjectType`'s case-insensitivity (covered indirectly by `.list type::PATH`, see [`param/18_type.md`](../param/18_type.md) EC-4), `detail::` needed its own dedicated test since it has no pre-existing `.list`-era test to carry the coverage
-- **Source:** same test as [command/07_projects.md INT-67](../command/07_projects.md) (`int_67_detail_uppercase_matches_lowercase`)
+- **Then:** Accepted as `DetailLevel::Projects` — identical to lowercase `"projects"`; output byte-identical between the two invocations. Closes the gap flagged in this file's earlier "Known gap" note; unlike `ProjectType`'s case-insensitivity (covered by `.project.list type::PATH`, see [`param/18_type.md`](../param/18_type.md) EC-4), `detail::` needed its own dedicated test since it has no pre-existing `.list`-era test to carry the coverage
+- **Source:** same test as [command/07_project_list.md INT-67](../command/07_project_list.md) (`int_67_detail_uppercase_matches_lowercase`)

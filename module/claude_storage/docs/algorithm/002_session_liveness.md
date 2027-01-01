@@ -5,7 +5,7 @@
 - **Purpose**: Determine which projects have a Claude Code process attached, and which of their conversations that process is driving.
 - **Responsibility**: The two inference signals, their combination rule, the fallback when one is absent, and the reporting constraint that follows from neither signal being able to prove a negative.
 - **In Scope**: Process-table probing, `history.jsonl` correlation, project-versus-session granularity, the working/waiting split, detection availability.
-- **Out of Scope**: Rendering of the resulting state (→ `../cli/command/07_projects.md`), the `live::` filter's own contract (→ `../cli/param/44_live.md`), path encoding (→ `../invariant/001_path_encoding.md`).
+- **Out of Scope**: Rendering of the resulting state (→ `../cli/command/07_project_list.md`), the `live::` filter's own contract (→ `../cli/param/44_live.md`), path encoding (→ `../invariant/001_path_encoding.md`).
 
 ### Abstract
 
@@ -86,7 +86,7 @@ for p in $( pgrep -x claude ); do readlink /proc/$p/cwd; done | sort
 tail -500 ~/.claude/history.jsonl | jq -r '[ .project, .sessionId ] | @tsv' | tac | sort -u -k1,1
 
 # What the algorithm concludes
-clg .projects scope::global live::1 detail::sessions
+clg .project.list scope::global live::1 detail::sessions
 ```
 
 ### Referenced Documents
@@ -94,5 +94,5 @@ clg .projects scope::global live::1 detail::sessions
 | Document | Relationship |
 |----------|--------------|
 | [`../invariant/001_path_encoding.md`](../invariant/001_path_encoding.md) | Supplies the lossy encoding the keying rule round-trips through |
-| [`../cli/command/07_projects.md`](../cli/command/07_projects.md) | Renders the resulting state as the `STATUS` column and session tags |
+| [`../cli/command/07_project_list.md`](../cli/command/07_project_list.md) | Renders the resulting state as the `STATUS` column and session tags |
 | [`../cli/param/44_live.md`](../cli/param/44_live.md) | Exposes the project-level verdict as a filter |

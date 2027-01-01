@@ -15,7 +15,7 @@
 ### Referenced Commands
 | # | Command | Role |
 |---|---------|------|
-| 6 | [`.export`](../command/06_export.md) | Write session transcript to a file in chosen format |
+| 6 | [`.session.export`](../command/06_session_export.md) | Write session transcript to a file in chosen format |
 
 ### Referenced Formats
 | # | Format | Role |
@@ -48,7 +48,7 @@
 
 **Step 1: Identify the session to export**
 ```bash
-cls .search query::authentication
+cls .session.search query::authentication
 # 3 matches
 #
 # [2024-01-15T14-30-22-abc1] user
@@ -57,13 +57,13 @@ cls .search query::authentication
 
 **Step 2: Export as markdown (default)**
 ```bash
-cls .export session_id::abc123 output::session.md
+cls .session.export session_id::abc123 output::session.md
 # (exit 0, no output — session.md written to current directory)
 ```
 
 **Step 3: Export as JSON for processing**
 ```bash
-cls .export session_id::abc123 format::json output::session.json
+cls .session.export session_id::abc123 format::json output::session.json
 # (exit 0, no output — session.json written to current directory)
 ```
 
@@ -71,25 +71,25 @@ cls .export session_id::abc123 format::json output::session.json
 
 **Session ID not found:**
 ```bash
-# Exit code 2 — verify session_id with .show first
-cls .show session_id::abc123
+# Exit code 2 — verify session_id with .session.show first
+cls .session.show session_id::abc123
 ```
 
 **Output path not writable:**
 ```bash
 # Exit code 1 — check directory permissions or use absolute path
-cls .export session_id::abc123 output::/tmp/session.md
+cls .session.export session_id::abc123 output::/tmp/session.md
 ```
 
 ### Workflow Variations
 
 **Export metadata only (no entry content):**
 ```bash
-cls .export session_id::abc123 show_metadata::1 output::meta.md
+cls .session.export session_id::abc123 show_metadata::1 output::meta.md
 ```
 
 **Export plain text for piping:**
 ```bash
-cls .export session_id::abc123 format::text output::session.txt
+cls .session.export session_id::abc123 format::text output::session.txt
 cat session.txt | grep -i "error"
 ```

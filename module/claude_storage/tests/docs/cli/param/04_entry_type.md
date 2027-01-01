@@ -33,9 +33,9 @@ Edge case tests for the `entry_type::` parameter. Tests validate enum parsing, c
 
 ### EC-1: Value "user" accepted
 
-- **Commands:** `.search`
+- **Commands:** `.session.search`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .search query::error entry_type::user`
+- **When:** `clg .session.search query::error entry_type::user`
 - **Then:** Search results containing only user-turn entries (not assistant responses) that match `error`.; only user-authored entries appear in results
 - **Exit:** 0
 - **Source:** [param/04_entry_type.md](../../../../docs/cli/param/04_entry_type.md)
@@ -44,9 +44,9 @@ Edge case tests for the `entry_type::` parameter. Tests validate enum parsing, c
 
 ### EC-2: Value "assistant" accepted
 
-- **Commands:** `.search`
+- **Commands:** `.session.search`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .search query::error entry_type::assistant`
+- **When:** `clg .session.search query::error entry_type::assistant`
 - **Then:** Search results containing only assistant-turn entries (not user messages) that match `error`.; + only assistant-authored entries appear in results
 - **Exit:** 0
 - **Source:** [param/04_entry_type.md](../../../../docs/cli/param/04_entry_type.md)
@@ -55,9 +55,9 @@ Edge case tests for the `entry_type::` parameter. Tests validate enum parsing, c
 
 ### EC-3: Value "all" accepted
 
-- **Commands:** `.search`
+- **Commands:** `.session.search`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .search query::error entry_type::all`
+- **When:** `clg .session.search query::error entry_type::all`
 - **Then:** Search results containing both user and assistant entries matching `error`; identical to omitting `entry_type::`.; + both user and assistant entries appear in results
 - **Exit:** 0
 - **Source:** [param/04_entry_type.md](../../../../docs/cli/param/04_entry_type.md)
@@ -66,9 +66,9 @@ Edge case tests for the `entry_type::` parameter. Tests validate enum parsing, c
 
 ### EC-4: Value "USER" accepted (case-insensitive)
 
-- **Commands:** `.search`
+- **Commands:** `.session.search`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .search query::error entry_type::USER`
+- **When:** `clg .session.search query::error entry_type::USER`
 - **Then:** Same results as `entry_type::user` — case difference is normalized on parse.; + results match `entry_type::user` results exactly
 - **Exit:** 0
 - **Source:** [param/04_entry_type.md](../../../../docs/cli/param/04_entry_type.md)
@@ -77,9 +77,9 @@ Edge case tests for the `entry_type::` parameter. Tests validate enum parsing, c
 
 ### EC-5: Invalid value "both" rejected with error
 
-- **Commands:** `.search`
+- **Commands:** `.session.search`
 - **Given:** clean environment
-- **When:** `clg .search query::error entry_type::both`
+- **When:** `clg .session.search query::error entry_type::both`
 - **Then:** `entry_type must be user|assistant|all, got both`; + error message `entry_type must be user|assistant|all, got both`
 - **Exit:** 1
 - **Source:** [param/04_entry_type.md](../../../../docs/cli/param/04_entry_type.md)
@@ -88,9 +88,9 @@ Edge case tests for the `entry_type::` parameter. Tests validate enum parsing, c
 
 ### EC-6: Invalid value "system" rejected with error
 
-- **Commands:** `.search`
+- **Commands:** `.session.search`
 - **Given:** clean environment
-- **When:** `clg .search query::error entry_type::system`
+- **When:** `clg .session.search query::error entry_type::system`
 - **Then:** `entry_type must be user|assistant|all, got system`; + error message `entry_type must be user|assistant|all, got system`
 - **Exit:** 1
 - **Source:** [param/04_entry_type.md](../../../../docs/cli/param/04_entry_type.md)
@@ -99,9 +99,9 @@ Edge case tests for the `entry_type::` parameter. Tests validate enum parsing, c
 
 ### EC-7: Omitted defaults to "all"
 
-- **Commands:** `.search`
+- **Commands:** `.session.search`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .search query::error`
+- **When:** `clg .session.search query::error`
 - **Then:** Search results including both user and assistant entries matching `error`; same as `entry_type::all`.; + results are equivalent to `entry_type::all` (no implicit filter applied)
 - **Exit:** 0
 - **Source:** [param/04_entry_type.md](../../../../docs/cli/param/04_entry_type.md)

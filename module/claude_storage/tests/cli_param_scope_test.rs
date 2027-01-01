@@ -34,7 +34,7 @@ use tempfile::TempDir;
 /// Exit 0; output scoped to current project only.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.projects ``scope::loca``l` from a project directory.
+/// Create fixture. Run `.project.list ``scope::loca``l` from a project directory.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -49,7 +49,7 @@ fn ec_1_scope_local_accepted()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( project_dir.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::local" )
     .output()
     .unwrap();
@@ -66,7 +66,7 @@ fn ec_1_scope_local_accepted()
 /// Exit 0; output includes ancestor-level sessions.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.projects ``scope::relevan``t` from a directory.
+/// Create fixture. Run `.project.list ``scope::relevan``t` from a directory.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -81,7 +81,7 @@ fn ec_2_scope_relevant_accepted()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( project_dir.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::relevant" )
     .output()
     .unwrap();
@@ -98,7 +98,7 @@ fn ec_2_scope_relevant_accepted()
 /// Exit 0; sessions from descendant projects shown.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.projects ``scope::under`` ``path::``...`. Assert exit 0.
+/// Create fixture. Run `.project.list ``scope::under`` ``path::``...`. Assert exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/12_scope.md` — EC-3
@@ -110,7 +110,7 @@ fn ec_3_scope_under_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::under" )
     .arg( format!( "path::{}", root.path().display() ) )
     .output()
@@ -128,7 +128,7 @@ fn ec_3_scope_under_accepted()
 /// Exit 0; all sessions across all projects in storage.
 ///
 /// ## Validation Strategy
-/// Create multiple projects. Run `.projects ``scope::globa``l`. Assert exit 0.
+/// Create multiple projects. Run `.project.list ``scope::globa``l`. Assert exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/12_scope.md` — EC-4
@@ -141,7 +141,7 @@ fn ec_4_scope_global_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .output()
     .unwrap();
@@ -158,7 +158,7 @@ fn ec_4_scope_global_accepted()
 /// Exit 0; output identical to lowercase `scope::relevant`.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.projects ``scope::RELEVAN``T` from a project directory.
+/// Create fixture. Run `.project.list ``scope::RELEVAN``T` from a project directory.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -173,7 +173,7 @@ fn ec_5_scope_uppercase_accepted()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( project_dir.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::RELEVANT" )
     .output()
     .unwrap();
@@ -190,7 +190,7 @@ fn ec_5_scope_uppercase_accepted()
 /// Exit 1; error message contains "scope must be relevant|local|under|global, got all".
 ///
 /// ## Validation Strategy
-/// Run `.projects ``scope::al``l`. Assert exit 1 and error text.
+/// Run `.project.list ``scope::al``l`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/12_scope.md` — EC-6
@@ -198,7 +198,7 @@ fn ec_5_scope_uppercase_accepted()
 fn ec_6_scope_all_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::all" )
     .output()
     .unwrap();
@@ -214,13 +214,13 @@ fn ec_6_scope_all_rejected()
 /// EC-7: Omitted defaults to "around" scope (returns child projects).
 ///
 /// ## Purpose
-/// Validates that omitting `scope::` in .projects returns projects under the cwd.
+/// Validates that omitting `scope::` in .project.list returns projects under the cwd.
 ///
 /// ## Coverage
 /// Exit 0; child project appears in output.
 ///
 /// ## Validation Strategy
-/// Create parent and child projects. Run `.projects` from parent dir.
+/// Create parent and child projects. Run `.project.list` from parent dir.
 /// Assert exit 0 and child project appears in output.
 ///
 /// ## Related Requirements
@@ -243,7 +243,7 @@ fn ec_7_scope_omitted_defaults_to_under()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( parent_dir.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .output()
     .unwrap();
 
@@ -251,7 +251,7 @@ fn ec_7_scope_omitted_defaults_to_under()
   let output = common::stdout( &out );
   assert!(
     output.contains( "child" ),
-    "EC-7: default .projects from parent dir must show child project; got: {output}"
+    "EC-7: default .project.list from parent dir must show child project; got: {output}"
   );
 }
 
@@ -264,7 +264,7 @@ fn ec_7_scope_omitted_defaults_to_under()
 /// Exit 0; output unaffected by path parameter when scope is global.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.projects ``scope::global`` ``path::``/tmp/nonexistent-subpath`.
+/// Create fixture. Run `.project.list ``scope::global`` ``path::``/tmp/nonexistent-subpath`.
 /// Assert exit 0 and sessions returned.
 ///
 /// ## Related Requirements
@@ -277,7 +277,7 @@ fn ec_8_scope_global_ignores_path()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::global" )
     .arg( "path::/tmp/nonexistent-subpath-clg-test" )
     .output()
@@ -297,7 +297,7 @@ fn ec_8_scope_global_ignores_path()
 /// Exit 1; stderr contains the full documented string including the raw input.
 ///
 /// ## Validation Strategy
-/// Run `.projects scope::bogus` with no fixture (validation precedes storage
+/// Run `.project.list scope::bogus` with no fixture (validation precedes storage
 /// access). Assert exit 1 and the exact documented message in stderr.
 ///
 /// ## Related Requirements
@@ -306,7 +306,7 @@ fn ec_8_scope_global_ignores_path()
 fn ec_9_scope_error_message_word_order()
 {
   let out = common::clg_cmd()
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::bogus" )
     .output()
     .unwrap();
@@ -324,13 +324,13 @@ fn ec_9_scope_error_message_word_order()
 /// ## Purpose
 /// Validates that the default scope's own value survives uppercase input —
 /// `scope::AROUND` normalizes to `around`. EC-5 covers `RELEVANT`; this pins
-/// the same guarantee for the value `.projects` defaults to.
+/// the same guarantee for the value `.project.list` defaults to.
 ///
 /// ## Coverage
 /// Exit 0.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.projects scope::AROUND` from a project directory.
+/// Create fixture. Run `.project.list scope::AROUND` from a project directory.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -345,7 +345,7 @@ fn ec_10_scope_uppercase_around_accepted()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( project_dir.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "scope::AROUND" )
     .output()
     .unwrap();

@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`).
 
-Project naming scheme filter for `.projects`. Absorbed from `.list` (see [`../command/02_list.md`](../command/02_list.md)) with its `conversation` value dropped — that capability is now `ids::` (see [`31_ids.md`](31_ids.md)), which is orthogonal to naming-scheme filtering rather than a value of it.
+Project naming scheme filter for `.project.list`. Absorbed from the removed `.list` with its `conversation` value dropped — that capability is now `ids::` (see [`31_ids.md`](31_ids.md)), which is orthogonal to naming-scheme filtering rather than a value of it.
 
 **Type:** [`ProjectType`](../type/06_project_type.md)
 
@@ -20,7 +20,7 @@ Project naming scheme filter for `.projects`. Absorbed from `.list` (see [`../co
 
 **Default:** `all`
 
-**Commands:** [`.projects`](../command/07_projects.md)
+**Commands:** [`.project.list`](../command/07_project_list.md)
 
 **Purpose:** Filters projects by how their directory is named in `~/.claude/projects/`. Path-encoded projects (e.g., `-home-alice-projects`) are opened by filesystem path. UUID projects (`feed0001-...`) are created by other means. Composes with `scope::` (discovery boundary) and `filter::` (substring narrowing) — all three narrow the same resolved project set independently.
 
@@ -35,7 +35,7 @@ type::uuid   # UUID-named projects only (e.g., feed0001-...)
 type::both   # "type must be uuid|path|all, got both"
 
 # Combined with detail:: for a terse naming-scheme-filtered list
-.projects scope::global type::uuid detail::projects
+.project.list scope::global type::uuid detail::projects
 ```
 
 ### Referenced Type
@@ -46,7 +46,7 @@ type::both   # "type must be uuid|path|all, got both"
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 7 | [`.projects`](../command/07_projects.md) | `all` | Filters projects by naming scheme; absorbed from `.list` |
+| 7 | [`.project.list`](../command/07_project_list.md) | `all` | Filters projects by naming scheme; absorbed from the removed `.list` |
 
 ### Referenced User Stories
 | # | User Story | Persona |

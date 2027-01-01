@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`).
 
-Search query string. Required by `.search`.
+Search query string. Required by `.session.search`.
 
 **Type:** String
 
@@ -19,7 +19,7 @@ Search query string. Required by `.search`.
 
 **Default:** none — **required**
 
-**Commands:** `.search`
+**Commands:** `.session.search`
 
 **Alias:** `q`
 
@@ -44,7 +44,7 @@ query::                             # "query must be non-empty"
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 5 | [`.search`](../command/05_search.md) | none — required | Search term; alias `q` supported |
+| 5 | [`.session.search`](../command/05_session_search.md) | none — required | Search term; alias `q` supported |
 
 ### Referenced User Stories
 | # | User Story | Persona |

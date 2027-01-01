@@ -12,10 +12,10 @@ Edge case tests for the `topic::` parameter. Tests validate non-empty constraint
 | EC-2 | Empty value rejected | Boundary Values |
 | EC-3 | Slash in value rejected | Boundary Values |
 | EC-4 | Backslash in value rejected | Boundary Values |
-| EC-5 | Default (absent) uses default_topic in .session.dir | Default |
-| EC-6 | Default (absent) uses default_topic in .session.ensure | Default |
+| EC-5 | Default (absent) uses default_topic in .session_dir.locate | Default |
+| EC-6 | Default (absent) uses default_topic in .session_dir.ensure | Default |
 | EC-7 | Absent in .path produces no suffix | Default |
-| EC-8 | Absent in .exists checks base path storage | Default |
+| EC-8 | Absent in .project.exists checks base path storage | Default |
 | EC-9 | Value with hyphen accepted | Behavioral Divergence |
 | EC-10 | Value with underscore accepted | Type Validation |
 
@@ -36,9 +36,9 @@ Edge case tests for the `topic::` parameter. Tests validate non-empty constraint
 
 ### EC-1: Valid simple name accepted
 
-- **Commands:** `.session.dir`
+- **Commands:** `.session_dir.locate`
 - **Given:** clean environment
-- **When:** `clg .session.dir path::/tmp/base topic::work`
+- **When:** `clg .session_dir.locate path::/tmp/base topic::work`
 - **Then:** `/tmp/base/-work`; exit code 0.; correct path suffix
 - **Exit:** 0
 - **Source:** [param/17_topic.md](../../../../docs/cli/param/17_topic.md)
@@ -47,9 +47,9 @@ Edge case tests for the `topic::` parameter. Tests validate non-empty constraint
 
 ### EC-2: Empty value rejected
 
-- **Commands:** `.session.dir`
+- **Commands:** `.session_dir.locate`
 - **Given:** clean environment
-- **When:** `clg .session.dir path::/tmp/base topic::`
+- **When:** `clg .session_dir.locate path::/tmp/base topic::`
 - **Then:** Error about empty topic; exit code 1.; + error about empty topic
 - **Exit:** 1
 - **Source:** [param/17_topic.md](../../../../docs/cli/param/17_topic.md)
@@ -58,9 +58,9 @@ Edge case tests for the `topic::` parameter. Tests validate non-empty constraint
 
 ### EC-3: Slash in value rejected
 
-- **Commands:** `.session.dir`
+- **Commands:** `.session_dir.locate`
 - **Given:** clean environment
-- **When:** `clg .session.dir path::/tmp/base topic::sub/dir`
+- **When:** `clg .session_dir.locate path::/tmp/base topic::sub/dir`
 - **Then:** Error about path separators; exit code 1.; + error about slash
 - **Exit:** 1
 - **Source:** [param/17_topic.md](../../../../docs/cli/param/17_topic.md)
@@ -69,32 +69,32 @@ Edge case tests for the `topic::` parameter. Tests validate non-empty constraint
 
 ### EC-4: Backslash in value rejected
 
-- **Commands:** `.session.dir`
+- **Commands:** `.session_dir.locate`
 - **Given:** clean environment
-- **When:** `clg .session.dir path::/tmp/base topic::sub\\dir`
+- **When:** `clg .session_dir.locate path::/tmp/base topic::sub\\dir`
 - **Then:** Either accepted as-is (backslash is valid on Unix) or rejected; key is that `/` must be rejected per EC-3 — this tests the forward-slash constraint is directional.; documented behavior — error for `/`, any behavior for `\`
 - **Exit:** 0
 - **Source:** [param/17_topic.md](../../../../docs/cli/param/17_topic.md)
 
 ---
 
-### EC-5: Default (absent) uses default_topic in .session.dir
+### EC-5: Default (absent) uses default_topic in .session_dir.locate
 
-- **Commands:** `.session.dir`
+- **Commands:** `.session_dir.locate`
 - **Given:** clean environment
-- **When:** `clg .session.dir path::/tmp/base`
+- **When:** `clg .session_dir.locate path::/tmp/base`
 - **Then:** `/tmp/base/-default_topic`; + `default_topic` is the default topic
 - **Exit:** 0
 - **Source:** [param/17_topic.md](../../../../docs/cli/param/17_topic.md)
 
 ---
 
-### EC-6: Default (absent) uses default_topic in .session.ensure
+### EC-6: Default (absent) uses default_topic in .session_dir.ensure
 
-- **Commands:** `.session.ensure`
+- **Commands:** `.session_dir.ensure`
 - **Given:** TempDir as HOME; base directory exists.
-- **When:** `clg .session.ensure path::{base}`
-- **Then:** Line 1 ends with `/-default_topic`.; + `default_topic` is the default topic in `.session.ensure`
+- **When:** `clg .session_dir.ensure path::{base}`
+- **Then:** Line 1 ends with `/-default_topic`.; + `default_topic` is the default topic in `.session_dir.ensure`
 - **Exit:** 0
 - **Source:** [param/17_topic.md](../../../../docs/cli/param/17_topic.md)
 
@@ -102,16 +102,16 @@ Edge case tests for the `topic::` parameter. Tests validate non-empty constraint
 
 ### EC-7: Absent in .path produces no suffix
 
-- **Commands:** `.project.path`
+- **Commands:** `.project.locate`
 - **Given:** clean environment
-- **When:** `clg .project.path path::/tmp/base`
+- **When:** `clg .project.locate path::/tmp/base`
 - **Then:** Storage path for `/tmp/base` with NO `--` topic suffix.; + no topic suffix in output
 - **Exit:** 0
 - **Source:** [param/17_topic.md](../../../../docs/cli/param/17_topic.md)
 
 ---
 
-### EC-8: Absent in .exists checks base path storage
+### EC-8: Absent in .project.exists checks base path storage
 
 - **Commands:** `.project.exists`
 - **Given:** Create a TempDir as HOME with storage for the base path but not for any topic.
@@ -124,9 +124,9 @@ Edge case tests for the `topic::` parameter. Tests validate non-empty constraint
 
 ### EC-9: Value with hyphen accepted
 
-- **Commands:** `.session.dir`
+- **Commands:** `.session_dir.locate`
 - **Given:** clean environment
-- **When:** `clg .session.dir path::/tmp/base topic::my-topic`
+- **When:** `clg .session_dir.locate path::/tmp/base topic::my-topic`
 - **Then:** `/tmp/base/-my-topic`; exit code 0.; + hyphen in topic accepted
 - **Exit:** 0
 - **Source:** [param/17_topic.md](../../../../docs/cli/param/17_topic.md)
@@ -135,9 +135,9 @@ Edge case tests for the `topic::` parameter. Tests validate non-empty constraint
 
 ### EC-10: Value with underscore accepted
 
-- **Commands:** `.session.dir`
+- **Commands:** `.session_dir.locate`
 - **Given:** clean environment
-- **When:** `clg .session.dir path::/tmp/base topic::default_topic`
+- **When:** `clg .session_dir.locate path::/tmp/base topic::default_topic`
 - **Then:** `/tmp/base/-default_topic`; exit code 0.; + underscore in topic accepted
 - **Exit:** 0
 - **Source:** [param/17_topic.md](../../../../docs/cli/param/17_topic.md)

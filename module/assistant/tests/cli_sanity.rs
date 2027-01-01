@@ -20,7 +20,7 @@
 //! | `ast_package_name_is_assistant` | build metadata sanity |
 //! | `ast_binary_is_present` | binary builds and runs |
 //! | `ast_ps_command_accepted` | `.ps` routed via manager programmatic registration |
-//! | `ast_projects_accepts_scope_param` | storage `.projects` accepts `scope::` (manager collision gone) |
+//! | `ast_project_list_accepts_scope_param` | storage `.project.list` accepts `scope::` (manager collision gone) |
 //! | `ast_usage_command_accepted` | `.usage` routed via profile programmatic registration |
 //! | `ast_paths_command_accepted` | `.paths` routed via profile programmatic registration |
 //! | `ast_account_list_command_accepted` | `.accounts` routed via profile programmatic registration |
@@ -80,16 +80,17 @@ fn ast_ps_command_accepted()
   );
 }
 
-/// After storage renamed `.sessions` → `.projects` (task-015), `.projects`
-/// is the scope-based session listing command in `ast`.  It accepts `scope::`.
+/// Storage's scope-based project listing is `.project.list` in `ast`: renamed
+/// `.sessions` → `.projects` (task-015), then `.projects` → `.project.list`
+/// (task-633). It accepts `scope::`.
 #[test]
-fn ast_projects_accepts_scope_param()
+fn ast_project_list_accepts_scope_param()
 {
   let home = tempfile::TempDir::new().unwrap();
-  let out  = run_ast( home.path(), &[ ".projects", "scope::local" ] );
+  let out  = run_ast( home.path(), &[ ".project.list", "scope::local" ] );
   assert_eq!(
     out.status.code().unwrap_or( -1 ), 0,
-    "ast.projects scope::local must succeed (storage variant accepts scope); stderr: {}",
+    "ast .project.list scope::local must succeed (storage variant accepts scope); stderr: {}",
     String::from_utf8_lossy( &out.stderr ),
   );
 }

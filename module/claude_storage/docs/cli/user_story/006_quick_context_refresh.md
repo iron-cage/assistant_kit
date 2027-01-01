@@ -16,7 +16,7 @@
 ### Referenced Commands
 | # | Command | Role |
 |---|---------|------|
-| 12 | [`.tail`](../command/12_tail.md) | Print the last N turns of the current directory's conversation |
+| 12 | [`.session.tail`](../command/12_session_tail.md) | Print the last N turns of the current directory's conversation |
 
 ### Referenced Parameters
 | # | Parameter | Role |
@@ -27,7 +27,7 @@
 | 42 | [`full::`](../param/42_full.md) | Print every body line instead of folding turns past 8 lines |
 | 43 | [`compact::`](../param/43_compact.md) | One line per turn instead of full bodies |
 
-**Unit note:** `.tail` counts *turns*, not raw JSONL entries — one assistant response spans several records sharing a `message.id` and renders as a single turn. `.tail last::4` and `.show last::4` therefore select different amounts of history; see [`../command/12_tail.md`](../command/12_tail.md) § Turn Grouping.
+**Unit note:** `.session.tail` counts *turns*, not raw JSONL entries — one assistant response spans several records sharing a `message.id` and renders as a single turn. `.session.tail last::4` and `.project.show last::4` therefore select different amounts of history; see [`../command/12_session_tail.md`](../command/12_session_tail.md) § Turn Grouping.
 
 ### Related User Stories
 | # | User Story | Relationship |
@@ -40,19 +40,19 @@
 **Step 1: Peek at the last few messages without any arguments**
 ```bash
 cd /home/user/myproject
-cls .tail
+cls .session.tail
 # Prints the last 4 turns of the most recently modified session for this directory
 ```
 
 **Step 2: Show more (or fewer) turns**
 ```bash
-cls .tail last::10
+cls .session.tail last::10
 # Prints the last 10 turns
 ```
 
 **Step 3: Check a non-default topic**
 ```bash
-cls .tail topic::work last::4
+cls .session.tail topic::work last::4
 # Prints the last 4 turns of the "work" topic session
 ```
 
@@ -60,13 +60,13 @@ cls .tail topic::work last::4
 
 **No conversation history for this directory:**
 ```bash
-cls .tail
+cls .session.tail
 # Exit 2: "no history found for this project"
 ```
 
 **Negative tail count:**
 ```bash
-cls .tail last::-1
+cls .session.tail last::-1
 # Exit 1: "last must be non-negative"
 ```
 
@@ -74,18 +74,18 @@ cls .tail last::-1
 
 **Show all turns instead of a fixed count:**
 ```bash
-cls .tail last::0
+cls .session.tail last::0
 # 0 means show all turns, oldest-first
 ```
 
 **Read one long turn in its entirety:**
 ```bash
-cls .tail last::1 full::1
+cls .session.tail last::1 full::1
 # Lifts the default 8-line fold, so nothing is replaced by a "⋯ N more lines" hint
 ```
 
 **Scan a wide span at a glance:**
 ```bash
-cls .tail compact::1 last::40
+cls .session.tail compact::1 last::40
 # One row per turn — ordinal, age, speaker, and a truncated first line
 ```

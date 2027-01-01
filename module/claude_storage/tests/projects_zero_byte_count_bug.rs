@@ -1,5 +1,5 @@
 //! Bug-reproducer tests for issue-034: zero-byte session count/display mismatch in
-//! `.projects` list mode.
+//! `.project.list` list mode.
 //!
 //! ## Background
 //!
@@ -95,7 +95,7 @@ fn it54_use_families_zero_byte_excluded_from_header_count()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
     .current_dir( &project_path )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::local" )
     .output()
@@ -162,7 +162,7 @@ fn it55_flat_branch_zero_byte_excluded_from_header_count()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
     .current_dir( &project_path )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::local" )
     .arg( "agent::0" )
@@ -233,7 +233,7 @@ fn it56_zero_byte_only_project_excluded_from_list_output()
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .output()

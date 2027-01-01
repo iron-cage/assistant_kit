@@ -13,11 +13,11 @@
 
 **Purpose:** Together these control the session discovery strategy: `scope::` selects the discovery algorithm and `path::` provides the filesystem anchor for scope resolution.
 
-**Used By:** `.list` (deprecated; scope:: only — path:: was PathSubstring in this command), `.count`, `.search`, `.show`, `.export`, `.projects`, `.usage`, `.rollup` (8 commands total, 1 deprecated) — all implemented: [`.projects`](../command/07_projects.md), [`.list`](../command/02_list.md) (deprecated), [`.count`](../command/04_count.md), [`.search`](../command/05_search.md), [`.show`](../command/03_show.md), [`.export`](../command/06_export.md), [`.usage`](../command/13_usage.md), [`.rollup`](../command/14_rollup.md), each genuinely wired into its routine. See Referenced Commands below for exact per-command status.
+**Used By:** `.storage.count`, `.session.search`, `.session.show`, `.session.export`, `.project.list`, `.usage.list`, `.usage.aggregate` (7 commands total) — all implemented: [`.project.list`](../command/07_project_list.md), [`.storage.count`](../command/04_storage_count.md), [`.session.search`](../command/05_session_search.md), [`.session.show`](../command/17_session_show.md), [`.session.export`](../command/06_session_export.md), [`.usage.list`](../command/13_usage_list.md), [`.usage.aggregate`](../command/14_usage_aggregate.md), each genuinely wired into its routine. See Referenced Commands below for exact per-command status.
 
-**Note on `depth::`:** the discovery model below already anticipates a third parameter (`scope`, `path`, `depth`). [`.usage`](../command/13_usage.md) was the first command to specify it (see [`depth::`](../param/26_depth.md)); [`.rollup`](../command/14_rollup.md) is now a second, reusing the identical parsing/validation/depth-walk code unchanged. This is precisely the "second implemented consumer" condition this note originally deferred formal membership on — promoting `depth::` to a formal third group member is now a live candidate, but doing so would reclassify every other Full member below that doesn't implement it (`.show`, `.search`, `.export`, `.projects`) as Partial instead, a cascading change to their own command docs that is out of scope for `.rollup`'s own addition. `depth::` remains a `.usage`/`.rollup`-specific companion for now; formal promotion is a separate decision for whoever next revisits this group's membership model.
+**Note on `depth::`:** the discovery model below already anticipates a third parameter (`scope`, `path`, `depth`). [`.usage.list`](../command/13_usage_list.md) was the first command to specify it (see [`depth::`](../param/26_depth.md)); [`.usage.aggregate`](../command/14_usage_aggregate.md) is now a second, reusing the identical parsing/validation/depth-walk code unchanged. This is precisely the "second implemented consumer" condition this note originally deferred formal membership on — promoting `depth::` to a formal third group member is now a live candidate, but doing so would reclassify every other Full member below that doesn't implement it (`.session.show`, `.session.search`, `.session.export`, `.project.list`) as Partial instead, a cascading change to their own command docs that is out of scope for `.usage.aggregate`'s own addition. `depth::` remains a `.usage.list`/`.usage.aggregate`-specific companion for now; formal promotion is a separate decision for whoever next revisits this group's membership model.
 
-**Note on `.list` membership (historical, `.list` deprecated):** `.list` was a partial member by design, not by omission — it accepted `scope::` for discovery boundary control while keeping its own `path::` as a PathSubstring filter, not a StoragePath anchor, so the two composed (`scope::` narrowed discovery, `path::` substring-filtered the result) despite `path::` meaning something different than on every other member of this group. `.projects` resolves that naming collision cleanly: `scope::`/`path::` keep their group-standard anchor meaning, and the substring-filter role moved to a distinctly-named parameter, [`filter::`](../param/29_filter.md) — no more overloaded `path::`.
+**Note on `.list` membership (historical — `.list` was removed):** `.list` was a partial member by design, not by omission — it accepted `scope::` for discovery boundary control while keeping its own `path::` as a PathSubstring filter, not a StoragePath anchor, so the two composed (`scope::` narrowed discovery, `path::` substring-filtered the result) despite `path::` meaning something different than on every other member of this group. `.project.list` resolves that naming collision cleanly: `scope::`/`path::` keep their group-standard anchor meaning, and the substring-filter role moved to a distinctly-named parameter, [`filter::`](../param/29_filter.md) — no more overloaded `path::`.
 
 **Semantic Coherence Test:**
 - "Does `scope::` control how session discovery is bounded?" → YES
@@ -49,30 +49,29 @@ The `scope` + `path` pair uses a consistent discovery model across tools (scope,
 
 **Examples:**
 ```bash
-.projects scope::around
-.projects scope::local
-.projects scope::relevant
-.projects scope::under path::/home/alice/projects
-.projects scope::global
+.project.list scope::around
+.project.list scope::local
+.project.list scope::relevant
+.project.list scope::under path::/home/alice/projects
+.project.list scope::global
 ```
 
 ### Referenced Commands
 
 | # | Command | Membership | Excluded Params | Notes |
 |---|---------|------------|-----------------|-------|
-| 2 | [`.list`](../command/02_list.md) (deprecated) | Partial | `path::` (used as PathSubstring) | Historical; superseded by `.projects`' `scope::` + [`filter::`](../param/29_filter.md) |
-| 3 | [`.show`](../command/03_show.md) | Full | — | Implemented — `scope::`/`path::` narrow the session lookup when `session_id::` given without `project::` |
-| 4 | [`.count`](../command/04_count.md) | Partial | `path::` (registered, but as a storage-root override — not a scope anchor) | `scope::` implemented — narrows `target::projects`/`target::sessions`-without-`project::` |
-| 5 | [`.search`](../command/05_search.md) | Full | — | Implemented — `scope::`/`path::` narrow project discovery when `project::` is absent |
-| 6 | [`.export`](../command/06_export.md) | Full | — | Implemented — `scope::`/`path::` narrow the source-session lookup when `project::` is absent |
-| 7 | [`.projects`](../command/07_projects.md) | Full | — | Implemented |
-| 13 | [`.usage`](../command/13_usage.md) | Full | — | Implemented — `scope::`/`path::` bound the usage-table aggregation; own `depth::` companion |
-| 14 | [`.rollup`](../command/14_rollup.md) | Full | — | Implemented — `scope::`/`path::` bound the grouped-table aggregation; same `depth::` companion as `.usage` |
-| 8 | [`.project.path`](../command/08_project_path.md) | Partial | `scope::` | `path::` only |
+| 4 | [`.storage.count`](../command/04_storage_count.md) | Partial | `path::` (registered, but as a storage-root override — not a scope anchor) | `scope::` implemented — narrows `target::projects`/`target::sessions`-without-`project::` |
+| 5 | [`.session.search`](../command/05_session_search.md) | Full | — | Implemented — `scope::`/`path::` narrow project discovery when `project::` is absent |
+| 6 | [`.session.export`](../command/06_session_export.md) | Full | — | Implemented — `scope::`/`path::` narrow the source-session lookup when `project::` is absent |
+| 7 | [`.project.list`](../command/07_project_list.md) | Full | — | Implemented |
+| 13 | [`.usage.list`](../command/13_usage_list.md) | Full | — | Implemented — `scope::`/`path::` bound the usage-table aggregation; own `depth::` companion |
+| 14 | [`.usage.aggregate`](../command/14_usage_aggregate.md) | Full | — | Implemented — `scope::`/`path::` bound the grouped-table aggregation; same `depth::` companion as `.usage.list` |
+| 17 | [`.session.show`](../command/17_session_show.md) | Full | — | Implemented — `scope::`/`path::` narrow the session lookup when `project::` is absent |
+| 8 | [`.project.locate`](../command/08_project_locate.md) | Partial | `scope::` | `path::` only |
 | 9 | [`.project.exists`](../command/09_project_exists.md) | Partial | `scope::` | `path::` only |
-| 10 | [`.session.dir`](../command/10_session_dir.md) | Partial | `scope::` | `path::` only |
-| 11 | [`.session.ensure`](../command/11_session_ensure.md) | Partial | `scope::` | `path::` only |
-| 12 | [`.tail`](../command/12_tail.md) | Partial | `scope::` | `path::` only |
+| 10 | [`.session_dir.locate`](../command/10_session_dir_locate.md) | Partial | `scope::` | `path::` only |
+| 11 | [`.session_dir.ensure`](../command/11_session_dir_ensure.md) | Partial | `scope::` | `path::` only |
+| 12 | [`.session.tail`](../command/12_session_tail.md) | Partial | `scope::` | `path::` only |
 
 ### Referenced Parameters
 

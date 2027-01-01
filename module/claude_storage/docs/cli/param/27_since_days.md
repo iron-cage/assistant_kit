@@ -20,20 +20,20 @@ Recency window in days: only sessions whose file was modified within the last N 
 
 **Default:** unset (no window — sessions of any age are listed)
 
-**Commands:** `.projects`
+**Commands:** `.project.list`
 
 **Purpose:** Windows the session listing by file modification time — the same mtime the recency sort already uses. For `N ≥ 1` the cutoff is exactly `now - N × 24h`; `0` is treated as `1` so a session touched today always survives a zero-day window. Sessions whose mtime cannot be read are excluded (they cannot be proven recent). The filter applies before project aggregation, so a project whose sessions all fall outside the window disappears from the listing entirely.
 
 **Examples:**
 ```bash
 # Sessions active in the last 20 days
-.projects since_days::20
+.project.list since_days::20
 
 # Only sessions touched in the last 24 hours
-.projects since_days::0
+.project.list since_days::0
 
 # Combined with global scope and topics
-.projects scope::global since_days::20 show_topic::1
+.project.list scope::global since_days::20 show_topic::1
 ```
 
 ### Referenced Type
@@ -44,7 +44,7 @@ Recency window in days: only sessions whose file was modified within the last N 
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|--------|---------|-------|
-| 7 | [`.projects`](../command/07_projects.md) | unset | Day-window filter on session mtime before aggregation |
+| 7 | [`.project.list`](../command/07_project_list.md) | unset | Day-window filter on session mtime before aggregation |
 
 ### Referenced User Stories
 | # | User Story | Persona |

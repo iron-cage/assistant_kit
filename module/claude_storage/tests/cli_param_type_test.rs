@@ -13,290 +13,218 @@
 //! - EC-5: Invalid value "both" rejected with error
 //! - EC-6: Omitted defaults to "all"
 //! - EC-7: `type::uuid` returns only UUID-named projects
+//!
+//! Every case runs on `.project.list`, the parameter's only command.
 
 mod common;
 
 use tempfile::TempDir;
 
+/// UUID-named project directory used by the fixture.
+const UUID_PROJECT : &str = "feed0001-0000-4000-8000-000000000001";
 
+/// Isolated home holding two projects: UUID-named `UUID_PROJECT` with session
+/// `uuidsess`, and the path-encoded project for `cwd` with session `pathsess`.
+fn mixed_fixture() -> ( TempDir, TempDir )
+{
+  let home = TempDir::new().unwrap();
+  let cwd  = TempDir::new().unwrap();
+  let storage_root = home.path().join( ".claude" );
+  common::write_test_session( &storage_root, UUID_PROJECT, "uuidsess", 2 );
+  common::write_path_project_session( &storage_root, cwd.path(), "pathsess", 2 );
+  ( home, cwd )
+}
 
+/// `.project.list detail::sessions scope::global [extra]` in the fixture.
+fn list_sessions( home : &TempDir, cwd : &TempDir, extra : &[ &str ] ) -> std::process::Output
+{
+  let mut args = vec![ ".project.list", "detail::sessions", "scope::global" ];
+  args.extend_from_slice( extra );
+  common::clg_in( home.path(), cwd.path(), &args )
+}
+
+/// Assert `out` succeeded, then return which fixture sessions it listed as
+/// `( uuidsess listed, pathsess listed )`.
+fn listed( out : &std::process::Output ) -> ( bool, bool )
+{
+  common::assert_exit( out, 0 );
+  let output = common::stdout( out );
+  ( output.contains( "uuidsess" ), output.contains( "pathsess" ) )
+}
 
 /// EC-1: Value "uuid" accepted.
 ///
 /// ## Purpose
-/// Validates that `type::uuid` is accepted by .list.
+/// Validates that `type::uuid` is a recognized value.
 ///
 /// ## Coverage
-/// Exit 0; output contains only UUID-named projects (or empty if none exist).
+/// Exit 0; the UUID-named project's session listed.
 ///
 /// ## Validation Strategy
-/// Create fixture with a UUID project. Run `.list ``type::uui``d`. Assert exit 0.
+/// One UUID-named and one path-encoded project. Run the listing with
+/// `type::uuid`. Assert exit 0 and `uuidsess` appears.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/18_type.md` — EC-1
 #[ test ]
 fn ec_1_type_uuid_accepted()
 {
-  let root = TempDir::new().unwrap();
-  let uuid = "feed0001-0000-4000-8000-000000000001";
-  common::write_test_session( root.path(), uuid, "sess", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "type::uuid" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out, 0 );
-  let output = common::stdout( &out );
-  assert!(
-    output.contains( uuid ) || output.is_empty(),
-    "EC-1: type::uuid must list UUID project; got: {output}"
-  );
+  let ( home, cwd ) = mixed_fixture();
+  let ( uuid_listed, _ ) = listed( &list_sessions( &home, &cwd, &[ "type::uuid" ] ) );
+  assert!( uuid_listed, "EC-1: type::uuid must list the UUID-named project" );
 }
 
 /// EC-2: Value "path" accepted.
 ///
 /// ## Purpose
-/// Validates that `type::path` is accepted by .list.
+/// Validates that `type::path` keeps path-encoded projects and drops
+/// UUID-named ones.
 ///
 /// ## Coverage
-/// Exit 0; output contains only path-encoded projects.
+/// Exit 0; `pathsess` listed, `uuidsess` absent.
 ///
 /// ## Validation Strategy
-/// Create fixture with a path-encoded project. Run `.list ``type::pat``h`. Assert exit 0.
+/// One UUID-named and one path-encoded project. Run the listing with
+/// `type::path`. Assert only the path project's session appears.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/18_type.md` — EC-2
 #[ test ]
 fn ec_2_type_path_accepted()
 {
-  let root = TempDir::new().unwrap();
-  common::write_path_project_session(
-    root.path(),
-    &std::path::PathBuf::from( "/home/alice/proj" ),
-    "sess",
-    2,
-  );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "type::path" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out, 0 );
-  let output = common::stdout( &out );
-  assert!(
-    !output.is_empty() || output.is_empty(),
-    "EC-2: type::path must not error; got: {output}"
-  );
+  let ( home, cwd ) = mixed_fixture();
+  let ( uuid_listed, path_listed ) = listed( &list_sessions( &home, &cwd, &[ "type::path" ] ) );
+  assert!( path_listed, "EC-2: type::path must list the path project" );
+  assert!( !uuid_listed, "EC-2: type::path must drop the UUID-named project" );
 }
 
 /// EC-3: Value "all" accepted.
 ///
 /// ## Purpose
-/// Validates that `type::all` lists all projects regardless of naming scheme.
+/// Validates that `type::all` keeps both project kinds.
 ///
 /// ## Coverage
-/// Exit 0; all projects in storage shown.
+/// Exit 0; both sessions listed.
 ///
 /// ## Validation Strategy
-/// Create both UUID and path-encoded projects. Run `.list ``type::al``l`.
-/// Assert both appear.
+/// One UUID-named and one path-encoded project. Run the listing with
+/// `type::all`. Assert both sessions appear.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/18_type.md` — EC-3
 #[ test ]
 fn ec_3_type_all_accepted()
 {
-  let root = TempDir::new().unwrap();
-  let uuid = "feed0001-0000-4000-8000-000000000001";
-  common::write_test_session( root.path(), uuid, "sess-uuid", 2 );
-  common::write_path_project_session(
-    root.path(),
-    &std::path::PathBuf::from( "/home/alice/proj" ),
-    "sess-path",
-    2,
-  );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "type::all" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out, 0 );
-  let output = common::stdout( &out );
-  assert!(
-    output.contains( uuid ),
-    "EC-3: type::all must list UUID project; got: {output}"
-  );
+  let ( home, cwd ) = mixed_fixture();
+  let ( uuid_listed, path_listed ) = listed( &list_sessions( &home, &cwd, &[ "type::all" ] ) );
+  assert!( uuid_listed && path_listed, "EC-3: type::all must list both project kinds" );
 }
 
-/// EC-4: Value "PATH" rejected (type parsing is case-sensitive).
+/// EC-4: Value "PATH" accepted (case-insensitive).
 ///
 /// ## Purpose
-/// Validates that uppercase type values are rejected by .list.
+/// Validates that the value is matched case-insensitively.
 ///
 /// ## Coverage
-/// Exit 1; error mentions "Invalid type: PATH".
+/// Exit 0; `type::PATH` lists exactly what `type::path` lists.
 ///
 /// ## Validation Strategy
-/// Run `.list ``type::PAT``H`. Assert exit 1 and error is non-empty.
+/// One UUID-named and one path-encoded project. Run the listing with
+/// `type::PATH` and with `type::path`. Assert the uppercase run keeps only the
+/// path project and that both outputs match once relative times are normalized.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/18_type.md` — EC-4
 #[ test ]
 fn ec_4_type_uppercase_accepted()
 {
-  let root = TempDir::new().unwrap();
-  common::write_path_project_session(
-    root.path(),
-    &std::path::PathBuf::from( "/home/alice/projup" ),
-    "sess",
-    2,
-  );
+  let ( home, cwd ) = mixed_fixture();
+  let out_upper = list_sessions( &home, &cwd, &[ "type::PATH" ] );
+  let out_lower = list_sessions( &home, &cwd, &[ "type::path" ] );
 
-  let out_upper = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "type::PATH" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out_upper, 1 );
-  let err = common::stderr( &out_upper );
-  assert!(
-    !err.is_empty(),
-    "EC-4: error must be non-empty for uppercase type value; got empty stderr"
+  let ( uuid_listed, path_listed ) = listed( &out_upper );
+  assert!( path_listed && !uuid_listed, "EC-4: type::PATH must keep only the path project" );
+  common::assert_exit( &out_lower, 0 );
+  assert_eq!(
+    common::normalize_relative_time( &common::stdout( &out_upper ) ),
+    common::normalize_relative_time( &common::stdout( &out_lower ) ),
+    "EC-4: type::PATH must filter exactly like type::path"
   );
 }
 
 /// EC-5: Invalid value "both" rejected with error.
 ///
 /// ## Purpose
-/// Validates that "both" is not a valid type value.
+/// Validates that an unknown value is rejected with the valid set named.
 ///
 /// ## Coverage
-/// Exit 1; error message contains "type must be uuid|path|all, got both".
+/// Exit 1; error `type must be uuid|path|all, got both`.
 ///
 /// ## Validation Strategy
-/// Run `.list ``type::bot``h`. Assert exit 1 and error text.
+/// Run `.project.list type::both`. Assert exit 1 and the error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/18_type.md` — EC-5
 #[ test ]
 fn ec_5_type_both_rejected()
 {
-  let out = common::clg_cmd()
-    .arg( ".list" )
-    .arg( "type::both" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = mixed_fixture();
+  let out = common::clg_in( home.path(), cwd.path(), &[ ".project.list", "type::both" ] );
 
   common::assert_exit( &out, 1 );
   let err = common::stderr( &out );
   assert!(
-    err.contains( "type" ) && err.contains( "both" ),
-    "EC-5: expected 'type' and 'both' in stderr; got: {err}"
+    err.contains( "type must be uuid|path|all, got both" ),
+    "EC-5: invalid type must be rejected naming the valid set; got: {err}"
   );
 }
 
 /// EC-6: Omitted defaults to "all".
 ///
 /// ## Purpose
-/// Validates that omitting `type::` defaults to listing all projects.
+/// Validates that omitting `type::` keeps both project kinds.
 ///
 /// ## Coverage
-/// Exit 0; output includes all projects (identical to `type::all`).
+/// Exit 0; both sessions listed.
 ///
 /// ## Validation Strategy
-/// Create both UUID and path projects. Run `.list` and `.list ``type::al``l`.
-/// Assert identical output.
+/// One UUID-named and one path-encoded project. Run the listing with no
+/// `type::`. Assert both sessions appear.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/18_type.md` — EC-6
 #[ test ]
 fn ec_6_type_omitted_defaults_to_all()
 {
-  let root = TempDir::new().unwrap();
-  let uuid = "feed0001-0000-4000-8000-000000000001";
-  common::write_test_session( root.path(), uuid, "sess-uuid", 2 );
-  common::write_path_project_session(
-    root.path(),
-    &std::path::PathBuf::from( "/home/alice/def" ),
-    "sess-path",
-    2,
-  );
-
-  let out_default = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .output()
-    .unwrap();
-
-  let out_all = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "type::all" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out_default, 0 );
-  common::assert_exit( &out_all, 0 );
-  assert_eq!(
-    common::stdout( &out_default ),
-    common::stdout( &out_all ),
-    "EC-6: omitted type must match type::all output"
-  );
+  let ( home, cwd ) = mixed_fixture();
+  let ( uuid_listed, path_listed ) = listed( &list_sessions( &home, &cwd, &[] ) );
+  assert!( uuid_listed && path_listed, "EC-6: omitted type:: must list both project kinds" );
 }
 
 /// EC-7: `type::uuid` returns only UUID-named projects.
 ///
 /// ## Purpose
-/// Validates that `type::uuid` excludes path-encoded projects from output.
+/// Validates the exclusive half of `type::uuid`: path-encoded projects drop
+/// out entirely.
 ///
 /// ## Coverage
-/// Exit 0; path-encoded projects absent; UUID projects present.
+/// Exit 0; `pathsess` and the path project absent; exactly one project found.
 ///
 /// ## Validation Strategy
-/// Create both UUID and path projects. Run `.list ``type::uui``d`.
-/// Assert UUID project appears and path-encoded project absent.
+/// One UUID-named and one path-encoded project. Run the listing with
+/// `type::uuid`. Assert the path project's session is absent and the header
+/// reports one project.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/18_type.md` — EC-7
 #[ test ]
 fn ec_7_type_uuid_returns_only_uuid_projects()
 {
-  let root = TempDir::new().unwrap();
-  let uuid = "feed0001-0000-4000-8000-000000000001";
-  common::write_test_session( root.path(), uuid, "sess-uuid", 2 );
-  let encoded = common::write_path_project_session(
-    root.path(),
-    &std::path::PathBuf::from( "/home/alice/typetest" ),
-    "sess-path",
-    2,
-  );
+  let ( home, cwd ) = mixed_fixture();
+  let out = list_sessions( &home, &cwd, &[ "type::uuid" ] );
 
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "type::uuid" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out, 0 );
+  let ( _, path_listed ) = listed( &out );
   let output = common::stdout( &out );
-  assert!(
-    output.contains( uuid ),
-    "EC-7: type::uuid must include the UUID project; got: {output}"
-  );
-  assert!(
-    !output.contains( &encoded ),
-    "EC-7: type::uuid must exclude the path-encoded project; got: {output}"
-  );
+  assert!( !path_listed, "EC-7: type::uuid must drop the path project; got: {output}" );
+  assert!( output.contains( "Found 1 project" ), "EC-7: exactly the UUID-named project must remain; got: {output}" );
 }

@@ -7,13 +7,13 @@
 - **In Scope**: Parsing rules, valid/invalid values, error messages.
 - **Out of Scope**: Parameter usage (→ `param/`), command context (→ `command/`).
 
-**Purpose:** Output verbosity selector — terse vs full detail. On `.projects`: a one-line-per-project overview vs a full per-project session/family listing; introduced when `.projects` absorbed `.list`'s project-only view (see [`../command/02_list.md`](../command/02_list.md)). On `.show`'s project-overview branches: summary block only vs summary block plus the full per-session list.
+**Purpose:** Output verbosity selector — terse vs full detail. On `.project.list`: a one-line-per-project overview vs a full per-project session/family listing; introduced when `.project.list` absorbed the removed `.list`'s project-only view. On `.project.show`: summary block only vs summary block plus the full per-session list.
 
 **Fundamental Type:** Wrapper around string enum
 
 **Constants:**
 - PROJECTS = `"projects"` (terse overview — one line per project, no session/family lines — default)
-- SESSIONS = `"sessions"` (`Found N projects:` header plus full session/family detail, matching pre-consolidation `.projects` behavior)
+- SESSIONS = `"sessions"` (`Found N projects:` header plus full session/family detail, matching pre-consolidation `.project.list` behavior)
 - DEFAULT = PROJECTS
 
 **Constraints:**
@@ -33,14 +33,14 @@ Parse string to enum variant (case-insensitive):
 - `get() -> string` — Canonical lowercase variant name
 - `is_projects() -> boolean` — True when the terse overview is selected
 
-**Commands:** [`.projects`](../command/07_projects.md), [`.show`](../command/03_show.md)
+**Commands:** [`.project.list`](../command/07_project_list.md), [`.project.show`](../command/03_project_show.md)
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
-| 3 | [`.show`](../command/03_show.md) | `detail::` |
-| 7 | [`.projects`](../command/07_projects.md) | `detail::` |
+| 3 | [`.project.show`](../command/03_project_show.md) | `detail::` |
+| 7 | [`.project.list`](../command/07_project_list.md) | `detail::` |
 
 ### Referenced Parameters
 

@@ -48,7 +48,7 @@ fn ec_1_case_insensitive_finds_uppercase()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::error" )
     .arg( "case_sensitive::0" )
     .arg( "project::proj-cs" )
@@ -91,7 +91,7 @@ fn ec_2_case_sensitive_exact_match()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::Error" )
     .arg( "case_sensitive::1" )
     .arg( "project::proj-cs2" )
@@ -116,7 +116,7 @@ fn ec_2_case_sensitive_exact_match()
 /// Exit 0; command runs without type validation error.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.search ``query::test`` ``case_sensitive::true`` project::`.
+/// Create fixture. Run `.session.search ``query::test`` ``case_sensitive::true`` project::`.
 /// Assert exit 0 (accepted by boolean parser).
 ///
 /// ## Related Requirements
@@ -135,7 +135,7 @@ fn ec_3_case_sensitive_true_rejected()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::test" )
     .arg( "case_sensitive::true" )
     .arg( "project::proj-cs3" )
@@ -178,7 +178,7 @@ fn ec_4_omitted_defaults_to_case_insensitive()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::error" )
     .arg( "project::proj-cs4" )
     .output()
@@ -220,7 +220,7 @@ fn ec_5_case_sensitive_misses_different_case()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::error" )
     .arg( "case_sensitive::1" )
     .arg( "project::proj-cs5" )
@@ -277,7 +277,7 @@ fn ec_6_case_insensitive_finds_all_variants()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::error" )
     .arg( "case_sensitive::0" )
     .arg( "project::proj-cs6" )

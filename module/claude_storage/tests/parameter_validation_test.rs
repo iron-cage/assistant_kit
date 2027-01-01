@@ -1,5 +1,10 @@
 //! Parameter Validation Tests
 //!
+//! The `.list` cases this file began with (Root Cause item 1, Fix Applied 1-2) left
+//! with `.list` itself in task 633. `.project.list` validates the same parameters;
+//! its `type::` and `min_entries::` rejections are covered in
+//! `cli_cmd_project_list_test.rs` and `projects_command_test.rs`.
+//!
 //! # Root Cause
 //!
 //! During manual testing of v1.3.0, we discovered that several CLI commands silently
@@ -54,7 +59,7 @@
 //!
 //!    Example: "Invalid type: foo. Valid values: uuid, path, all"
 //!
-//! 3. **Boolean-like integers** (`agent::0|1`, `show_sessions::0|1)`: Rely on unilang's boolean
+//! 3. **Boolean-like integers** (`agent::0|1`, `show_tree::0|1`): Rely on unilang's boolean
 //!    type checking which already validates 0|1 values.
 //!
 //! # Pitfall to Avoid
@@ -75,96 +80,7 @@ mod common;
 
 use tempfile::TempDir;
 
-/// Test that .list rejects invalid `type::` values
-#[ test ]
-fn test_list_type_parameter_validation()
-{
-  let output = common::clg_cmd()
-    .args( [ ".list", "type::invalid" ] )
-    .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
-    .output()
-    .expect( "Failed to execute command" );
-
-  let stderr = String::from_utf8_lossy( &output.stderr );
-  let stdout = String::from_utf8_lossy( &output.stdout );
-  let combined = format!( "{stderr}{stdout}" );
-
-  // Should error with clear message
-  assert!(
-    !output.status.success(),
-    "Command should fail with invalid type parameter"
-  );
-
-  assert!(
-    combined.contains( "Invalid type" ) || combined.contains( "invalid" ),
-    "Error message should mention invalid type. Got: {combined}"
-  );
-}
-
-/// Test that .list accepts valid `type::` values
-#[ test ]
-fn test_list_type_parameter_valid_values()
-{
-  // CLAUDE_STORAGE_ROOT isolation: the container bind-mounts the host's real
-  // ~/.claude, so without isolation list_projects() would read live, mutable
-  // host session data. Point to a non-existent path so list_projects() returns
-  // an empty list deterministically.
-
-  // type::uuid
-  let output = common::clg_cmd()
-    .args( [ ".list", "type::uuid" ] )
-    .env( "CLAUDE_STORAGE_ROOT", "/tmp/claude_tests_empty" )
-    .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
-    .output()
-    .expect( "Failed to execute command" );
-  assert!( output.status.success(), "type::uuid should be valid" );
-
-  // type::path
-  let output = common::clg_cmd()
-    .args( [ ".list", "type::path" ] )
-    .env( "CLAUDE_STORAGE_ROOT", "/tmp/claude_tests_empty" )
-    .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
-    .output()
-    .expect( "Failed to execute command" );
-  assert!( output.status.success(), "type::path should be valid" );
-
-  // type::all
-  let output = common::clg_cmd()
-    .args( [ ".list", "type::all" ] )
-    .env( "CLAUDE_STORAGE_ROOT", "/tmp/claude_tests_empty" )
-    .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
-    .output()
-    .expect( "Failed to execute command" );
-  assert!( output.status.success(), "type::all should be valid" );
-}
-
-/// Test that .list rejects negative `min_entries`
-#[ test ]
-fn test_list_min_entries_negative_validation()
-{
-  let output = common::clg_cmd()
-    .args( [ ".list", "min_entries::-5" ] )
-    .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
-    .output()
-    .expect( "Failed to execute command" );
-
-  let stderr = String::from_utf8_lossy( &output.stderr );
-  let stdout = String::from_utf8_lossy( &output.stdout );
-  let combined = format!( "{stderr}{stdout}" );
-
-  // Should error with clear message
-  assert!(
-    !output.status.success(),
-    "Command should fail with negative min_entries. Got: {combined}"
-  );
-
-  assert!(
-    combined.contains( "min_entries" ) && combined.contains( "negative" ) || combined.contains( "positive" ),
-    "Error message should mention min_entries must be positive. Got: {combined}"
-  );
-}
-
-/// Test that .show `entries::1` is accepted in content mode (Fix issue-022)
+/// Test that .session.show `entries::1` is accepted in content mode (Fix issue-022)
 ///
 /// ## Root Cause
 /// A prior "fix" (issue-008) added an error when `entries::1` was used in content
@@ -203,7 +119,7 @@ fn test_show_entries_accepted_in_content_mode()
 
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .args( [ ".show", "session_id::test-session-id", "show_entries::1" ] )
+    .args( [ ".session.show", "session_id::test-session-id", "show_entries::1" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -220,7 +136,7 @@ fn test_show_entries_accepted_in_content_mode()
   );
 }
 
-/// Test that .show entries works correctly in metadata mode
+/// Test that .session.show entries works correctly in metadata mode
 #[ test ]
 fn test_show_entries_works_in_metadata_mode()
 {
@@ -233,7 +149,7 @@ fn test_show_entries_works_in_metadata_mode()
 
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .args( [ ".show", "session_id::test-session-id", "show_metadata::1", "show_entries::1" ] )
+    .args( [ ".session.show", "session_id::test-session-id", "show_metadata::1", "show_entries::1" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -257,7 +173,7 @@ fn test_show_entries_works_in_metadata_mode()
   );
 }
 
-/// Test .count target parameter validation (Finding #009)
+/// Test .storage.count target parameter validation (Finding #009)
 ///
 /// ## Root Cause
 /// .count command accepts any string for target parameter without validation.
@@ -290,7 +206,7 @@ fn test_show_entries_works_in_metadata_mode()
 fn test_count_target_invalid_value()
 {
   let output = common::clg_cmd()
-    .args( [ ".count", "target::invalid" ] )
+    .args( [ ".storage.count", "target::invalid" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -311,7 +227,7 @@ fn test_count_target_invalid_value()
   );
 }
 
-/// Test .count target accepts valid values
+/// Test .storage.count target accepts valid values
 #[ test ]
 fn test_count_target_valid_values()
 {
@@ -319,7 +235,7 @@ fn test_count_target_valid_values()
 
   // target::projects (default) - should always succeed
   let output = common::clg_cmd()
-    .args( [ ".count" ] )
+    .args( [ ".storage.count" ] )
     .env( "CLAUDE_STORAGE_ROOT", "/tmp/claude_tests_empty" )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
@@ -329,7 +245,7 @@ fn test_count_target_valid_values()
 
   // target::projects (explicit) - should succeed
   let output = common::clg_cmd()
-    .args( [ ".count", "target::projects" ] )
+    .args( [ ".storage.count", "target::projects" ] )
     .env( "CLAUDE_STORAGE_ROOT", "/tmp/claude_tests_empty" )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
@@ -339,7 +255,7 @@ fn test_count_target_valid_values()
 
   // target::sessions — counts all sessions globally; no project required
   let output = common::clg_cmd()
-    .args( [ ".count", "target::sessions" ] )
+    .args( [ ".storage.count", "target::sessions" ] )
     .env( "CLAUDE_STORAGE_ROOT", "/tmp/claude_tests_empty" )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
@@ -367,12 +283,12 @@ fn test_count_target_valid_values()
   );
 }
 
-/// Test .count target singular form (common typo)
+/// Test .storage.count target singular form (common typo)
 #[ test ]
 fn test_count_target_singular_form()
 {
   let output = common::clg_cmd()
-    .args( [ ".count", "target::project" ] )
+    .args( [ ".storage.count", "target::project" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -392,12 +308,12 @@ fn test_count_target_singular_form()
   );
 }
 
-/// Test .count target empty value
+/// Test .storage.count target empty value
 #[ test ]
 fn test_count_target_empty_value()
 {
   let output = common::clg_cmd()
-    .args( [ ".count", "target::" ] )
+    .args( [ ".storage.count", "target::" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );

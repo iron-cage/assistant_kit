@@ -61,7 +61,7 @@ clg .project.exists path::/tmp/nonexistent-project-xyz
 
 **Command:**
 ```bash
-clg .project.path path::/home/user/myproject
+clg .project.locate path::/home/user/myproject
 ```
 
 **Expected:**
@@ -77,11 +77,11 @@ clg .project.path path::/home/user/myproject
 
 **Scenario:** Script computes the session directory path without creating it.
 
-**Fixture:** None required — `.session.dir` is read-only.
+**Fixture:** None required — `.session_dir.locate` is read-only.
 
 **Command:**
 ```bash
-clg .session.dir path::/home/user/myproject topic::work
+clg .session_dir.locate path::/home/user/myproject topic::work
 ```
 
 **Expected:**
@@ -100,7 +100,7 @@ clg .session.dir path::/home/user/myproject topic::work
 
 **Command:**
 ```bash
-clg .session.ensure path::/home/user/myproject topic::work
+clg .session_dir.ensure path::/home/user/myproject topic::work
 ```
 
 **Expected:**

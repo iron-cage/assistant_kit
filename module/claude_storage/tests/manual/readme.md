@@ -10,26 +10,28 @@ Comprehensive manual testing coverage for all CLI commands, parameter combinatio
 
 Current command set (16 commands as of v1.9.1), numbered to match `docs/cli/command/`:
 
-1. `.status` - Storage statistics (path parameter tested in Phase 1D)
-2. `.list` - Project/session listing with filtering (DEPRECATED — superseded by `.projects`)
-3. `.show` - Session/project display (location-aware)
-4. `.count` - Fast counting operations (target parameter tested in Phase 1A)
-5. `.search` - Full-text search (parameter validation tested in Phase 1B)
-6. `.export` - Export sessions to file (parameter validation tested in Phase 1C)
-7. `.projects` - Project-centric listing with scope filtering (renamed from `.sessions` in task-015; redesigned in task-016; session liveness manually verified 2026-08-23 — see below)
-8. `.project.path` - Print canonical storage path for a topic
+1. `.storage.show` - Storage statistics (path parameter tested in Phase 1D)
+2. *(reserved — `.list`, removed in task-633; see below)*
+3. `.project.show` - Project overview: summary plus the latest session's tail (location-aware)
+4. `.storage.count` - Fast counting operations (target parameter tested in Phase 1A)
+5. `.session.search` - Full-text search (parameter validation tested in Phase 1B)
+6. `.session.export` - Export sessions to file (parameter validation tested in Phase 1C)
+7. `.project.list` - Project-centric listing with scope filtering (renamed from `.sessions` in task-015; redesigned in task-016; session liveness manually verified 2026-08-23 — see below)
+8. `.project.locate` - Print canonical storage path for a topic
 9. `.project.exists` - Exit-code check whether a topic has session history
-10. `.session.dir` - Print or create session directory for a topic
-11. `.session.ensure` - Ensure session directory exists for a topic
-12. `.tail` - Print last N conversation turns for current directory (turn-grouped renderer manually verified 2026-08-21 — see below)
-13. `.usage` - Per-session usage table — turns, tokens, cache, duration, dir
-14. `.rollup` - Grouped/filtered/sorted/projected token-usage table
-15. `.cost` - Per-conversation cost table with agent sessions folded in
-16. `.session.path` - Resolve a session's absolute transcript file path
+10. `.session_dir.locate` - Print or create session directory for a topic
+11. `.session_dir.ensure` - Ensure session directory exists for a topic
+12. `.session.tail` - Print last N conversation turns for current directory (turn-grouped renderer manually verified 2026-08-21 — see below)
+13. `.usage.list` - Per-session usage table — turns, tokens, cache, duration, dir
+14. `.usage.aggregate` - Grouped/filtered/sorted/projected token-usage table
+15. `.usage.price` - Per-conversation cost table with agent sessions folded in
+16. `.session.locate` - Resolve a session's absolute transcript file path
+17. `.session.show` - One session's content by `session_id::` (split from `.show` in task-633)
 
 **Removed commands (do not test):**
 - `.show.project` — removed in task-013 (deprecated stub)
 - `.session` — removed in task-014 (duplicate of `.project.exists`)
+- `.list` — removed in task-633 (consolidated into `.project.list`)
 
 ### parameter validation
 
@@ -96,7 +98,7 @@ Each command must be tested with:
 
 ## corner case matrix
 
-### `.status` command
+### `.storage.show` command
 
 | Test Case | Parameters | Expected Behavior | Priority |
 |-----------|------------|-------------------|----------|
@@ -106,70 +108,39 @@ Each command must be tested with:
 | Empty storage | (none) | Show 0 counts | High |
 | Large storage | (none) | Performance check | Low |
 
-### `.list` command
+### `.project.show` / `.session.show` commands
 
 | Test Case | Parameters | Expected Behavior | Priority |
 |-----------|------------|-------------------|----------|
-| Default | (none) | List projects only | High |
-| UUID projects | `type::uuid` | Filter UUID projects | High |
-| Path projects | `type::path` | Filter path projects | High |
-| All projects | `type::all` | Show all projects | High |
-| Invalid type | `type::invalid` | Error message | Medium |
-| Explicit sessions enable | `sessions::1` | Show sessions | High |
-| Explicit sessions disable | `sessions::0` | Hide sessions | High |
-| Session filter auto-enable | `session::commit` | Auto-show sessions | High |
-| Agent filter auto-enable | `agent::1` | Auto-show sessions | High |
-| Min entries filter auto-enable | `min_entries::10` | Auto-show sessions | High |
-| Override auto-enable | `sessions::0 session::test` | Projects only | High |
-| Path current dir | `path::.` | Match current dir | High |
-| Path parent dir | `path::..` | Match parent dir | High |
-| Path home | `path::~` | Match home dir | High |
-| Path home + subdir | `path::~/pro` | Match home subdir | High |
-| Path absolute | `path::/home/user/pro` | Match absolute | High |
-| Path relative | `path::../lib` | Resolve + match | High |
-| Path pattern | `path::assistant` | Substring match | High |
-| Path nonexistent | `path::/nonexistent` | No matches | Medium |
-| Agent main only | `agent::0` | Filter main sessions | Medium |
-| Agent sub only | `agent::1` | Filter agent sessions | Medium |
-| Min entries zero | `min_entries::0` | All sessions | Medium |
-| Min entries high | `min_entries::1000` | Few/no matches | Medium |
-| Min entries negative | `min_entries::-5` | Error or 0 | Medium |
-| Session substring | `session::commit` | Match session IDs | High |
-| Session empty | `session::` | All or error | Low |
-| Session nonexistent | `session::xyz999` | No matches | Medium |
-| Combined filters | `path::assistant session::default agent::0 min_entries::5` | All filters apply | High |
-| Empty storage | (none) | No projects | High |
+| `.project.show` no params (in project dir) | (none) | Show current project | High |
+| `.project.show` no params (not in project) | (none) | Error or empty | High |
+| `.project.show` absolute path | `project::/home/user/pro` | Show project overview | High |
+| `.project.show` path-encoded | `project::-home-user-pro` | Show project overview | High |
+| `.project.show` UUID | `project::abc-123-def` | Show project overview | High |
+| `.project.show` Path format | `project::Path("/home/user/pro")` | Show project overview | High |
+| `.project.show` current dir | `project::.` | Show current project | Medium |
+| `.project.show` parent dir | `project::..` | Show parent project | Medium |
+| `.project.show` home | `project::~` | Show home project | Medium |
+| `.project.show` nonexistent project | `project::/nonexistent` | Error message | High |
+| `.project.show` invalid project format | `project::???` | Error message | Medium |
+| `.session.show` no params | (none) | Exit 1 naming the missing `session_id` | High |
+| `.session.show` session only (in project) | `session_id::abc123` | Show session in current project | High |
+| `.session.show` session only (not in project) | `session_id::abc123` | Error or search | Medium |
+| `.session.show` full UUID | `session_id::abc-123-def project::/path` | Show specific session | High |
+| `.session.show` partial UUID | `session_id::abc123 project::/path` | Show specific session | High |
+| `.session.show` agent ID | `session_id::agent-022ada42 project::/path` | Show agent session | High |
+| `.session.show` nonexistent session | `session_id::nonexistent project::/path` | Error message | High |
+| `.session.show` invalid session format | `session_id::123` | Error message | Medium |
+| `.session.show` default (content) | `session_id::abc` | Full content | High |
+| `.session.show` metadata | `show_metadata::1 session_id::abc` | Metadata only | High |
+| `.session.show` entries | `show_entries::1 session_id::abc` | Show all entries | Medium |
+| `.session.show` empty session (0 entries) | `session_id::{empty} project::/path` | Handle gracefully | High |
+| `.session.show` large session (1000+ entries) | `session_id::{large} project::/path` | Performance + truncation | Medium |
+| `.session.show` UTF-8 in content | `session_id::{utf8} project::/path` | Display correctly | High |
 
-### `.show` command
+### `.project.list` command
 
-| Test Case | Parameters | Expected Behavior | Priority |
-|-----------|------------|-------------------|----------|
-| No params (in project dir) | (none) | Show current project | High |
-| No params (not in project) | (none) | Error or empty | High |
-| Session only (in project) | `session_id::abc123` | Show session in current project | High |
-| Session only (not in project) | `session_id::abc123` | Error or search | Medium |
-| Project only (absolute path) | `project::/home/user/pro` | Show all sessions | High |
-| Project only (path-encoded) | `project::-home-user-pro` | Show all sessions | High |
-| Project only (UUID) | `project::abc-123-def` | Show all sessions | High |
-| Project only (Path format) | `project::Path("/home/user/pro")` | Show all sessions | High |
-| Project only (current dir) | `project::.` | Show current project | Medium |
-| Project only (parent dir) | `project::..` | Show parent project | Medium |
-| Project only (home) | `project::~` | Show home project | Medium |
-| Both params (full UUID) | `session_id::abc-123-def project::/path` | Show specific session | High |
-| Both params (partial UUID) | `session_id::abc123 project::/path` | Show specific session | High |
-| Both params (agent ID) | `session_id::agent-022ada42 project::/path` | Show agent session | High |
-| Nonexistent session | `session_id::nonexistent project::/path` | Error message | High |
-| Nonexistent project | `project::/nonexistent` | Error message | High |
-| Invalid session format | `session_id::123` | Error message | Medium |
-| Invalid project format | `project::???` | Error message | Medium |
-| Default (content) | `session_id::abc` | Full content | High |
-| Metadata parameter | `metadata::1 session_id::abc` | Metadata only | High |
-| Entries parameter | `entries::1 session_id::abc` | Show all entries | Medium |
-| Empty session (0 entries) | `session_id::{empty} project::/path` | Handle gracefully | High |
-| Large session (1000+ entries) | `session_id::{large} project::/path` | Performance + truncation | Medium |
-| UTF-8 in content | `session_id::{utf8} project::/path` | Display correctly | High |
-
-### `.projects` command
+Rows from *Project overview* down came from the removed `.list` matrix (task 633), re-pointed to `.project.list`'s own parameters: `detail::` replaces `sessions::`, and `filter::` replaces `.list`'s path-substring `path::`. Its auto-enable rows were retired with it, since `.project.list` prints session lines only under `detail::sessions`.
 
 | Test Case | Parameters | Expected Behavior | Priority |
 |-----------|------------|-------------------|----------|
@@ -192,20 +163,35 @@ Each command must be tested with:
 | Zero-byte mixed | project with real + placeholder | Count excludes zero-byte | High |
 | Invalid scope | `scope::invalid` | Error message | Medium |
 | Negative min_entries | `min_entries::-1` | Error message | Medium |
+| Project overview | `detail::projects` (the default) | One line per project, no session lines | High |
+| Session detail | `detail::sessions` | Per-project session lines | High |
+| UUID projects | `type::uuid` | Only UUID-named projects | High |
+| Path projects | `type::path` | Only path-encoded projects | High |
+| All projects | `type::all` | Both project kinds | High |
+| Invalid type | `type::invalid` | Error message | Medium |
+| Path anchor forms | `path::.` / `path::..` / `path::~` / `path::~/pro` / `path::../lib` | Resolved before scoping | High |
+| Path substring | `filter::assistant` | Projects whose path contains `assistant` | High |
+| Path substring, no match | `filter::/nonexistent` | No projects | Medium |
+| Min entries zero | `detail::sessions min_entries::0` | All sessions | Medium |
+| Min entries high | `detail::sessions min_entries::1000` | Few/no sessions | Medium |
+| Session empty | `session::` | All or error | Low |
+| Session nonexistent | `detail::sessions session::xyz999` | No sessions | Medium |
+| Combined filters | `detail::sessions filter::assistant session::default agent::0 min_entries::5` | All filters apply | High |
+| Empty storage | `scope::global` | No projects | High |
 
-### `.project.path` / `.project.exists` / `.session.dir` / `.session.ensure` commands
+### `.project.locate` / `.project.exists` / `.session_dir.locate` / `.session_dir.ensure` commands
 
 | Test Case | Parameters | Expected Behavior | Priority |
 |-----------|------------|-------------------|----------|
-| `.project.path` default topic | (none) | Print default topic path | High |
-| `.project.path` custom topic | `topic::mytopic` | Print topic path | High |
-| `.project.path` invalid topic (with /) | `topic::a/b` | Error message | High |
+| `.project.locate` default topic | (none) | Print default topic path | High |
+| `.project.locate` custom topic | `topic::mytopic` | Print topic path | High |
+| `.project.locate` invalid topic (with /) | `topic::a/b` | Error message | High |
 | `.project.exists` present | `topic::` with history | Exit 0 | High |
 | `.project.exists` absent | `topic::` no history | Exit 1 + "no sessions" | High |
-| `.session.dir` create | `topic::new` | Create + print dir | High |
-| `.session.ensure` idempotent | existing topic | Exit 0, no duplicate | High |
+| `.session_dir.locate` create | `topic::new` | Create + print dir | High |
+| `.session_dir.ensure` idempotent | existing topic | Exit 0, no duplicate | High |
 
-### `.count` command
+### `.storage.count` command
 
 | Test Case | Parameters | Expected Behavior | Priority | Automated |
 |-----------|------------|-------------------|----------|-----------|
@@ -221,7 +207,7 @@ Each command must be tested with:
 | Empty project (0 sessions) | `target::sessions project::/empty` | Count = 0 | Medium | |
 | Empty session (0 entries) | `target::entries session::empty project::/path` | Count = 0 | Medium | |
 
-### `.search` command
+### `.session.search` command
 
 | Test Case | Parameters | Expected Behavior | Priority | Automated |
 |-----------|------------|-------------------|----------|-----------|
@@ -243,7 +229,7 @@ Each command must be tested with:
 | UTF-8 query | `query::日本語` | Unicode search | Medium | |
 | Special chars query | `query::foo*bar` | Literal or pattern | Medium | |
 
-### `.export` command
+### `.session.export` command
 
 | Test Case | Parameters | Expected Behavior | Priority | Automated |
 |-----------|------------|-------------------|----------|-----------|
@@ -291,16 +277,16 @@ Before manual testing, verify automated test coverage:
 4. Focus manual testing on uncovered areas (integration tests, edge cases, performance)
 
 **Phase 1 Automated Coverage Achievements**:
-- `.status` path parameter: 4/5 tests passing (1 ignored for default path)
-- `.count` target parameter: 4 comprehensive validation tests
-- `.search` parameters: 5/8 validation tests passing (3 integration tests ignored)
-- `.export` parameters: 3/8 validation tests passing (5 integration tests ignored)
+- `.storage.show` path parameter: 4/5 tests passing (1 ignored for default path)
+- `.storage.count` target parameter: 4 comprehensive validation tests
+- `.session.search` parameters: 5/8 validation tests passing (3 integration tests ignored)
+- `.session.export` parameters: 3/8 validation tests passing (5 integration tests ignored)
 - 1 bug found and fixed (Finding #010: parameter validation — verbosity since removed)
 
 **Remaining Manual Test Focus**:
-- Integration tests for .search (project, session, entry_type parameters)
-- Integration tests for .export (format, project parameters)
-- .list path and session integration tests
+- Integration tests for .session.search (project, session, entry_type parameters)
+- Integration tests for .session.export (format, project parameters)
+- .project.list path and session integration tests
 - Performance testing (large storage, large sessions)
 - Error handling (corrupted files, permissions, encoding)
 
@@ -322,7 +308,7 @@ For each command:
 
 ### phase 4: integration testing
 
-1. Test command sequences (`.list` → `.show`)
+1. Test command sequences (`.project.list` → `.session.show`)
 2. Test copy-paste workflows
 3. Test scripting scenarios
 4. Test REPL vs one-shot behavior differences
@@ -366,7 +352,7 @@ For each test executed:
 
 ## test status
 
-**Status**: IN PROGRESS — phase 1-6 comprehensive manual testing completed 2026-03-13; issue-025..028 found and fixed 2026-03-29; issue-034 found and fixed 2026-04-12 (zero-byte session count mismatch in `.projects`)
+**Status**: IN PROGRESS — phase 1-6 comprehensive manual testing completed 2026-03-13; issue-025..028 found and fixed 2026-03-29; issue-034 found and fixed 2026-04-12 (zero-byte session count mismatch in `.project.list`)
 
 **Last Updated**: 2026-04-12
 
@@ -379,20 +365,20 @@ All bugs found during `/test_manual` execution. Each has a bug reproducer test.
 
 | Issue | Description | Fix Location | Test File |
 |-------|-------------|--------------|-----------|
-| #015 | `.status` performance: >2min with 1903 projects (O(total JSONL) at default output) | `storage.rs::global_stats_fast()`, `cli/status.rs` | `status_global_stats_fast_bug.rs` |
+| #015 | `.storage.show` performance: >2min with 1903 projects (O(total JSONL) at default output) | `storage.rs::global_stats_fast()`, `cli/status.rs` | `status_global_stats_fast_bug.rs` |
 | #016 | `count_entries()` counted all JSONL lines (metadata + conversation), not just user/assistant | `session.rs::count_entries()` | `count_entries_bug.rs` |
-| #017 | `.count` failed with "Failed to count entries" when CWD project had any corrupted session | `cli/mod.rs::count_routine()` loop | `count_command_bug_fix.rs` |
-| #018 | issue-016 fix (full JSON parse in `count_entries()`) caused `.list min_entries::N` to SIGTERM | `session.rs::count_entries()` (string-search approach) | `count_entries_bug.rs` / `list_smart_session_display.rs` |
-| #019 | `.export format::xml` showed "I/O error during unknown operation" instead of format hint | `export.rs::ExportFormat::from_str()` | `export.rs::export_format_invalid_string_returns_clear_error` |
-| #025 | `Found 1 sessions:`/`Found 1 projects:`/`Found 1 matches:` used wrong plural form for count==1 | `cli/mod.rs` (3 writeln! calls) | `sessions_command_test.rs` IT-14..IT-16, `list_command_test.rs`, `search_command_test.rs` |
-| #026 | `.export` to nonexistent directory: "I/O error during unknown operation" — missing output path context | `claude_storage_core/src/export.rs::export_session_to_file()` | `export_command_test.rs::test_export_output_path_in_error_message` |
-| #027 | `.list sessions::1` shows `(1 sessions)` — wrong plural in per-project session count label | `cli/list.rs` | `list_command_test.rs::test_list_session_count_singular_when_one_session` |
+| #017 | `.storage.count` failed with "Failed to count entries" when CWD project had any corrupted session | `cli/mod.rs::count_routine()` loop | `count_command_bug_fix.rs` |
+| #018 | issue-016 fix (full JSON parse in `count_entries()`) caused `.list min_entries::N` to SIGTERM | `session.rs::count_entries()` (string-search approach) | `count_entries_bug.rs` / `list_smart_session_display.rs` (removed with `.list`, task-633) |
+| #019 | `.session.export format::xml` showed "I/O error during unknown operation" instead of format hint | `export.rs::ExportFormat::from_str()` | `export.rs::export_format_invalid_string_returns_clear_error` |
+| #025 | `Found 1 sessions:`/`Found 1 projects:`/`Found 1 matches:` used wrong plural form for count==1 | `cli/mod.rs` (3 writeln! calls) | `sessions_command_test.rs` IT-14..IT-16, `list_command_test.rs` (removed with `.list`, task-633), `search_command_test.rs` |
+| #026 | `.session.export` to nonexistent directory: "I/O error during unknown operation" — missing output path context | `claude_storage_core/src/export.rs::export_session_to_file()` | `export_command_test.rs::test_export_output_path_in_error_message` |
+| #027 | `.list sessions::1` shows `(1 sessions)` — wrong plural in per-project session count label | `cli/list.rs` (removed with `.list`, task-633) | `list_command_test.rs::test_list_session_count_singular_when_one_session` (removed with it) |
 | #028 | `.show` session header shows `(1 entries)` and `.show.project` shows `(1 entries, last:)` — wrong plural for irregular noun "entry" | `cli/mod.rs::show_session_routine()` + `show_project_routine()` | `smart_show_command.rs::test_show_session_single_entry_header_says_entry_not_entries`, `show_project_command.rs::test_show_project_single_entry_session_says_entry_not_entries` |
-| #034 | `.projects` list mode: header showed `(2 sessions)` but rendered 0 lines when project had only zero-byte placeholder sessions. Same root cause in flat branch and summary mode. | `cli/mod.rs` 3 sites: `aggregate_projects`, use_families `root_count`, flat `group_count` | `projects_zero_byte_count_bug.rs` IT-54..IT-56 |
+| #034 | `.project.list` list mode: header showed `(2 sessions)` but rendered 0 lines when project had only zero-byte placeholder sessions. Same root cause in flat branch and summary mode. | `cli/mod.rs` 3 sites: `aggregate_projects`, use_families `root_count`, flat `group_count` | `projects_zero_byte_count_bug.rs` IT-54..IT-56 |
 
 ## output toggle behavior reference
 
-`.status` command (post issue-015 fix):
+`.storage.show` command (post issue-015 fix):
 
 | Toggle | Mode | Speed | Shows |
 |--------|------|-------|-------|
@@ -406,25 +392,25 @@ All PASS unless noted:
 
 | Command | Test Case | Result |
 |---------|-----------|--------|
-| `.status` | default fast path | ✅ PASS ~50ms |
-| `.status` | show_tokens::1 full parse | ✅ PASS |
-| `.count` | target::entries empty session | ✅ PASS returns 0 |
-| `.count` | target::entries metadata-only session | ✅ PASS returns 0 |
-| `.count` | in project with corrupted session | ✅ PASS warns + skips |
-| `.export` | format::text | ✅ PASS |
-| `.export` | format::json | ✅ PASS |
-| `.export` | format::markdown | ✅ PASS |
-| `.export` | format::xml (invalid) | ✅ PASS clear error with valid options |
-| `.export` | overwrite existing file | ✅ PASS silently overwrites |
-| `.export` | missing session_id | ✅ PASS required-arg error |
-| `.export` | missing output path | ✅ PASS required-arg error |
+| `.storage.show` | default fast path | ✅ PASS ~50ms |
+| `.storage.show` | show_tokens::1 full parse | ✅ PASS |
+| `.storage.count` | target::entries empty session | ✅ PASS returns 0 |
+| `.storage.count` | target::entries metadata-only session | ✅ PASS returns 0 |
+| `.storage.count` | in project with corrupted session | ✅ PASS warns + skips |
+| `.session.export` | format::text | ✅ PASS |
+| `.session.export` | format::json | ✅ PASS |
+| `.session.export` | format::markdown | ✅ PASS |
+| `.session.export` | format::xml (invalid) | ✅ PASS clear error with valid options |
+| `.session.export` | overwrite existing file | ✅ PASS silently overwrites |
+| `.session.export` | missing session_id | ✅ PASS required-arg error |
+| `.session.export` | missing output path | ✅ PASS required-arg error |
 | `.list` | path::~/pro (tilde expansion) | ✅ PASS |
 | `.list` | path::/abs/path (substring filter) | ✅ PASS |
 | `.list` | min_entries::10 performance | ✅ PASS ~35s with 2429 sessions |
-| `.search` | query with spaces | ⚠️ pre-existing: unilang splits at spaces |
+| `.session.search` | query with spaces | ⚠️ pre-existing: unilang splits at spaces |
 | paths with spaces | any command | ⚠️ pre-existing: unilang splits at spaces |
 
-## `.tail` turn-grouped renderer — manual session (2026-08-21)
+## `.session.tail` turn-grouped renderer — manual session (2026-08-21)
 
 Ran against the real local store (`~/.claude/projects/`), inside the runbox container, on session `feed0009` (357 entries → 229 turns) plus two other real projects. 24 cases; the two failures found were fixed and covered by regression tests before this record was written.
 
@@ -464,14 +450,14 @@ Integration tests assert on synthetic fixtures, which is exactly what makes them
 
 | # | Symptom | Root cause | Fix | Regression test |
 |---|---------|------------|-----|-----------------|
-| T1 | `.show last::2` printed `2026-08-21 10:31 · User:` over a blank line | Chat-log mode suppresses successful `tool_result` blocks. That was written when only assistant entries reached the renderer; once user entries did too, a tool-result-only user record rendered to nothing under a header. | `format_entry_content` emits `↳ tool result` when the body renders empty, naming which kind of block was suppressed | `cli_cmd_show_test.rs::int_24_show_marks_a_tool_result_only_entry_instead_of_leaving_it_blank` |
-| T2 | 22 of 212 tool lines rendered as a bare `⚙ TaskUpdate` with no summary | `TOOL_SUMMARY_KEYS` was drawn from the file/shell/web tools; none of the task tools carry any of those keys. A store-wide survey put this at 5.1% of all tool calls, 87% of them `TaskUpdate`. | Appended `status`, `recipient`, `taskId`, `task_id`; `status` deliberately outranks `taskId` so the line reads `completed`, not `42` | `cli_cmd_tail_test.rs::int_24_task_tool_summarises_by_status_not_id` |
+| T1 | `.show last::2` printed `2026-08-21 10:31 · User:` over a blank line | Chat-log mode suppresses successful `tool_result` blocks. That was written when only assistant entries reached the renderer; once user entries did too, a tool-result-only user record rendered to nothing under a header. | `format_entry_content` emits `↳ tool result` when the body renders empty, naming which kind of block was suppressed | `cli_cmd_project_show_test.rs::int_24_show_marks_a_tool_result_only_entry_instead_of_leaving_it_blank` |
+| T2 | 22 of 212 tool lines rendered as a bare `⚙ TaskUpdate` with no summary | `TOOL_SUMMARY_KEYS` was drawn from the file/shell/web tools; none of the task tools carry any of those keys. A store-wide survey put this at 5.1% of all tool calls, 87% of them `TaskUpdate`. | Appended `status`, `recipient`, `taskId`, `task_id`; `status` deliberately outranks `taskId` so the line reads `completed`, not `42` | `cli_cmd_session_tail_test.rs::int_24_task_tool_summarises_by_status_not_id` |
 
 Residual bare `⚙ Name` lines are intentional: `TaskList` takes no input at all, and `TodoWrite`/`AskUserQuestion` carry only structured arrays with no single telling string. Store-wide this is 0.7% of tool calls, down from 5.1%.
 
 ### Reproducing
 
-The battery is a disposable script, not a committed fixture — it reads the operator's own store, so its expected values are local. To rebuild it, drive `clg .tail` through the case list above via `runbox .live` and compare against the Results table; character-width checks (M3) must count characters, not bytes, since every glyph in the chrome is multi-byte UTF-8.
+The battery is a disposable script, not a committed fixture — it reads the operator's own store, so its expected values are local. To rebuild it, drive `clg .session.tail` through the case list above via `runbox .live` and compare against the Results table; character-width checks (M3) must count characters, not bytes, since every glyph in the chrome is multi-byte UTF-8.
 
 ## Session liveness (`STATUS`, `detail::sessions` tags, `live::`) — manual session (2026-08-23)
 
@@ -504,7 +490,7 @@ This is the first feature in the crate whose inputs a fixture cannot construct. 
 | M17 | `live::` with `agent::0` / `agent::1` | ✅ agent sidecars never carry a tag under either |
 | M18 | `live::` with `limit::` / `show_topic::` | ✅ tag renders before the topic text |
 | M19 | `live::bogus`, `live::2` | ✅ exit 1, argument error before any storage access |
-| M20 | `.list live::1` | ✅ rejected — the parameter is registered on `.projects` only |
+| M20 | `.list live::1` | ✅ rejected — the parameter is registered on `.project.list` only |
 | M21 | Help text | ✅ `live::` listed with both documented examples |
 | M22 | Future mtime on an attached project | ⚠️ **defect found** — see L4; ✅ after fix |
 
@@ -517,7 +503,7 @@ This is the first feature in the crate whose inputs a fixture cannot construct. 
 | L3 | Summary line rendered `1 live (1 working, 0 waiting)` and `6 live (0 working, 6 waiting)` | The live clause always spelled out both halves, contradicting the same line's own convention — asserted by OV-4 — that a zero `agents` segment is omitted entirely. | Collapse the breakdown to the single state's name when one half is zero: `1 live (working)` | `projects_overview.rs::overview_tests::test_live_clause_collapses_a_zero_half` |
 | L4 | An mtime ahead of the local clock classified as `waiting` — the freshest possible write reported as the least active | `SystemTime::now().duration_since( mtime )` returns `Err` for a future timestamp, and `is_ok_and` folds that error in with "too old". Reachable through ordinary clock skew against an NFS or container host, not just a deliberate `touch -d`. | Match on the result explicitly; `Err` means "at least as recent as now", so it is `Working` | `liveness.rs::liveness_tests::test_future_mtime_is_working_not_waiting` |
 
-One further defect surfaced during verification rather than from the feature itself: `projects_edge_case_test.rs`'s `ec5`/`ec7`/`ec8` byte-compared stdout from two separate spawns of an age-rendering command, so a run that straddled a second boundary failed on `1s ago` vs `3s ago`. It reproduced 2/2 under full-suite load and passed 3/3 in isolation. `cli_cmd_projects_test.rs` already carried a private `normalize_relative_time` for exactly this, so the fix was to promote that helper to `tests/common/mod.rs`, widen it to also absorb the column padding the age token drives, and route all three sites through it. 12 stress iterations against a concurrently-running full suite now pass 12/12.
+One further defect surfaced during verification rather than from the feature itself: `projects_edge_case_test.rs`'s `ec5`/`ec7`/`ec8` byte-compared stdout from two separate spawns of an age-rendering command, so a run that straddled a second boundary failed on `1s ago` vs `3s ago`. It reproduced 2/2 under full-suite load and passed 3/3 in isolation. `cli_cmd_project_list_test.rs` already carried a private `normalize_relative_time` for exactly this, so the fix was to promote that helper to `tests/common/mod.rs`, widen it to also absorb the column padding the age token drives, and route all three sites through it. 12 stress iterations against a concurrently-running full suite now pass 12/12.
 
 ### Reproducing
 

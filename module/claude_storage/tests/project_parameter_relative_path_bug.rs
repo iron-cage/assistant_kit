@@ -41,7 +41,7 @@ mod common;
 
 use tempfile::TempDir;
 
-/// Test `.show ``project::``.` resolves "." to current working directory (Finding #013)
+/// Test `.project.show ``project::``.` resolves "." to current working directory (Finding #013)
 ///
 /// ## Purpose
 /// Validates that `parse_project_parameter` handles "." as current directory marker.
@@ -50,7 +50,7 @@ use tempfile::TempDir;
 /// Tests the edge case where user specifies `project::`. to refer to CWD project.
 ///
 /// ## Validation Strategy
-/// Execute .show with `project::`. from a known project directory. Assert the
+/// Execute .project.show with `project::`. from a known project directory. Assert the
 /// output shows the project matching CWD, not a literal "." UUID project.
 /// Note: Project may not exist in storage - we verify path RESOLUTION, not project existence.
 ///
@@ -66,7 +66,7 @@ fn test_show_project_dot_resolves_to_cwd()
 
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .args( [ ".show", "project::." ] )
+    .args( [ ".project.show", "project::." ] )
     .current_dir( manifest_dir )
     .output()
     .expect( "Failed to execute command" );
@@ -105,7 +105,7 @@ fn test_show_project_dot_resolves_to_cwd()
   );
 }
 
-/// Test `.show ``project::``..` resolves ".." to parent directory (Finding #013)
+/// Test `.project.show ``project::``..` resolves ".." to parent directory (Finding #013)
 ///
 /// ## Purpose
 /// Validates that `parse_project_parameter` handles ".." as parent directory marker.
@@ -114,7 +114,7 @@ fn test_show_project_dot_resolves_to_cwd()
 /// Tests the edge case where user specifies `project::`.. to refer to parent dir.
 ///
 /// ## Validation Strategy
-/// Execute .show with `project::`.. and verify it does not treat ".." as a UUID.
+/// Execute .project.show with `project::`.. and verify it does not treat ".." as a UUID.
 #[ test ]
 fn test_show_project_dotdot_resolves_to_parent()
 {
@@ -123,7 +123,7 @@ fn test_show_project_dotdot_resolves_to_parent()
 
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .args( [ ".show", "project::.." ] )
+    .args( [ ".project.show", "project::.." ] )
     .current_dir( manifest_dir )
     .output()
     .expect( "Failed to execute command" );
@@ -144,7 +144,7 @@ fn test_show_project_dotdot_resolves_to_parent()
   );
 }
 
-/// Test `.show ``project::``~` resolves "~" to home directory (Finding #013)
+/// Test `.project.show ``project::``~` resolves "~" to home directory (Finding #013)
 ///
 /// ## Purpose
 /// Validates that `parse_project_parameter` handles "~" as home directory marker.
@@ -153,7 +153,7 @@ fn test_show_project_dotdot_resolves_to_parent()
 /// Tests home directory expansion, a common shell convention.
 ///
 /// ## Validation Strategy
-/// Execute .show with `project::`~ and verify it resolves to home directory.
+/// Execute .project.show with `project::`~ and verify it resolves to home directory.
 #[ test ]
 fn test_show_project_tilde_resolves_to_home()
 {
@@ -162,7 +162,7 @@ fn test_show_project_tilde_resolves_to_home()
 
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .args( [ ".show", "project::~" ] )
+    .args( [ ".project.show", "project::~" ] )
     .current_dir( manifest_dir )
     .output()
     .expect( "Failed to execute command" );

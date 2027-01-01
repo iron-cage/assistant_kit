@@ -10,8 +10,8 @@
 //! - EC-2: UUID session ID accepted
 //! - EC-3: Empty value rejected
 //! - EC-4: Unknown session ID exits with error
-//! - EC-5: Required in .export — missing exits with 1
-//! - EC-6: Optional in .show — absent shows project
+//! - EC-5: Required in .session.export — missing exits with 1
+//! - EC-6: Required in `.session.show` — absent is rejected
 //! - EC-7: Whitespace-only value rejected
 
 mod common;
@@ -24,13 +24,13 @@ use tempfile::TempDir;
 /// EC-1: Named session ID (e.g., -`default_topic`) accepted.
 ///
 /// ## Purpose
-/// Validates that a named session ID is accepted in .show.
+/// Validates that a named session ID is accepted in .session.show.
 ///
 /// ## Coverage
 /// Exit 0; content from -`default_topic` session displayed.
 ///
 /// ## Validation Strategy
-/// Create session "-`default_topic`". Run `.show ``session_id::``-default_topic`.
+/// Create session "-`default_topic`". Run `.session.show ``session_id::``-default_topic`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -43,7 +43,7 @@ fn ec_1_session_id_named_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-sid" )
     .output()
@@ -60,13 +60,13 @@ fn ec_1_session_id_named_accepted()
 /// EC-2: UUID session ID accepted.
 ///
 /// ## Purpose
-/// Validates that a UUID-format session ID is accepted in .show.
+/// Validates that a UUID-format session ID is accepted in .session.show.
 ///
 /// ## Coverage
 /// Exit 0; content from UUID session displayed.
 ///
 /// ## Validation Strategy
-/// Create session with UUID name. Run `.show ``session_id::``{uuid}`.
+/// Create session with UUID name. Run `.session.show ``session_id::``{uuid}`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -80,7 +80,7 @@ fn ec_2_session_id_uuid_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( format!( "session_id::{uuid}" ) )
     .arg( "project::proj-sid2" )
     .output()
@@ -103,7 +103,7 @@ fn ec_2_session_id_uuid_accepted()
 /// Exit 1; error about empty `session_id` value.
 ///
 /// ## Validation Strategy
-/// Run `.show session_id::`. Assert exit 1.
+/// Run `.session.show session_id::`. Assert exit 1.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/14_session_id.md` — EC-3
@@ -111,7 +111,7 @@ fn ec_2_session_id_uuid_accepted()
 fn ec_3_session_id_empty_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::" )
     .output()
     .unwrap();
@@ -133,7 +133,7 @@ fn ec_3_session_id_empty_rejected()
 /// Exit 1; error message "session not found: -nonexistent-session-zzz".
 ///
 /// ## Validation Strategy
-/// Run `.show ``session_id::``-nonexistent-session-zzz`. Assert exit 1 and error.
+/// Run `.session.show ``session_id::``-nonexistent-session-zzz`. Assert exit 1 and error.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/14_session_id.md` — EC-4
@@ -145,7 +145,7 @@ fn ec_4_session_id_unknown_exits_with_error()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-nonexistent-session-zzz" )
     .arg( "project::proj-sid4" )
     .output()
@@ -159,16 +159,16 @@ fn ec_4_session_id_unknown_exits_with_error()
   );
 }
 
-/// EC-5: Required in .export — missing exits with 1.
+/// EC-5: Required in .session.export — missing exits with 1.
 ///
 /// ## Purpose
-/// Validates that .export requires `session_id::`.
+/// Validates that .session.export requires `session_id::`.
 ///
 /// ## Coverage
-/// Exit 1; error about missing `session_id::` for .export.
+/// Exit 1; error about missing `session_id::` for .session.export.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.export ``output::``...` with no `session_id`.
+/// Create fixture. Run `.session.export ``output::``...` with no `session_id`.
 /// Assert exit 1 and error mentions `session_id`.
 ///
 /// ## Related Requirements
@@ -182,7 +182,7 @@ fn ec_5_session_id_required_in_export()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( format!( "output::{}", out_dir.path().join( "out.md" ).display() ) )
     .output()
     .unwrap();
@@ -195,22 +195,24 @@ fn ec_5_session_id_required_in_export()
   );
 }
 
-/// EC-6: Optional in .show — absent shows project.
+/// EC-6: Required in `.session.show` — absent is rejected.
 ///
 /// ## Purpose
-/// Validates that omitting `session_id::` in .show shows project-level view.
+/// Validates that omitting `session_id::` in `.session.show` is an argument
+/// error rather than a fallback. The project-level view that `.show` once
+/// rendered without `session_id::` is now its own command, `.project.show`.
 ///
 /// ## Coverage
-/// Exit 0; project view shown (not a single-session view, not an error).
+/// Exit 1; the missing-argument error names `session_id`.
 ///
 /// ## Validation Strategy
-/// Create project with session. Run `.show` from project dir with no `session_id`.
-/// Assert exit 0 and no error.
+/// Create project with session. Run `.session.show` from project dir with no
+/// `session_id`. Assert exit 1 and the missing-argument error on stderr.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/14_session_id.md` — EC-6
 #[ test ]
-fn ec_6_session_id_optional_in_show_shows_project()
+fn ec_6_session_id_required_in_session_show()
 {
   let root = TempDir::new().unwrap();
   let project_dir = TempDir::new().unwrap();
@@ -219,11 +221,16 @@ fn ec_6_session_id_optional_in_show_shows_project()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( project_dir.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .output()
     .unwrap();
 
-  common::assert_exit( &out, 0 );
+  common::assert_exit( &out, 1 );
+  assert!(
+    common::stderr( &out ).contains( "The required argument 'session_id' is missing" ),
+    "EC-6: .session.show without session_id:: must name the missing argument; stderr: {}",
+    common::stderr( &out )
+  );
 }
 
 /// EC-7: Whitespace-only value rejected.
@@ -235,7 +242,7 @@ fn ec_6_session_id_optional_in_show_shows_project()
 /// Exit 1; error about whitespace-only `session_id` value.
 ///
 /// ## Validation Strategy
-/// Run `.show ``session_id::``   ` (spaces only). Assert exit 1.
+/// Run `.session.show ``session_id::``   ` (spaces only). Assert exit 1.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/14_session_id.md` — EC-7
@@ -243,7 +250,7 @@ fn ec_6_session_id_optional_in_show_shows_project()
 fn ec_7_session_id_whitespace_only_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::   " )
     .output()
     .unwrap();

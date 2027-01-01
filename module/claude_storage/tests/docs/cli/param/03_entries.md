@@ -1,6 +1,6 @@
 # Parameter :: `show_entries::`
 
-Edge case tests for the `show_entries::` parameter. Tests validate boolean enforcement and its two distinct contexts in `.show`: a no-op in session-detail content mode, and a nested entry-list toggle inside session-detail metadata mode.
+Edge case tests for the `show_entries::` parameter. Tests validate boolean enforcement and its two distinct contexts in `.session.show`: a no-op in session-detail content mode, and a nested entry-list toggle inside session-detail metadata mode.
 
 **Source:** [param/03_entries.md](../../../../docs/cli/param/03_entries.md)
 
@@ -32,9 +32,9 @@ Edge case tests for the `show_entries::` parameter. Tests validate boolean enfor
 
 ### EC-1: Value 0, session-detail content mode → full formatted content
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` (fixture: session `-default_topic` with 4 known entries)
-- **When:** `clg .show session_id::-default_topic show_entries::0`
+- **When:** `clg .session.show session_id::-default_topic show_entries::0`
 - **Then:** stdout contains the full conversation as formatted chat content (`[timestamp] Role:` + message body for all 4 entries) — content mode's baseline, unaffected by `show_entries::`
 - **Exit:** 0
 - **Source:** [param/03_entries.md](../../../../docs/cli/param/03_entries.md)
@@ -43,9 +43,9 @@ Edge case tests for the `show_entries::` parameter. Tests validate boolean enfor
 
 ### EC-2: Value 1, session-detail content mode → still full formatted content
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` (fixture: session `-default_topic` with 4 known entries)
-- **When:** `clg .show session_id::-default_topic show_entries::1`
+- **When:** `clg .session.show session_id::-default_topic show_entries::1`
 - **Then:** stdout is byte-identical to EC-1's output — `show_entries::` has no effect in content mode (no `show_metadata::1`); content mode always shows full formatted entry content regardless of this flag
 - **Exit:** 0
 - **Source:** [param/03_entries.md](../../../../docs/cli/param/03_entries.md)
@@ -54,9 +54,9 @@ Edge case tests for the `show_entries::` parameter. Tests validate boolean enfor
 
 ### EC-3: Value "yes" rejected
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** clean environment
-- **When:** `clg .show session_id::-default_topic show_entries::yes`
+- **When:** `clg .session.show session_id::-default_topic show_entries::yes`
 - **Then:** stderr contains an error indicating `entries` must be 0 or 1
 - **Exit:** 1
 - **Source:** [param/03_entries.md](../../../../docs/cli/param/03_entries.md)
@@ -65,9 +65,9 @@ Edge case tests for the `show_entries::` parameter. Tests validate boolean enfor
 
 ### EC-4: show_metadata::1 + show_entries::0 (default) → metadata only, no entry list
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` (fixture: session `-default_topic` with 4 known entries)
-- **When:** `clg .show session_id::-default_topic show_metadata::1`
+- **When:** `clg .session.show session_id::-default_topic show_metadata::1`
 - **Then:** stdout contains metadata fields (entry count, session type, timestamps) only; no per-entry list, no message content
 - **Exit:** 0
 - **Source:** [param/03_entries.md](../../../../docs/cli/param/03_entries.md)
@@ -76,9 +76,9 @@ Edge case tests for the `show_entries::` parameter. Tests validate boolean enfor
 
 ### EC-5: show_metadata::1 + show_entries::1 → metadata + raw entry list
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` (fixture: session `-default_topic` with 4 known entries)
-- **When:** `clg .show session_id::-default_topic show_metadata::1 show_entries::1`
+- **When:** `clg .session.show session_id::-default_topic show_metadata::1 show_entries::1`
 - **Then:** stdout contains the metadata fields from EC-4, followed by a raw numbered list of all 4 entries; no formatted message content
 - **Exit:** 0
 - **Source:** [param/03_entries.md](../../../../docs/cli/param/03_entries.md)
@@ -87,9 +87,9 @@ Edge case tests for the `show_entries::` parameter. Tests validate boolean enfor
 
 ### EC-6: show_metadata::1 + show_entries::1 entry list includes UUID and timestamp
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` (fixture: session `-default_topic` with 4 known entries)
-- **When:** `clg .show session_id::-default_topic show_metadata::1 show_entries::1`
+- **When:** `clg .session.show session_id::-default_topic show_metadata::1 show_entries::1`
 - **Then:** Each line of the appended entry list includes a UUID-format string, an entry type, and a timestamp string
 - **Exit:** 0
 - **Source:** [param/03_entries.md](../../../../docs/cli/param/03_entries.md)

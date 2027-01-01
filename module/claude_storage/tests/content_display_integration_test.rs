@@ -13,7 +13,7 @@
 //! **Pitfall**: Always test the user-facing output, not just internal functions
 //!
 //! This integration test validates that:
-//! 1. Default `.show ``session_id::``X` displays conversation content
+//! 1. Default `.session.show ``session_id::``X` displays conversation content
 //! 2. `metadata::1` parameter shows only metadata (old behavior)
 //! 3. Content format is readable (timestamps, role labels, text)
 //!
@@ -29,7 +29,7 @@ mod common;
 use std::fs;
 use tempfile::TempDir;
 
-/// Test: .show displays conversation content by default (not UUIDs)
+/// Test: .session.show displays conversation content by default (not UUIDs)
 ///
 /// ## Test Organization
 ///
@@ -76,12 +76,12 @@ fn show_displays_content_by_default()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{session_id}" ),
       &format!( "project::{}", project_path.path().display() ),
     ] )
     .output()
-    .expect( "Failed to execute .show" );
+    .expect( "Failed to execute .session.show" );
 
   let show_output = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
@@ -171,13 +171,13 @@ fn show_metadata_only_parameter()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{session_id}" ),
       &format!( "project::{}", project_path.path().display() ),
       "show_metadata::1",
     ] )
     .output()
-    .expect( "Failed to execute .show show_metadata::1" );
+    .expect( "Failed to execute .session.show show_metadata::1" );
 
   let show_output = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
@@ -254,13 +254,13 @@ fn show_metadata_flag_is_metadata_only()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{session_id}" ),
       &format!( "project::{}", project_path.path().display() ),
       "show_metadata::1",
     ] )
     .output()
-    .expect( "Failed to execute .show show_metadata::1" );
+    .expect( "Failed to execute .session.show show_metadata::1" );
 
   let show_output = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
@@ -282,7 +282,7 @@ fn show_metadata_flag_is_metadata_only()
   );
 }
 
-/// Test: `.show` renders the key:val attribute block for a zero-entry session (T05)
+/// Test: `.session.show` renders the key:val attribute block for a zero-entry session (T05)
 ///
 /// ## Test Organization
 ///
@@ -310,9 +310,9 @@ fn show_content_mode_zero_entries()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .current_dir( project_cwd.path() )
-    .args( [ ".show", "session_id::session-zero" ] )
+    .args( [ ".session.show", "session_id::session-zero" ] )
     .output()
-    .expect( "Failed to execute .show on zero-entry session" );
+    .expect( "Failed to execute .session.show on zero-entry session" );
 
   let show_output = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
@@ -343,7 +343,7 @@ fn show_content_mode_zero_entries()
 //   dir_name == eb || dir_name.starts_with(&format!("{eb}--"))
 // The double-hyphen prevents matching sibling directories.
 //
-// Prevention: Every test of .show session_id:: (Case 2, no project parameter)
+// Prevention: Every test of .session.show session_id:: without project::
 // must cover both the base-dir and topic-dir cases.
 //
 // Pitfall: Use double-hyphen ({eb}--) for the topic predicate, not
@@ -368,7 +368,7 @@ fn show_finds_session_in_topic_dir()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .current_dir( project_dir.path() )  // CWD is the project path
-    .args( [ ".show", "session_id::session-t05-topic-show" ] )
+    .args( [ ".session.show", "session_id::session-t05-topic-show" ] )
     .output()
     .unwrap();
 
@@ -376,7 +376,7 @@ fn show_finds_session_in_topic_dir()
   let serr = String::from_utf8_lossy( &output.stderr );
   assert!(
     output.status.success(),
-    ".show must find session in topic project dir; stderr: {serr}\nstdout: {s}"
+    ".session.show must find session in topic project dir; stderr: {serr}\nstdout: {s}"
   );
   assert!( s.contains( "Session:" ), "output must have Session header; got:\n{s}" );
 }
@@ -396,7 +396,7 @@ fn show_finds_session_in_base_dir()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .current_dir( project_dir.path() )
-    .args( [ ".show", "session_id::session-t06-base-show" ] )
+    .args( [ ".session.show", "session_id::session-t06-base-show" ] )
     .output()
     .unwrap();
 
@@ -404,7 +404,7 @@ fn show_finds_session_in_base_dir()
   let serr = String::from_utf8_lossy( &output.stderr );
   assert!(
     output.status.success(),
-    ".show must find session in base project dir; stderr: {serr}\nstdout: {s}"
+    ".session.show must find session in base project dir; stderr: {serr}\nstdout: {s}"
   );
   assert!( s.contains( "Session:" ), "output must have Session header; got:\n{s}" );
 }
@@ -425,13 +425,13 @@ fn show_session_not_found_in_unrelated_dir()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .current_dir( project_dir.path() )  // CWD has no sessions
-    .args( [ ".show", "session_id::session-t07-unrelated" ] )
+    .args( [ ".session.show", "session_id::session-t07-unrelated" ] )
     .output()
     .unwrap();
 
   assert!(
     !output.status.success(),
-    ".show must fail when session is in an unrelated project dir"
+    ".session.show must fail when session is in an unrelated project dir"
   );
 }
 
@@ -452,7 +452,7 @@ fn show_finds_session_in_default_topic_dir()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .current_dir( project_dir.path() )
-    .args( [ ".show", "session_id::session-t08-default-topic-show" ] )
+    .args( [ ".session.show", "session_id::session-t08-default-topic-show" ] )
     .output()
     .unwrap();
 
@@ -460,7 +460,7 @@ fn show_finds_session_in_default_topic_dir()
   let serr = String::from_utf8_lossy( &output.stderr );
   assert!(
     output.status.success(),
-    ".show must find session in --default-topic dir; stderr: {serr}\nstdout: {s}"
+    ".session.show must find session in --default-topic dir; stderr: {serr}\nstdout: {s}"
   );
   assert!( s.contains( "Session:" ), "output must have Session header; got:\n{s}" );
 }
@@ -506,12 +506,12 @@ fn show_session_not_found_in_single_hyphen_sibling_dir()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .current_dir( project_dir.path() )
-    .args( [ ".show", "session_id::session-t09-single-hyphen-sibling" ] )
+    .args( [ ".session.show", "session_id::session-t09-single-hyphen-sibling" ] )
     .output()
     .unwrap();
 
   assert!(
     !output.status.success(),
-    ".show must NOT find session in single-hyphen sibling dir (double-hyphen predicate required)"
+    ".session.show must NOT find session in single-hyphen sibling dir (double-hyphen predicate required)"
   );
 }

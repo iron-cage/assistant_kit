@@ -2,7 +2,7 @@
 //!
 //! ## Purpose
 //!
-//! Validates parameter validation for .export command per REQ-013 specification.
+//! Validates parameter validation for .session.export command per REQ-013 specification.
 //! Tests ensure proper error handling for required parameters and format validation.
 //!
 //! ## Coverage
@@ -28,17 +28,17 @@ mod common;
 
 use tempfile::TempDir;
 
-/// Test .export `session_id` parameter is required (V-013.1)
+/// Test .session.export `session_id` parameter is required (V-013.1)
 ///
 /// ## Purpose
-/// Validates that .export enforces required `session_id` parameter per REQ-013 V-013.1.
+/// Validates that .session.export enforces required `session_id` parameter per REQ-013 V-013.1.
 ///
 /// ## Coverage
 /// Tests missing parameter case. Verifies error message mentions "`session_id`"
 /// and "required" per spec error message standard.
 ///
 /// ## Validation Strategy
-/// Execute .export without `session_id` parameter. Assert:
+/// Execute .session.export without `session_id` parameter. Assert:
 /// - Command fails (non-zero exit)
 /// - Error contains "session" or "`session_id`"
 /// - Error contains "required"
@@ -49,7 +49,7 @@ use tempfile::TempDir;
 fn test_export_session_id_required()
 {
   let output = common::clg_cmd()
-    .args( [ ".export", "output::/tmp/test.md" ] )
+    .args( [ ".session.export", "output::/tmp/test.md" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -71,17 +71,17 @@ fn test_export_session_id_required()
   );
 }
 
-/// Test .export output parameter is required (V-013.2)
+/// Test .session.export output parameter is required (V-013.2)
 ///
 /// ## Purpose
-/// Validates that .export enforces required output parameter per REQ-013 V-013.2.
+/// Validates that .session.export enforces required output parameter per REQ-013 V-013.2.
 ///
 /// ## Coverage
 /// Tests missing parameter case. Verifies error message mentions "output"
 /// and "required" per spec error message standard.
 ///
 /// ## Validation Strategy
-/// Execute .export without output parameter. Assert:
+/// Execute .session.export without output parameter. Assert:
 /// - Command fails (non-zero exit)
 /// - Error contains "output"
 /// - Error contains "required"
@@ -92,7 +92,7 @@ fn test_export_session_id_required()
 fn test_export_output_required()
 {
   let output = common::clg_cmd()
-    .args( [ ".export", "session_id::test" ] )
+    .args( [ ".session.export", "session_id::test" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -113,7 +113,7 @@ fn test_export_output_required()
   );
 }
 
-/// Test .export format parameter validation (V-013.3)
+/// Test .session.export format parameter validation (V-013.3)
 ///
 /// ## Purpose
 /// Validates that format accepts only markdown, json, or text per REQ-013 V-013.3.
@@ -123,7 +123,7 @@ fn test_export_output_required()
 /// allowed values (markdown, json, text) and reject others with clear error.
 ///
 /// ## Validation Strategy
-/// Execute .export with `format::csv` (not supported). Assert:
+/// Execute .session.export with `format::csv` (not supported). Assert:
 /// - Command fails (non-zero exit)
 /// - Error mentions "format" or "invalid"
 ///
@@ -133,7 +133,7 @@ fn test_export_output_required()
 fn test_export_format_invalid()
 {
   let output = common::clg_cmd()
-    .args( [ ".export", "session_id::test", "output::/tmp/test.csv", "format::csv" ] )
+    .args( [ ".session.export", "session_id::test", "output::/tmp/test.csv", "format::csv" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -154,7 +154,7 @@ fn test_export_format_invalid()
   );
 }
 
-/// Test .export format accepts valid values (V-013.3)
+/// Test .session.export format accepts valid values (V-013.3)
 ///
 /// ## Purpose
 /// Validates that format accepts all three valid values (markdown, json, text)
@@ -164,7 +164,7 @@ fn test_export_format_invalid()
 /// Tests all three valid format values with a real session in isolated storage.
 ///
 /// ## Validation Strategy
-/// Write a real session, run .export for each format, assert exit 0 and file created.
+/// Write a real session, run .session.export for each format, assert exit 0 and file created.
 ///
 /// ## Related Requirements
 /// REQ-013 V-013.3: format enumerated validation
@@ -183,7 +183,7 @@ fn test_export_format_valid()
 
     let output = common::clg_cmd()
       .args( [
-        ".export",
+        ".session.export",
         &format!( "session_id::{session_id}" ),
         &format!( "output::{}", out_file.display() ),
         &format!( "format::{format}" ),
@@ -191,7 +191,7 @@ fn test_export_format_valid()
       ] )
       .env( "CLAUDE_STORAGE_ROOT", storage.path() )
       .output()
-      .expect( "Failed to execute .export" );
+      .expect( "Failed to execute .session.export" );
 
     let stderr = String::from_utf8_lossy( &output.stderr );
     let stdout = String::from_utf8_lossy( &output.stdout );
@@ -199,26 +199,26 @@ fn test_export_format_valid()
 
     assert!(
       output.status.success(),
-      ".export format::{format} should succeed. Got: {combined}"
+      ".session.export format::{format} should succeed. Got: {combined}"
     );
 
     assert!(
       out_file.exists(),
-      ".export format::{format} should create output file"
+      ".session.export format::{format} should create output file"
     );
   }
 }
 
-/// Test .export session existence validation (V-013.4)
+/// Test .session.export session existence validation (V-013.4)
 ///
 /// ## Purpose
-/// Validates that .export reports an error when the specified session doesn't exist.
+/// Validates that .session.export reports an error when the specified session doesn't exist.
 ///
 /// ## Coverage
 /// Tests session parameter with nonexistent session ID in a real project.
 ///
 /// ## Validation Strategy
-/// Create a real project in isolated storage. Run .export with a session ID that
+/// Create a real project in isolated storage. Run .session.export with a session ID that
 /// doesn't exist. Assert exit 1 + error contains "not found".
 ///
 /// ## Related Requirements
@@ -236,14 +236,14 @@ fn test_export_session_nonexistent()
 
   let output = common::clg_cmd()
     .args( [
-      ".export",
+      ".session.export",
       "session_id::nonexistent-session-99999",
       &format!( "output::{}", out_file.display() ),
       "project::export-proj-ne",
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .export" );
+    .expect( "Failed to execute .session.export" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
   let stdout = String::from_utf8_lossy( &output.stdout );
@@ -263,16 +263,16 @@ fn test_export_session_nonexistent()
   );
 }
 
-/// Test .export output directory existence validation (V-013.5)
+/// Test .session.export output directory existence validation (V-013.5)
 ///
 /// ## Purpose
-/// Validates that .export fails when the output directory doesn't exist.
+/// Validates that .session.export fails when the output directory doesn't exist.
 ///
 /// ## Coverage
-/// Creates a real session, then runs .export with a nonexistent output path.
+/// Creates a real session, then runs .session.export with a nonexistent output path.
 ///
 /// ## Validation Strategy
-/// Create a real project + session. Run .export with output in a nonexistent directory.
+/// Create a real project + session. Run .session.export with output in a nonexistent directory.
 /// Assert exit 1 + error mentions directory/path issue.
 ///
 /// ## Related Requirements
@@ -287,14 +287,14 @@ fn test_export_output_directory_nonexistent()
 
   let output = common::clg_cmd()
     .args( [
-      ".export",
+      ".session.export",
       &format!( "session_id::{session_id}" ),
       "output::/nonexistent/directory/path/out.md",
       "project::export-proj-dir",
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .export" );
+    .expect( "Failed to execute .session.export" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
   let stdout = String::from_utf8_lossy( &output.stdout );
@@ -315,7 +315,7 @@ fn test_export_output_directory_nonexistent()
   );
 }
 
-/// Test .export with both required parameters
+/// Test .session.export with both required parameters
 ///
 /// ## Purpose
 /// Validates that providing both required parameters passes parameter validation
@@ -325,7 +325,7 @@ fn test_export_output_directory_nonexistent()
 /// Creates a real session. Exports it. Verifies command succeeds.
 ///
 /// ## Validation Strategy
-/// Create real session + run .export with both required params. Assert exit 0.
+/// Create real session + run .session.export with both required params. Assert exit 0.
 ///
 /// ## Related Requirements
 /// REQ-013 V-013.1, V-013.2: Required parameters
@@ -342,14 +342,14 @@ fn test_export_with_required_parameters()
 
   let output = common::clg_cmd()
     .args( [
-      ".export",
+      ".session.export",
       &format!( "session_id::{session_id}" ),
       &format!( "output::{}", out_file.display() ),
       "project::export-proj-req",
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .export" );
+    .expect( "Failed to execute .session.export" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
   let stdout = String::from_utf8_lossy( &output.stdout );
@@ -360,7 +360,7 @@ fn test_export_with_required_parameters()
   );
 }
 
-/// Test .export output path included in error when directory missing (issue-026)
+/// Test .session.export output path included in error when directory missing (issue-026)
 ///
 /// ## Root Cause
 /// `export_session_to_file` used bare `?` on `File::create(output_path)`, which
@@ -396,14 +396,14 @@ fn test_export_output_path_in_error_message()
 
   let output = common::clg_cmd()
     .args( [
-      ".export",
+      ".session.export",
       &format!( "session_id::{session_id}" ),
       "output::/nonexistent/dir/export.md",
       "project::export-proj-err",
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .export" );
+    .expect( "Failed to execute .session.export" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
   let stdout = String::from_utf8_lossy( &output.stdout );
@@ -426,17 +426,17 @@ fn test_export_output_path_in_error_message()
   );
 }
 
-/// Test .export default format is markdown
+/// Test .session.export default format is markdown
 ///
 /// ## Purpose
-/// Validates that .export uses markdown as default format when format parameter
+/// Validates that .session.export uses markdown as default format when format parameter
 /// not specified. Verifies the output file contains markdown content.
 ///
 /// ## Coverage
 /// Creates a real session. Exports without format parameter. Checks output file.
 ///
 /// ## Validation Strategy
-/// Create real session, run .export without format, verify output file is markdown.
+/// Create real session, run .session.export without format, verify output file is markdown.
 ///
 /// ## Related Requirements
 /// REQ-013: Default format is markdown
@@ -453,14 +453,14 @@ fn test_export_default_format_markdown()
 
   let output = common::clg_cmd()
     .args( [
-      ".export",
+      ".session.export",
       &format!( "session_id::{session_id}" ),
       &format!( "output::{}", out_file.display() ),
       "project::export-proj-def",
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .export" );
+    .expect( "Failed to execute .session.export" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
   let stdout = String::from_utf8_lossy( &output.stdout );

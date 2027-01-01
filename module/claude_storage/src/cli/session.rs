@@ -1,5 +1,5 @@
-//! `.project.path`, `.project.exists`, `.session.dir`, `.session.ensure`,
-//! `.session.path` commands.
+//! `.project.locate`, `.project.exists`, `.session_dir.locate`, `.session_dir.ensure`,
+//! `.session.locate` commands.
 
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
 use super::storage::resolve_path_parameter;
@@ -55,7 +55,7 @@ fn validate_topic( topic : &str ) -> core::result::Result< (), ErrorData >
   Ok( () )
 }
 
-// ─── .project.path routine ────────────────────────────────────────────────────
+// ─── .project.locate routine ──────────────────────────────────────────────────
 
 /// Compute the Claude storage path for a directory.
 ///
@@ -134,7 +134,7 @@ pub fn project_exists_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   }
 }
 
-// ─── .session.dir / .session.ensure shared helper ────────────────────────────
+// ─── .session_dir.locate / .session_dir.ensure shared helper ──────────────────
 
 /// Resolve `path::` + `topic::` parameters into a session working directory.
 ///
@@ -160,7 +160,7 @@ fn resolve_session_dir(
   Ok( base.join( format!( "-{topic}" ) ) )
 }
 
-// ─── .session.dir routine ─────────────────────────────────────────────────────
+// ─── .session_dir.locate routine ──────────────────────────────────────────────
 
 /// Compute the session working directory path without creating it.
 ///
@@ -178,7 +178,7 @@ pub fn session_dir_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   Ok( OutputData::new( format!( "{}", session_dir.display() ), "text" ) )
 }
 
-// ─── .session.ensure routine ──────────────────────────────────────────────────
+// ─── .session_dir.ensure routine ──────────────────────────────────────────────
 
 /// Ensure the session working directory exists and report resume strategy.
 ///
@@ -232,10 +232,10 @@ pub fn session_ensure_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   Ok( OutputData::new( format!( "{}\n{strategy}", session_dir.display() ), "text" ) )
 }
 
-// ─── .session.path routine ────────────────────────────────────────────────────
+// ─── .session.locate routine ──────────────────────────────────────────────────
 
 /// Resolve `path::` (or cwd) to the canonical physical base plus its Claude
-/// session storage directory, shared by every `.session.path` selector branch.
+/// session storage directory, shared by every `.session.locate` selector branch.
 ///
 /// Canonicalization goes through `claude_storage_core::physical_abs` — the same
 /// rule `clr` keys storage names and topic identities on — so a relative or
@@ -262,7 +262,7 @@ fn resolve_storage_for_cmd(
 ///   - `latest::1` (default) — the most recent qualifying session in the
 ///     directory's storage. The one disk-reading selector; when the storage
 ///     holds no qualifying session, prints a note to stderr and exits 2
-///     (nothing-found = usage outcome, matching `.status`'s exit-2 precedent).
+///     (nothing-found = usage outcome, matching `.storage.show`'s exit-2 precedent).
 ///   - `session::UUID` — `{storage}/{UUID}.jsonl`, pure computation; the file
 ///     need not exist.
 ///   - `topic::NAME` — the FORK-mode topic session file:
@@ -271,8 +271,8 @@ fn resolve_storage_for_cmd(
 ///     byte-identical to `clr topics --file NAME` run from the same directory.
 ///
 /// TOPIC SENSE COLLISION — deliberate and documented: every OTHER command's
-/// `topic::` (`.project.path`, `.project.exists`, `.session.dir`,
-/// `.session.ensure`) means the legacy dir-mode suffix `{base}/-{topic}` — a
+/// `topic::` (`.project.locate`, `.project.exists`, `.session_dir.locate`,
+/// `.session_dir.ensure`) means the legacy dir-mode suffix `{base}/-{topic}` — a
 /// WORKING-DIRECTORY transform. This command's `topic::` instead names a
 /// fork-mode topic — a SESSION-FILE identity inside the base's own storage,
 /// with no `-{topic}` dir involved. The two senses are different mechanisms for

@@ -1,4 +1,4 @@
-//! `.tail` command — display the last N conversation turns of a session.
+//! `.session.tail` command — display the last N conversation turns of a session.
 // BUG-002 — real implementation replacing the hardcoded-output stub
 
 use core::fmt::Write as FmtWrite;
@@ -59,7 +59,7 @@ impl< 'a > Turn< 'a >
     &self.entries[ self.entries.len() - 1 ].timestamp
   }
 
-  /// 1-based session position of the turn's last entry, for `.show index::`
+  /// 1-based session position of the turn's last entry, for `.session.show index::`
   fn last_position( &self ) -> usize
   {
     self.positions[ self.positions.len() - 1 ]
@@ -93,7 +93,7 @@ struct RenderOptions
 
 /// Display the last N turns of a session (most-recent context refresh).
 ///
-/// Smart behavior based on parameters (see `docs/cli/command/12_tail.md`):
+/// Smart behavior based on parameters (see `docs/cli/command/12_session_tail.md`):
 /// - No parameters → current directory's project, most recently modified
 ///   non-agent session, last 4 turns
 /// - `last::N` (alias `l::N`) → last N turns (`last::0` = all turns, uncapped)
@@ -109,7 +109,7 @@ struct RenderOptions
 /// # Exit Codes
 ///
 /// Exits directly with code 2 (bypassing the standard exit-1 error path) when no
-/// project exists for the resolved directory — matches the `.status` command's
+/// project exists for the resolved directory — matches the `.storage.show` command's
 /// "not found = usage error" convention (see `status.rs`).
 ///
 /// # Panics
@@ -121,7 +121,7 @@ pub fn tail_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   -> core::result::Result< OutputData, ErrorData >
 {
   // Validate `last` before any storage access — rejection happens before entries
-  // (or even the project) are loaded, per docs/cli/command/12_tail.md INT-8.
+  // (or even the project) are loaded, per docs/cli/command/12_session_tail.md INT-8.
   //
   // `get_integer( "last" )` covers the `l::` alias too: unilang binds an alias to
   // its canonical argument name during semantic analysis, so the routine only ever
@@ -318,7 +318,7 @@ fn group_turns< 'a >( entries : &'a [ Entry ], results : &ToolResults ) -> Vec< 
   turns
 }
 
-/// Assemble the whole `.tail` output: session header, then one block per turn
+/// Assemble the whole `.session.tail` output: session header, then one block per turn
 /// (or, with `fields::` set, one field-block per entry in each in-view turn).
 ///
 /// # Errors
@@ -410,8 +410,8 @@ fn render_one_turn
 /// within that window, or leave it unchanged when `index` is `None`. Mirrors
 /// `show.rs`'s `narrow_by_index`, but counts turns within the already
 /// `last::`-sliced window rather than raw entries within the full session —
-/// `.tail`'s `index::` counts within the window (see
-/// `docs/cli/command/12_tail.md`), matching `.show`'s own project-overview
+/// `.session.tail`'s `index::` counts within the window (see
+/// `docs/cli/command/12_session_tail.md`), matching `.project.show`'s own project-overview
 /// convention. Each surviving pair keeps its ORIGINAL 0-based offset within
 /// `window`, so the caller's existing ordinal math still reflects the turn's
 /// true global position after narrowing away everything else.
@@ -419,8 +419,8 @@ fn render_one_turn
 /// # Errors
 ///
 /// Returns `"index out of range: {i} · {n} turns"` when `index` exceeds
-/// `window.len()` — "turns", not "entries", since that is the unit `.tail`
-/// counts (see `docs/cli/param/33_index.md`'s `.tail`-specific note).
+/// `window.len()` — "turns", not "entries", since that is the unit `.session.tail`
+/// counts (see `docs/cli/param/33_index.md`'s `.session.tail`-specific note).
 fn narrow_window_by_index< 'a, 'b >
 (
   window : &'b [ Turn< 'a > ],
@@ -486,7 +486,7 @@ fn session_header
   color::muted( &format!( "{project_label} · {short_id} · {span} · last {}", relative_time( last_turn.timestamp(), now ) ) )
 }
 
-/// Git-style short form of a session UUID, matching `.show`'s prefix lookup.
+/// Git-style short form of a session UUID, matching `.session.show`'s prefix lookup.
 #[ inline ]
 #[ must_use ]
 pub fn short_session_id( session_id : &str ) -> String
@@ -521,7 +521,7 @@ fn turn_block( turn : &Turn< '_ >, session_id : &str, results : &ToolResults, no
     "\n{}",
     color::muted( &format!
     (
-      "⋯ {hidden} more {line_noun} · clg .show session_id::{} index::{}",
+      "⋯ {hidden} more {line_noun} · clg .session.show session_id::{} index::{}",
       short_session_id( session_id ),
       turn.last_position(),
     ))

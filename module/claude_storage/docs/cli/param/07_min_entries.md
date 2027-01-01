@@ -20,11 +20,11 @@ Filter sessions by minimum entry count threshold.
 
 **Default:** unset (no minimum)
 
-**Commands:** `.list` (deprecated), `.projects`
+**Commands:** `.project.list`
 
 **Purpose:** Excludes sessions with fewer entries than the threshold. Useful for finding substantive conversations (skip one-message sessions) or for performance (only load sessions known to have content).
 
-**Side effect (historical — `.list` only, deprecated):** Auto-enabled `show_sessions::1` in `.list`. No equivalent side effect in `.projects` — session display is never auto-enabled; pass `detail::sessions` explicitly (see [Session Filter group](../param_group/04_session_filter.md)).
+**Side effect:** None — session display is never auto-enabled; pass `detail::sessions` explicitly (see [Session Filter group](../param_group/04_session_filter.md)).
 
 **Examples:**
 ```bash
@@ -53,8 +53,7 @@ min_entries::abc  # "min_entries must be a non-negative integer, got abc"
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 2 | [`.list`](../command/02_list.md) (deprecated) | unset | Historical; auto-enabled `show_sessions::1` |
-| 7 | [`.projects`](../command/07_projects.md) | unset | Excludes sessions below threshold |
+| 7 | [`.project.list`](../command/07_project_list.md) | unset | Excludes sessions below threshold |
 
 ### Referenced User Stories
 | # | User Story | Persona |

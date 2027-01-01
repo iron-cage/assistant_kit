@@ -1,12 +1,13 @@
-//! Test coverage for smart .show command (location-aware behavior)
+//! Test coverage for location-aware `.project.show` and `.session.show`
 //!
 //! ## Feature
 //!
-//! The `.show` command adapts its behavior based on which parameters are provided:
-//! - No parameters → Shows current directory project (all sessions)
-//! - `session_id` only → Shows that session in current project
-//! - project only → Shows that project (all sessions)
-//! - Both parameters → Shows that session in that project
+//! The four parameter combinations the original smart `.show` dispatched on now
+//! split across two commands:
+//! - `.project.show` → the current directory's project
+//! - `.project.show project::X` → that project
+//! - `.session.show session_id::S` → that session in the current directory's project
+//! - `.session.show session_id::S project::X` → that session in that project
 //!
 //! ## Root Cause (Original Issue)
 //!
@@ -56,19 +57,19 @@ use tempfile::TempDir;
 #[ test ]
 fn test_show_parser_accepts_no_args()
 {
-  // Test: .show (parser should accept no arguments)
+  // Test: .project.show (parser should accept no arguments)
   // This is a smoke test - the detailed "current directory" behavior
   // is tested via unit tests in src/cli/mod.rs
 
-  // Empty root, not the developer's real `~/.claude/`: bare `.show` resolves the
+  // Empty root, not the developer's real `~/.claude/`: bare `.project.show` resolves the
   // cwd project out of storage, so without this the parser assertion below would
   // be evaluated against whatever sessions happen to exist on the machine.
   let root = TempDir::new().unwrap();
 
-  // Execute .show with no arguments (parser should not reject)
+  // Execute .project.show with no arguments (parser should not reject)
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .args( [ ".show" ] )
+    .args( [ ".project.show" ] )
     .output()
     .unwrap();
 
@@ -85,7 +86,7 @@ fn test_show_parser_accepts_no_args()
 #[ test ]
 fn test_show_with_session_id_and_project()
 {
-  // Test: .show session_id::abc project::/path
+  // Test: .session.show session_id::abc project::/path
   // This tests explicit parameters (current directory logic tested separately)
 
   use claude_storage_core::encode_path;
@@ -104,7 +105,7 @@ fn test_show_with_session_id_and_project()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{session_id}" ),
       &format!( "project::{}", project_path.path().display() )
     ] )
@@ -134,7 +135,7 @@ fn test_show_with_session_id_and_project()
 #[ test ]
 fn test_show_with_project_only()
 {
-  // Test: .show project::/path/to/project
+  // Test: .project.show project::/path/to/project
   // Expected: Shows that project (all sessions)
 
   use claude_storage_core::encode_path;
@@ -157,7 +158,7 @@ fn test_show_with_project_only()
   // all listed, matching this test's original intent.
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
-    .args( [ ".show", &format!( "project::{}", project_path.path().display() ), "detail::sessions" ] )
+    .args( [ ".project.show", &format!( "project::{}", project_path.path().display() ), "detail::sessions" ] )
     .output()
     .unwrap();
 
@@ -189,7 +190,7 @@ fn test_show_with_project_only()
 #[ test ]
 fn test_show_with_both_params()
 {
-  // Test: .show session_id::abc project::/path
+  // Test: .session.show session_id::abc project::/path
   // Expected: Shows that session in that project (regression test)
 
   use claude_storage_core::encode_path;
@@ -207,7 +208,7 @@ fn test_show_with_both_params()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{session_id}" ),
       &format!( "project::{}", project_path.path().display() )
     ] )
@@ -231,11 +232,11 @@ fn test_show_with_both_params()
 #[ test ]
 fn test_show_error_for_nonexistent_project()
 {
-  // Test: .show project::/nonexistent/path
+  // Test: .project.show project::/nonexistent/path
   // Expected: Clear error message
 
   let output = common::clg_cmd()
-    .args( [ ".show", "project::/nonexistent/test-path-show-error" ] )
+    .args( [ ".project.show", "project::/nonexistent/test-path-show-error" ] )
     .output()
     .unwrap();
 
@@ -280,7 +281,7 @@ fn test_show_project_parser_accepts_no_args()
   );
 }
 
-/// Test .show `session_id` partial UUID matching (Finding #011)
+/// Test .session.show `session_id` partial UUID matching (Finding #011)
 ///
 /// ## Root Cause
 ///
@@ -343,7 +344,7 @@ fn test_show_partial_uuid_matching()
   let output_full = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{full_uuid}" ),
       &format!( "project::{}", project_path.path().display() )
     ] )
@@ -367,7 +368,7 @@ fn test_show_partial_uuid_matching()
   let output_partial = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{partial_uuid}" ),
       &format!( "project::{}", project_path.path().display() )
     ] )
@@ -393,7 +394,7 @@ fn test_show_partial_uuid_matching()
   );
 }
 
-/// Test `.show ```session_id::```...` with 1-entry session shows "Session: id (1 entry)"
+/// Test `.session.show ```session_id::```...` with 1-entry session shows "Session: id (1 entry)"
 ///
 /// ## Root Cause
 ///
@@ -444,19 +445,19 @@ fn test_show_session_single_entry_header_says_entry_not_entries()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{session_id}" ),
       &format!( "project::{}", project_path.path().display() ),
     ] )
     .output()
-    .expect( "Failed to execute .show" );
+    .expect( "Failed to execute .session.show" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
 
   assert!(
     output.status.success(),
-    ".show with 1-entry session should succeed. stderr: {stderr}"
+    ".session.show with 1-entry session should succeed. stderr: {stderr}"
   );
 
   // Before fix: "Session: ... · 1 entries" — wrong plural
@@ -493,19 +494,19 @@ fn test_show_session_multi_entry_header_still_says_entries()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{session_id}" ),
       &format!( "project::{}", project_path.path().display() ),
     ] )
     .output()
-    .expect( "Failed to execute .show" );
+    .expect( "Failed to execute .session.show" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
 
   assert!(
     output.status.success(),
-    ".show with 3-entry session should succeed. stderr: {stderr}"
+    ".session.show with 3-entry session should succeed. stderr: {stderr}"
   );
 
   assert!(
@@ -544,7 +545,7 @@ fn test_show_metadata_mode_suppresses_content()
   let out_normal = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{session_id}" ),
       &format!( "project::{}", project_path.path().display() ),
     ] )
@@ -555,7 +556,7 @@ fn test_show_metadata_mode_suppresses_content()
   let out_meta = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{session_id}" ),
       &format!( "project::{}", project_path.path().display() ),
       "show_metadata::1",
@@ -619,7 +620,7 @@ fn test_show_entries_mode_expands_content()
   let out_default = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{session_id}" ),
       &format!( "project::{}", project_path.path().display() ),
     ] )
@@ -630,7 +631,7 @@ fn test_show_entries_mode_expands_content()
   let out_entries = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{session_id}" ),
       &format!( "project::{}", project_path.path().display() ),
       "show_entries::1",

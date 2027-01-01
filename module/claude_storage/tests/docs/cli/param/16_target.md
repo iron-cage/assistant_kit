@@ -34,9 +34,9 @@ Edge case tests for the `target::` parameter. Tests validate enum parsing and hi
 
 ### EC-1: Value "projects" accepted
 
-- **Commands:** `.count`
+- **Commands:** `.storage.count`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .count target::projects`
+- **When:** `clg .storage.count target::projects`
 - **Then:** stdout contains a non-negative integer representing the number of projects.; numeric output representing project count
 - **Exit:** 0
 - **Source:** [param/16_target.md](../../../../docs/cli/param/16_target.md)
@@ -45,9 +45,9 @@ Edge case tests for the `target::` parameter. Tests validate enum parsing and hi
 
 ### EC-2: Value "sessions" accepted
 
-- **Commands:** `.count`
+- **Commands:** `.storage.count`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .count target::sessions`
+- **When:** `clg .storage.count target::sessions`
 - **Then:** stdout contains a non-negative integer representing the number of sessions.; numeric output representing session count
 - **Exit:** 0
 - **Source:** [param/16_target.md](../../../../docs/cli/param/16_target.md)
@@ -56,9 +56,9 @@ Edge case tests for the `target::` parameter. Tests validate enum parsing and hi
 
 ### EC-3: Value "entries" accepted
 
-- **Commands:** `.count`
+- **Commands:** `.storage.count`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .count target::entries session_id::-default_topic`
+- **When:** `clg .storage.count target::entries session_id::-default_topic`
 - **Then:** stdout contains a non-negative integer representing the number of entries.; numeric output representing entry count
 - **Exit:** 0
 - **Source:** [param/16_target.md](../../../../docs/cli/param/16_target.md)
@@ -67,9 +67,9 @@ Edge case tests for the `target::` parameter. Tests validate enum parsing and hi
 
 ### EC-4: Value "SESSIONS" accepted (case-insensitive)
 
-- **Commands:** `.count`
+- **Commands:** `.storage.count`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .count target::SESSIONS`
+- **When:** `clg .storage.count target::SESSIONS`
 - **Then:** No error; output is identical to using lowercase `target::sessions`.; numeric output (case normalization applied)
 - **Exit:** 0
 - **Source:** [param/16_target.md](../../../../docs/cli/param/16_target.md)
@@ -78,9 +78,9 @@ Edge case tests for the `target::` parameter. Tests validate enum parsing and hi
 
 ### EC-5: Invalid value "files" rejected with error
 
-- **Commands:** `.count`
+- **Commands:** `.storage.count`
 - **Given:** clean environment
-- **When:** `clg .count target::files`
+- **When:** `clg .storage.count target::files`
 - **Then:** stderr contains `target must be projects|sessions|entries, got files`; error message `target must be projects|sessions|entries, got files`
 - **Exit:** 1
 - **Source:** [param/16_target.md](../../../../docs/cli/param/16_target.md)
@@ -89,9 +89,9 @@ Edge case tests for the `target::` parameter. Tests validate enum parsing and hi
 
 ### EC-6: Omitted defaults to "projects"
 
-- **Commands:** `.count`
+- **Commands:** `.storage.count`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .count`
+- **When:** `clg .storage.count`
 - **Then:** stdout contains a non-negative integer equal to the project count (same as EC-1 with `target::projects`).; numeric output matching project count (default applied)
 - **Exit:** 0
 - **Source:** [param/16_target.md](../../../../docs/cli/param/16_target.md)
@@ -100,9 +100,9 @@ Edge case tests for the `target::` parameter. Tests validate enum parsing and hi
 
 ### EC-7: target::sessions without project:: counts all sessions
 
-- **Commands:** `.count`
+- **Commands:** `.storage.count`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .count target::sessions`
+- **When:** `clg .storage.count target::sessions`
 - **Then:** stdout contains a count that reflects sessions across all projects in storage (not limited to the current directory project).; count reflects all sessions in storage (no implicit project filter)
 - **Exit:** 0
 - **Source:** [param/16_target.md](../../../../docs/cli/param/16_target.md)

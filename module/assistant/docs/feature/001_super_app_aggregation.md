@@ -18,12 +18,12 @@ claude_assets::register_commands(&mut registry)          // .list, .install, .un
 claude_version::register_commands(&mut registry)         // .status, .version.*, .ps.*, .settings.*, .config
 claude_profile::register_commands(&mut registry)         // .accounts, .account.*, .credentials.status, .model, .token.status, .paths, .usage
 claude_runner::register_commands(&mut registry)          // runner programmatic commands
-claude_storage::register_commands(&mut registry)         // .status (skipped — already registered by version)
+claude_storage::register_commands(&mut registry)         // no-op — storage commands arrive via register_static_commands()
 claude_journal_viewer::register_commands(&mut registry)  // journal viewer programmatic commands
 register_static_commands(&mut registry)                  // YAML-backed: .claude/.claude.help (stub), storage + journal commands
 ```
 
-Duplicate registrations via `command_add_runtime` are silently skipped — the first registration wins. This means `claude_version`'s `.status` takes precedence over `claude_storage`'s `.status`.
+Duplicate registrations via `command_add_runtime` are silently skipped — the first registration wins. No routed YAML name collides today. Storage's status command is `.storage.show`, and `.status` survives only as `clg`'s one-word shortcut, which `ast` does not rewrite, so `.status` in `ast` is `claude_version`'s alone. `register_static_commands()` routes 11 of storage's YAML commands (`.storage.*`, `.project.*`, `.session.show`, `.session.search`, `.session.export`, `.session_dir.*`); `.session.tail`, `.session.locate` and `.usage.*` have no routine key and stay out of `ast`.
 
 **Static YAML aggregation:** `build.rs` aggregates YAML command definitions from `claude_runner` (`claude.commands.yaml`), `claude_storage` (`unilang.commands.yaml`), and optionally `claude_journal_viewer` (`claude_journal.commands.yaml`, when present) into a compile-time-generated `static_commands.rs` (written to `OUT_DIR`). `register_static_commands()` maps each YAML-declared command name to a concrete routine function using a `phf::phf_map!` lookup table.
 
@@ -62,4 +62,4 @@ Duplicate registrations via `command_add_runtime` are silently skipped — the f
 | File | Relationship |
 |------|--------------|
 | [../../tests/cli_sanity.rs](../../tests/cli_sanity.rs) | Compile and link sanity checks for ast binary against all Layer 2 crates |
-| [../../tests/aggregation.rs](../../tests/aggregation.rs) | Super-app aggregation feature tests (FT-1..4) |
+| [../../tests/aggregation.rs](../../tests/aggregation.rs) | Super-app aggregation feature tests (FT-1..6) |

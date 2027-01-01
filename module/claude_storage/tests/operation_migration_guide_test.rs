@@ -143,11 +143,11 @@ fn op_2_use_statements_updated_no_claude_storage_imports_remain()
 /// binary existing and running.
 ///
 /// ## Coverage
-/// Migration-complete binary exists; binary exits 0 on `.status`; exit 0.
+/// Migration-complete binary exists; binary exits 0 on `.storage.show`; exit 0.
 ///
 /// ## Validation Strategy
 /// Assert the `clg` binary exists (produced by `cargo build` on the migrated
-/// crate). Run `clg .status` against a temp storage and assert exit 0 to
+/// crate). Run `clg .storage.show` against a temp storage and assert exit 0 to
 /// confirm the binary is functional, not just present.
 ///
 /// ## Related Requirements
@@ -175,13 +175,13 @@ fn op_3_crate_compiles_after_cargo_toml_and_import_migration()
   let root = TempDir::new().unwrap();
   let out = std::process::Command::new( &binary )
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .output()
     .expect( "OP-3: clg binary must be executable after migration" );
   assert_eq!(
     out.status.code().unwrap_or( -1 ),
     0,
-    "OP-3: migrated binary must exit 0 on .status; stderr: {}",
+    "OP-3: migrated binary must exit 0 on .storage.show; stderr: {}",
     String::from_utf8_lossy( &out.stderr )
   );
 }

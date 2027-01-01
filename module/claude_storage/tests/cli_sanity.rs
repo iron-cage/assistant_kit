@@ -36,10 +36,10 @@ fn binary_is_present()
   // assertion means the [[bin]] name = "clg" entry in Cargo.toml is active.
   let out = common::clg_cmd()
     .env( "HOME", "/tmp" )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .output()
     .expect( "clg binary must be runnable — check [[bin]] entry in Cargo.toml" );
-  // .status exits 0 (empty storage is valid) or non-zero with stderr.
+  // .storage.show exits 0 (empty storage is valid) or non-zero with stderr.
   // Either outcome proves the binary runs without panicking.
   assert!(
     out.status.success() || !out.stderr.is_empty(),

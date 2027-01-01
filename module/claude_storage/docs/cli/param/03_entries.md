@@ -20,15 +20,15 @@ Render the currently-displayed entry window as a raw UUID/type/timestamp list in
 
 **Default:** `0`
 
-**Commands:** `.show`
+**Commands:** `.project.show`, `.session.show`
 
-**Purpose:** When enabled, renders entries as a numbered UUID/type/timestamp list instead of formatted conversation content — useful for inspecting session structure or counting messages without loading full content. Effect depends on which `.show` branch is active: in session-detail metadata mode (`show_metadata::1`), it appends the raw list to the metadata block; in session-detail content mode (default, no `show_metadata::1`), it has no effect — content mode always shows full formatted entries regardless; in project-overview branches (no `session_id::`), it renders the `last::`-windowed message view (see [`last::`](25_last.md)) as the same raw list instead of formatted chat.
+**Purpose:** When enabled, renders entries as a numbered UUID/type/timestamp list instead of formatted conversation content — useful for inspecting session structure or counting messages without loading full content. Effect depends on the command and mode: on `.session.show` in metadata mode (`show_metadata::1`), it appends the raw list to the metadata block; on `.session.show` in content mode (default, no `show_metadata::1`), it has no effect — content mode always shows full formatted entries regardless; on `.project.show`, it renders the `last::`-windowed message view (see [`last::`](25_last.md)) as the same raw list instead of formatted chat.
 
 **Examples:**
 ```bash
 show_entries::0                                    # Formatted content (default)
-show_entries::1 show_metadata::1 session_id::ID     # Raw entry list appended to the metadata block
-show_entries::1                                     # Project overview: last last:: messages rendered as a raw list
+show_entries::1 show_metadata::1 session_id::ID     # .session.show: raw entry list appended to the metadata block
+show_entries::1                                     # .project.show: last last:: messages rendered as a raw list
 ```
 
 ### Referenced Type
@@ -39,7 +39,8 @@ show_entries::1                                     # Project overview: last las
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 3 | [`.show`](../command/03_show.md) | `0` | No effect in session-detail content mode; raw entry list in metadata mode or project-overview |
+| 3 | [`.project.show`](../command/03_project_show.md) | `0` | Renders the `last::`-windowed tail as a raw entry list |
+| 17 | [`.session.show`](../command/17_session_show.md) | `0` | No effect in content mode; appends a raw entry list in metadata mode |
 
 ### Referenced User Stories
 | # | User Story | Persona |

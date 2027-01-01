@@ -7,7 +7,7 @@
 | `cli/command/` | Per-command detail pages with full parameter tables and cross-refs | [cli/command/readme.md](cli/command/readme.md) | 16 |
 | `cli/command_group/` | Command partition under the Representation Absorption Test; index-only while every group is a singleton | [cli/command_group/readme.md](cli/command_group/readme.md) | 0 |
 | `cli/format/` | Index of format doc instances covering all export rendering modes | [cli/format/readme.md](cli/format/readme.md) | 3 |
-| `cli/param/` | Per-parameter detail pages with type, defaults, and command cross-refs | [cli/param/readme.md](cli/param/readme.md) | 44 |
+| `cli/param/` | Per-parameter detail pages with type, defaults, and command cross-refs | [cli/param/readme.md](cli/param/readme.md) | 43 |
 | `cli/param_group/` | Per-group detail pages with membership, examples, and cross-refs | [cli/param_group/readme.md](cli/param_group/readme.md) | 5 |
 | `cli/type/` | Per-type constraint and parsing reference | [cli/type/readme.md](cli/type/readme.md) | 15 |
 | `cli/user_story/` | Index of user story instances capturing persona intent and acceptance criteria | [cli/user_story/readme.md](cli/user_story/readme.md) | 6 |
@@ -19,7 +19,7 @@
 | `cli/schema/` | Per-schema field reference for commands' structured output rows | [cli/schema/readme.md](cli/schema/readme.md) | 1 |
 | `tests/docs/cli/command/` | Index of per-command integration test case files covering command-level behavior | [../../tests/docs/cli/command/readme.md](../tests/docs/cli/command/readme.md) | 16 |
 | `tests/docs/cli/command_group/` | Evidentiary basis for the zero-group verdict; no per-group spec files while every group is a singleton | [../../tests/docs/cli/command_group/readme.md](../tests/docs/cli/command_group/readme.md) | 0 |
-| `tests/docs/cli/param/` | Index of per-parameter edge case test files covering parameter-level behavior | [../../tests/docs/cli/param/readme.md](../tests/docs/cli/param/readme.md) | 44 |
+| `tests/docs/cli/param/` | Index of per-parameter edge case test files covering parameter-level behavior | [../../tests/docs/cli/param/readme.md](../tests/docs/cli/param/readme.md) | 43 |
 | `tests/docs/cli/param_group/` | Index of per-group interaction test files covering parameter group behavior | [../../tests/docs/cli/param_group/readme.md](../tests/docs/cli/param_group/readme.md) | 5 |
 | `tests/docs/cli/type/` | Index of per-type constraint test case files covering type parsing and validation | [../../tests/docs/cli/type/readme.md](../tests/docs/cli/type/readme.md) | 15 |
 | `tests/docs/cli/format/` | Index of per-format output verification test case files covering export format structure | [../../tests/docs/cli/format/readme.md](../tests/docs/cli/format/readme.md) | 3 |
@@ -42,22 +42,22 @@
 | cli/user_story | 004 | Query Storage Programmatically | [cli/user_story/004_query_storage_programmatically.md](cli/user_story/004_query_storage_programmatically.md) |
 | cli/user_story | 005 | Resume Claude Session | [cli/user_story/005_resume_claude_session.md](cli/user_story/005_resume_claude_session.md) |
 | cli/user_story | 006 | Quick Context Refresh | [cli/user_story/006_quick_context_refresh.md](cli/user_story/006_quick_context_refresh.md) |
-| cli/command | 01 | Status | [cli/command/01_status.md](cli/command/01_status.md) |
-| cli/command | 02 | List | [cli/command/02_list.md](cli/command/02_list.md) |
-| cli/command | 03 | Show | [cli/command/03_show.md](cli/command/03_show.md) |
-| cli/command | 04 | Count | [cli/command/04_count.md](cli/command/04_count.md) |
-| cli/command | 05 | Search | [cli/command/05_search.md](cli/command/05_search.md) |
-| cli/command | 06 | Export | [cli/command/06_export.md](cli/command/06_export.md) |
-| cli/command | 07 | Projects | [cli/command/07_projects.md](cli/command/07_projects.md) |
-| cli/command | 08 | Project Path | [cli/command/08_project_path.md](cli/command/08_project_path.md) |
+| cli/command | 01 | Storage Show | [cli/command/01_storage_show.md](cli/command/01_storage_show.md) |
+| cli/command | 03 | Project Show | [cli/command/03_project_show.md](cli/command/03_project_show.md) |
+| cli/command | 04 | Storage Count | [cli/command/04_storage_count.md](cli/command/04_storage_count.md) |
+| cli/command | 05 | Session Search | [cli/command/05_session_search.md](cli/command/05_session_search.md) |
+| cli/command | 06 | Session Export | [cli/command/06_session_export.md](cli/command/06_session_export.md) |
+| cli/command | 07 | Project List | [cli/command/07_project_list.md](cli/command/07_project_list.md) |
+| cli/command | 08 | Project Locate | [cli/command/08_project_locate.md](cli/command/08_project_locate.md) |
 | cli/command | 09 | Project Exists | [cli/command/09_project_exists.md](cli/command/09_project_exists.md) |
-| cli/command | 10 | Session Dir | [cli/command/10_session_dir.md](cli/command/10_session_dir.md) |
-| cli/command | 11 | Session Ensure | [cli/command/11_session_ensure.md](cli/command/11_session_ensure.md) |
-| cli/command | 12 | Tail | [cli/command/12_tail.md](cli/command/12_tail.md) |
-| cli/command | 13 | Usage | [cli/command/13_usage.md](cli/command/13_usage.md) |
-| cli/command | 14 | Rollup | [cli/command/14_rollup.md](cli/command/14_rollup.md) |
-| cli/command | 15 | Cost | [cli/command/15_cost.md](cli/command/15_cost.md) |
-| cli/command | 16 | Session Path | [cli/command/16_session_path.md](cli/command/16_session_path.md) |
+| cli/command | 10 | Session Dir Locate | [cli/command/10_session_dir_locate.md](cli/command/10_session_dir_locate.md) |
+| cli/command | 11 | Session Dir Ensure | [cli/command/11_session_dir_ensure.md](cli/command/11_session_dir_ensure.md) |
+| cli/command | 12 | Session Tail | [cli/command/12_session_tail.md](cli/command/12_session_tail.md) |
+| cli/command | 13 | Usage List | [cli/command/13_usage_list.md](cli/command/13_usage_list.md) |
+| cli/command | 14 | Usage Aggregate | [cli/command/14_usage_aggregate.md](cli/command/14_usage_aggregate.md) |
+| cli/command | 15 | Usage Price | [cli/command/15_usage_price.md](cli/command/15_usage_price.md) |
+| cli/command | 16 | Session Locate | [cli/command/16_session_locate.md](cli/command/16_session_locate.md) |
+| cli/command | 17 | Session Show | [cli/command/17_session_show.md](cli/command/17_session_show.md) |
 | cli/format | 01 | Markdown | [cli/format/01_markdown.md](cli/format/01_markdown.md) |
 | cli/format | 02 | JSON | [cli/format/02_json.md](cli/format/02_json.md) |
 | cli/format | 03 | Text | [cli/format/03_text.md](cli/format/03_text.md) |
@@ -75,7 +75,6 @@
 | cli/param | 12 | Scope | [cli/param/12_scope.md](cli/param/12_scope.md) |
 | cli/param | 13 | Session | [cli/param/13_session.md](cli/param/13_session.md) |
 | cli/param | 14 | Session ID | [cli/param/14_session_id.md](cli/param/14_session_id.md) |
-| cli/param | 15 | Show Sessions | [cli/param/15_sessions.md](cli/param/15_sessions.md) |
 | cli/param | 16 | Target | [cli/param/16_target.md](cli/param/16_target.md) |
 | cli/param | 17 | Topic | [cli/param/17_topic.md](cli/param/17_topic.md) |
 | cli/param | 18 | Type | [cli/param/18_type.md](cli/param/18_type.md) |

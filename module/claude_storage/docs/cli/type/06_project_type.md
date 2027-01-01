@@ -36,13 +36,13 @@ Parse string to enum variant (case-insensitive):
 - `is_all() -> boolean` — True when no filter applied
 - `matches(project: &Project) -> boolean` — True when project naming matches type
 
-**Commands:** [`.projects`](../command/07_projects.md) (absorbed from `.list`, see [`../command/02_list.md`](../command/02_list.md))
+**Commands:** [`.project.list`](../command/07_project_list.md) (absorbed from the removed `.list`)
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
-| 7 | [`.projects`](../command/07_projects.md) | `type::` |
+| 7 | [`.project.list`](../command/07_project_list.md) | `type::` |
 
 ### Referenced Parameters
 

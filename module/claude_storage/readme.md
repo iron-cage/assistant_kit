@@ -21,7 +21,7 @@ CLI tool for exploring and analyzing Claude Code's filesystem-based conversation
 
 This crate provides a command-line interface for querying Claude Code's conversation storage at `~/.claude/`. It wraps the `claude_storage_core` library with an interactive REPL and one-shot command interface.
 
-**v1.0 Status**: Core library (`claude_storage_core`) is production-ready with comprehensive validation (188 tests, production session parsing). CLI wrapper commands `.status`, `.list`, and `.count` are fully validated. For programmatic access or advanced usage, we recommend using the `claude_storage_core` library API directly (see "library api" section below).
+**v1.0 Status**: Core library (`claude_storage_core`) is production-ready with comprehensive validation (188 tests, production session parsing). CLI wrapper commands `.storage.show` and `.storage.count` are fully validated (as was `.list`, since consolidated into `.project.list`). For programmatic access or advanced usage, we recommend using the `claude_storage_core` library API directly (see "library api" section below).
 
 **Extraction context**: This is the CLI-focused crate after extracting core library functionality to `claude_storage_core` (2025-11-29).
 
@@ -45,18 +45,13 @@ cargo run --features cli
 ```
 
 ```text
-claude_storage> .status
-Storage: "/home/user/.claude"
+claude_storage> .storage.show
+Storage: /home/user/.claude
 Projects: 230 (UUID: 14, Path: 216)
 Sessions: 7546 (Main: 1061, Agent: 6485)
-Entries: 323231
 
-claude_storage> .list target::projects
-UUID projects: 14
-Path projects: 216
-
-claude_storage> .count target::sessions
-Total sessions: 7546
+claude_storage> .storage.count target::projects
+230
 
 claude_storage> exit
 ```
@@ -65,21 +60,21 @@ claude_storage> exit
 
 ```bash
 # Get storage statistics
-cargo run --features cli -- .status
+cargo run --features cli -- .storage.show
 
 # Count projects
-cargo run --features cli -- .count target::projects
+cargo run --features cli -- .storage.count target::projects
 
 # List projects with filtering
-cargo run --features cli -- .list target::projects filter::path
+cargo run --features cli -- .project.list scope::global filter::storage
 
 # Show session details
-cargo run --features cli -- .show session_id::abc123
+cargo run --features cli -- .session.show session_id::abc123
 ```
 
 ## commands
 
-### .status
+### .storage.show
 
 Show storage statistics (projects, sessions, entries, tokens).
 
@@ -89,118 +84,68 @@ Show storage statistics (projects, sessions, entries, tokens).
 
 **Example**:
 ```bash
-.status show_tokens::1
+.storage.show show_tokens::1
 ```
 
-### .list
+### .project.show
 
-List projects or sessions with optional filtering.
-
-**Deprecated**: use `.projects` instead — `detail::projects` (project-only view), `filter::` (path substring), and `ids::`/`count::` (conversation-ID scripting) cover `.list`'s former capabilities.
+Show a project overview: a summary block (session counts, total entries, timestamp range) followed by the last `last::` messages of the project's most-recently-active session. Resolves to the current directory's project unless `project::` names another.
 
 **Parameters**:
-- `type::{uuid|path|all}` (optional, default: all) - Filter by project type
-- `show_sessions::{0|1}` (optional, default: 0) - Show sessions for each project (auto-enabled when session filters provided, explicit 0/1 overrides)
-- `path::{value}` (optional) - Filter projects by path (supports smart resolution, see below)
-- `agent::{0|1}` (optional) - Filter sessions by type (auto-enables session display)
-- `min_entries::N` (optional) - Filter sessions by minimum entry count (auto-enables session display)
-- `session::{substring}` (optional) - Filter sessions by ID substring (auto-enables session display)
-- `project::{id}` (optional) - Project ID (required for `type::conversation`)
-- `count::1` (optional, default: 0) - Output only the count as a bare integer instead of the full list
-- `scope::{value}` (optional, default: global) - Discovery boundary for project listing when `type::` is `all`
-
-**Path Parameter - Smart Resolution**:
-
-The `path::` parameter supports both shell-style path resolution and pattern matching:
-
-- **Special paths** (resolved to absolute paths):
-  - `path::.` → Current working directory
-  - `path::..` → Parent directory
-  - `path::~` → Home directory
-  - `path::~/subdir` → Home directory + relative path
-
-- **Patterns** (substring matching):
-  - `path::assistant` → Match any path containing "assistant"
-  - `path::storage` → Match any path containing "storage"
+- `project::{path-or-id}` (optional, default: current directory) - Project path or UUID
+- `last::{n}` (optional, default: 10, alias `l::`) - Trailing messages from the most-recently-active session (0 = all)
+- `detail::projects|sessions` (optional, default: projects) - Summary only, or also list every session
+- `show_entries::1` (optional) - Render the tail window as a raw index/type/uuid/timestamp list instead of formatted content
+- `index::{n}` (optional) - 1-based position narrowing the tail window to exactly one message
+- `fields::{list}` (optional) - Attribute projection: comma-separated names from the 18 canonical fields, or `all`; switches per-entry rendering to an explicit field block
 
 **Examples**:
 ```bash
-# List all projects
-.list
-
-# List path-based projects only
-.list type::path
-
-# Path resolution (current directory)
+# Show current directory project
 cd /home/user/project
-.list path::.
+.project.show
 
-# Path resolution (parent directory)
-.list path::..
-
-# Path resolution (home directory)
-.list path::~
-
-# Pattern matching (backward compatible)
-.list path::assistant
-
-# Filter sessions with auto-enable
-.list session::commit          # Auto-enables session display
-.list agent::1 min_entries::10 # Agent sessions with 10+ entries
-
-# Combine filters
-.list path::claude_storage session::default
+# Another project, with every session listed
+.project.show project::/home/user/other detail::sessions
 ```
 
-### .show
+### .session.show
 
-Display session or project details with **conversation content by default** (REQ-011: Content-First Display).
-
-**Smart Behavior** (adapts to parameters):
-- **No parameters** → Shows current directory project (all sessions)
-- **session_id only** → Shows that session in current project with conversation content
-- **project only** → Shows that project (all sessions)
-- **Both parameters** → Shows that session in that project with conversation content
+Display one session with **conversation content by default** (REQ-011: Content-First Display).
 
 **Parameters**:
-- `session_id::{uuid-or-agent-id}` (optional) - Session UUID or agent-{hex}
-- `project::{path-or-id}` (optional) - Project path or UUID (default: current directory)
+- `session_id::{uuid-or-agent-id}` (required) - Session UUID (full or unique prefix) or agent-{hex}
+- `project::{path-or-id}` (optional) - Project to look the session up in; when given, `scope::`/`path::` are ignored
 - `show_entries::1` (optional) - Show all entries (backward compat with old UUID list format); only has an effect combined with `show_metadata::1`
 - `show_metadata::1` (optional) - Show metadata only (old behavior, no conversation content)
 - `show_stat::1` (optional) - Accepted for backward compatibility; has no effect (content mode already shows entry counts and timestamps unconditionally)
 - `show_tokens::1` (optional) - Show token usage section
-- `detail::{value}` (optional) - Project-overview verbosity: summary only, or also list every session
-- `last::{n}` (optional) - Trailing messages from the most-recently-active session (0 = all)
-- `index::{n}` (optional) - 1-based position narrowing the in-scope message set to exactly one message
+- `index::{n}` (optional) - 1-based position narrowing the session's entries to exactly one message
 - `fields::{list}` (optional) - Attribute projection: comma-separated names from the 18 canonical fields, or `all`; switches per-entry rendering to an explicit field block
-- `scope::{value}` (optional, default: local) - Project search boundary when `session_id::` is given without `project::`
-- `path::{value}` (optional, default: current directory) - Base path for scope resolution when `session_id::` is given without `project::`
+- `scope::{value}` (optional, default: local) - Project search boundary when `project::` is not given
+- `path::{value}` (optional, default: current directory) - Base path for scope resolution when `project::` is not given
 
-**Default Behavior** (NEW):
-Shows actual conversation content in readable chat-log format. No parameters needed to read messages.
+**Default Behavior**:
+Shows actual conversation content in readable chat-log format. `session_id::` is the only parameter needed to read messages.
 
 **Examples**:
 ```bash
-# Show current directory project (all sessions)
-cd /home/user/project
-.show
-
 # Show session with conversation content (default)
-.show session_id::abc123
+.session.show session_id::abc123
 
 # Show session in different project
-.show session_id::abc123 project::/home/user/project
+.session.show session_id::abc123 project::/home/user/project
 
 # Metadata only (old behavior)
-.show session_id::abc123 show_metadata::1
+.session.show session_id::abc123 show_metadata::1
 
 # Show token usage alongside metadata
-.show session_id::abc123 show_metadata::1 show_tokens::1
+.session.show session_id::abc123 show_metadata::1 show_tokens::1
 ```
 
 **Content Format**:
 ```text
-Session: feed0002... (2893 entries)
+Session: feed0002... · 2893 entries
 Path: /home/user/.claude/projects/-home-user-project/feed0002-....jsonl
 Agent Session: false
 Total Entries: 2893
@@ -209,10 +154,10 @@ Assistant Entries: 1446
 First Entry: 2025-12-01T08:15:23.000Z
 Last Entry: 2025-12-02T09:57:00.000Z
 
-[2025-12-02 09:57] User:
+2025-12-02 09:57 · User:
 last 3 biig tasks solved in this context?
 
-[2025-12-02 09:57] Assistant:
+2025-12-02 09:57 · Assistant:
 I'll analyze the recent conversation history...
 
 **Recent Major Tasks Completed:**
@@ -221,7 +166,7 @@ I'll analyze the recent conversation history...
 3. **Test Suite Fixes**
 ```
 
-### .count
+### .storage.count
 
 Fast counting operations (projects, sessions, entries).
 
@@ -234,12 +179,12 @@ Fast counting operations (projects, sessions, entries).
 
 **Examples**:
 ```bash
-.count target::projects
-.count target::sessions project::-home-user-pro
-.count target::entries session::abc123
+.storage.count target::projects
+.storage.count target::sessions project::-home-user-pro
+.storage.count target::entries session::abc123
 ```
 
-### .search
+### .session.search
 
 Search session content for query string.
 
@@ -254,12 +199,12 @@ Search session content for query string.
 
 **Examples**:
 ```bash
-.search query::error
-.search query::"session management" case_sensitive::1
-.search query::implement project::-home-user-pro
+.session.search query::error
+.session.search query::"session management" case_sensitive::1
+.session.search query::implement project::-home-user-pro
 ```
 
-### .export
+### .session.export
 
 Export session to file (markdown, JSON, or text).
 
@@ -278,20 +223,20 @@ Export session to file (markdown, JSON, or text).
 
 **Examples**:
 ```bash
-.export session_id::-default_topic output::conversation.md
-.export session_id::abc123 format::json output::session.json
-.export session_id::xyz789 format::text output::transcript.txt project::-home-user-pro
+.session.export session_id::-default_topic output::conversation.md
+.session.export session_id::abc123 format::json output::session.json
+.session.export session_id::xyz789 format::text output::transcript.txt project::-home-user-pro
 ```
 
 **Note**: Sessions may contain non-conversation metadata entries (queue-operation, summary) which are automatically skipped during export. Only conversation entries (user/assistant messages) are included in the exported output.
 
-### .projects
+### .project.list
 
 Scoped project list with per-project session aggregation.
 
 **Parameters**:
 - `scope::local|relevant|under|global|around` (optional, default: around) - Project discovery scope
-- `path::{value}` (optional, default: current directory) - Base path for scope resolution
+- `path::{value}` (optional, default: current directory) - Base path for scope resolution; accepts `.`, `..`, `~`, `~/subdir`, relative and absolute paths
 - `filter::{text}` (optional) - Filter resolved projects by decoded path substring (case-insensitive)
 - `type::uuid|path|all` (optional) - Project naming filter
 - `detail::projects|sessions` (optional, default: projects) - One line per project, or every session listed
@@ -309,18 +254,20 @@ Scoped project list with per-project session aggregation.
 
 **Examples**:
 ```bash
-.projects                                   # Around the current directory
-.projects scope::global show_tree::1        # Every project, nested by directory
-.projects detail::sessions since_days::7    # Sessions touched in the last week
-.projects scope::global live::1             # Only projects with a process attached
-.projects ids::1 project::-home-user-pro    # Conversation IDs, one per line
+.project.list                                   # Around the current directory
+.project.list scope::global show_tree::1        # Every project, nested by directory
+.project.list detail::sessions since_days::7    # Sessions touched in the last week
+.project.list scope::global live::1             # Only projects with a process attached
+.project.list ids::1 project::-home-user-pro    # Conversation IDs, one per line
+.project.list scope::global filter::assistant   # Projects whose path contains "assistant"
+.project.list detail::sessions agent::1         # Agent sessions only
 ```
 
 **Note**: `live::` infers attachment from the process table and `history.jsonl` — it
 can only report positives. A blank `STATUS` column means nothing was detected, which
 is not the same as nothing running. See `docs/algorithm/002_session_liveness.md`.
 
-### .project.path
+### .project.locate
 
 Compute the Claude storage path for a project directory. Pure computation — the
 path need not exist.
@@ -331,9 +278,9 @@ path need not exist.
 
 **Examples**:
 ```bash
-.project.path
-.project.path path::/home/user/pro/app
-.project.path topic::review
+.project.locate
+.project.locate path::/home/user/pro/app
+.project.locate topic::review
 ```
 
 ### .project.exists
@@ -352,7 +299,7 @@ Check whether a project directory has existing conversation history.
 if clg .project.exists path::/home/user/pro/app; then echo "has history"; fi
 ```
 
-### .session.dir
+### .session_dir.locate
 
 Compute the session working directory path. Does not create it.
 
@@ -362,11 +309,11 @@ Compute the session working directory path. Does not create it.
 
 **Examples**:
 ```bash
-.session.dir
-.session.dir path::/home/user/pro/app topic::review
+.session_dir.locate
+.session_dir.locate path::/home/user/pro/app topic::review
 ```
 
-### .session.ensure
+### .session_dir.ensure
 
 Ensure the session directory exists and report whether to resume or start fresh.
 
@@ -377,11 +324,11 @@ Ensure the session directory exists and report whether to resume or start fresh.
 
 **Examples**:
 ```bash
-.session.ensure
-.session.ensure topic::review strategy::fresh
+.session_dir.ensure
+.session_dir.ensure topic::review strategy::fresh
 ```
 
-### .session.path
+### .session.locate
 
 Print the absolute session `.jsonl` file path for a directory.
 
@@ -402,12 +349,12 @@ to `clr topics --file NAME`.
 
 **Examples**:
 ```bash
-.session.path
-.session.path session::bff63952-8a23-4794-ad56-3a8e4fc4e9a9
-.session.path topic::review
+.session.locate
+.session.locate session::bff63952-8a23-4794-ad56-3a8e4fc4e9a9
+.session.locate topic::review
 ```
 
-### .tail
+### .session.tail
 
 Print the last N conversation turns of the current directory's session.
 
@@ -420,12 +367,12 @@ Print the last N conversation turns of the current directory's session.
 
 **Examples**:
 ```bash
-.tail
-.tail last::20 full::1
-.tail compact::1 last::0
+.session.tail
+.session.tail last::20 full::1
+.session.tail compact::1 last::0
 ```
 
-### .usage
+### .usage.list
 
 Per-session usage table: turns, token totals, wall-clock duration, and working
 directory, most recent first.
@@ -438,12 +385,12 @@ directory, most recent first.
 
 **Examples**:
 ```bash
-.usage
-.usage scope::global limit::20
-.usage scope::under depth::0
+.usage.list
+.usage.list scope::global limit::20
+.usage.list scope::under depth::0
 ```
 
-### .rollup
+### .usage.aggregate
 
 Token-usage rollup: group by session, project, model, or day; filter by model;
 sort by any column; project only the columns you want.
@@ -461,13 +408,13 @@ sort by any column; project only the columns you want.
 
 **Examples**:
 ```bash
-.rollup
-.rollup group::model sort::total order::desc
-.rollup group::day scope::global limit::30
-.rollup group::project columns::group,sessions,total,percent
+.usage.aggregate
+.usage.aggregate group::model sort::total order::desc
+.usage.aggregate group::day scope::global limit::30
+.usage.aggregate group::project columns::group,sessions,total,percent
 ```
 
-### .cost
+### .usage.price
 
 Per-conversation cost table: exact token counts, cache read/write split,
 compactions, max context, and estimated USD cost.
@@ -479,9 +426,9 @@ compactions, max context, and estimated USD cost.
 
 **Examples**:
 ```bash
-.cost
-.cost session_ids::bff63952,98da5af5
-.cost agents::0
+.usage.price
+.usage.price session_ids::bff63952,98da5af5
+.usage.price agents::0
 ```
 
 ## scripting integration
@@ -493,21 +440,21 @@ compactions, max context, and estimated USD cost.
 **Examples**:
 ```bash
 # Get project count
-PROJECT_COUNT=$(clg .count target::projects | grep -oP '\d+')
+PROJECT_COUNT=$(clg .storage.count target::projects | grep -oP '\d+')
 
 # Check if session exists
-if clg .show session_id::abc123 &>/dev/null; then
+if clg .session.show session_id::abc123 &>/dev/null; then
   echo "Session exists"
 fi
 
 # Export statistics
-clg .status show_tokens::1 > storage_stats.txt
+clg .storage.show show_tokens::1 > storage_stats.txt
 
 # Conversation IDs for a project, one per line
-clg .projects ids::1 project::-home-user-pro
+clg .project.list ids::1 project::-home-user-pro
 
 # Absolute path of the latest session file
-SESSION_FILE=$(clg .session.path)
+SESSION_FILE=$(clg .session.locate)
 ```
 
 ## library api
@@ -549,8 +496,8 @@ fn main() -> claude_storage_core::Result< () >
 
 **Command routines** (`src/cli/`):
 - `status_routine` - Global statistics aggregation
-- `list_routine` - Filtered listing
-- `show_routine` - Session detail display
+- `project_show_routine` - Project overview with the latest session's tail
+- `session_show_routine` - Session detail display
 - `count_routine` - Fast counting
 - `search_routine` - Content search
 - `export_routine` - Session export

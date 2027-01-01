@@ -13,7 +13,7 @@ Minimal plain-text transcript containing only human-readable conversation conten
 
 ### Trigger
 
-Activated by `format::text` on `.export`.
+Activated by `format::text` on `.session.export`.
 
 ### Structure
 
@@ -63,7 +63,7 @@ Only `ContentBlock::Text` variants are rendered for assistant entries. All other
 
 | # | Command | Role |
 |---|---------|------|
-| 6 | [`.export`](../command/06_export.md) | Activated when `format::text` is supplied |
+| 6 | [`.session.export`](../command/06_session_export.md) | Activated when `format::text` is supplied |
 
 ### Referenced User Stories
 

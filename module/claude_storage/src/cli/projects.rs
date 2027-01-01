@@ -1,4 +1,4 @@
-//! `.projects` command — session-first cross-project view with scope control.
+//! `.project.list` command — session-first cross-project view with scope control.
 //!
 //! Also houses shared family/conversation domain types. Scope/path
 //! resolution itself lives in `super::scope`.
@@ -423,7 +423,7 @@ fn validate_detail_level( detail_raw : Option< &str > ) -> core::result::Result<
   Ok( value )
 }
 
-// ─── .projects routine ─────────────────────────────────────────────────────
+// ─── .project.list routine ─────────────────────────────────────────────────
 
 /// List sessions with scope control (session-first view).
 ///

@@ -9,7 +9,7 @@
 
 Path argument. Semantics differ by command — see command sections for exact behavior.
 
-**Type:** [`StoragePath`](../type/10_storage_path.md) or [`PathSubstring`](../type/04_path_substring.md) depending on command
+**Type:** [`StoragePath`](../type/10_storage_path.md)
 
 **Fundamental Type:** String
 
@@ -17,99 +17,93 @@ Path argument. Semantics differ by command — see command sections for exact be
 
 **Default:** Command-dependent
 
-**Commands:** `.status`, `.list` (deprecated), `.projects`, `.count`, `.show`, `.search`, `.export`, `.project.path`, `.project.exists`, `.session.dir`, `.session.ensure`, `.tail`, `.usage`, `.rollup`, `.cost`, `.session.path` — registered.
+**Commands:** `.storage.show`, `.project.list`, `.storage.count`, `.session.show`, `.session.search`, `.session.export`, `.project.locate`, `.project.exists`, `.session_dir.locate`, `.session_dir.ensure`, `.session.tail`, `.usage.list`, `.usage.aggregate`, `.usage.price`, `.session.locate` — registered.
 
 **Per-command semantics:**
 
 | Command | Type | Default | Semantics |
 |---------|------|---------|-----------|
-| `.status` | StoragePath | `~/.claude/` | Storage root override |
-| `.list` (deprecated) | PathSubstring | — | Filter projects by path substring (case-insensitive); this role moved to `.projects`' new [`filter::`](29_filter.md) parameter — NOT to `.projects`' own `path::` below, which keeps its distinct StoragePath meaning |
-| `.projects` | StoragePath | cwd | Scope anchor path (implemented) |
-| `.count` | String | `~/.claude/` | Storage root override — not a scope anchor; `.count` narrows via `scope::` alone (no `path::` anchor role) |
-| `.search` | StoragePath | cwd | Scope anchor path for `scope::`-resolved project search when `project::` is absent (implemented) |
-| `.show` | StoragePath | cwd | Scope anchor path for `scope::`-resolved session lookup when `session_id::` is given without `project::` (implemented) |
-| `.export` | StoragePath | cwd | Scope anchor path for `scope::`-resolved source-session lookup when `project::` is absent (implemented) |
-| `.project.path` | StoragePath | cwd | Directory to compute storage path for |
+| `.storage.show` | StoragePath | `~/.claude/` | Storage root override |
+| `.project.list` | StoragePath | cwd | Scope anchor path (implemented) |
+| `.storage.count` | String | `~/.claude/` | Storage root override — not a scope anchor; `.storage.count` narrows via `scope::` alone (no `path::` anchor role) |
+| `.session.search` | StoragePath | cwd | Scope anchor path for `scope::`-resolved project search when `project::` is absent (implemented) |
+| `.session.show` | StoragePath | cwd | Scope anchor path for `scope::`-resolved session lookup when `project::` is absent (implemented) |
+| `.session.export` | StoragePath | cwd | Scope anchor path for `scope::`-resolved source-session lookup when `project::` is absent (implemented) |
+| `.project.locate` | StoragePath | cwd | Directory to compute storage path for |
 | `.project.exists` | StoragePath | cwd | Directory to check for history |
-| `.session.dir` | StoragePath | cwd | Base directory |
-| `.session.ensure` | StoragePath | cwd | Base directory |
-| `.tail` | StoragePath | cwd | Directory to resolve project from |
-| `.usage` | StoragePath | cwd | Scope anchor path (implemented) |
-| `.rollup` | StoragePath | cwd | Scope anchor path — identical role to `.usage` (implemented) |
-| `.cost` | StoragePath | cwd | Project selector for default conversation resolution when `session_ids::` is omitted — not a scope anchor (implemented) |
-| `.session.path` | StoragePath | cwd | Base directory whose storage holds the session file (canonicalized before encoding) |
+| `.session_dir.locate` | StoragePath | cwd | Base directory |
+| `.session_dir.ensure` | StoragePath | cwd | Base directory |
+| `.session.tail` | StoragePath | cwd | Directory to resolve project from |
+| `.usage.list` | StoragePath | cwd | Scope anchor path (implemented) |
+| `.usage.aggregate` | StoragePath | cwd | Scope anchor path — identical role to `.usage.list` (implemented) |
+| `.usage.price` | StoragePath | cwd | Project selector for default conversation resolution when `session_ids::` is omitted — not a scope anchor (implemented) |
+| `.session.locate` | StoragePath | cwd | Base directory whose storage holds the session file (canonicalized before encoding) |
 
-**Purpose:** Provides a path context appropriate to each command. In `.project.exists`, `.project.path`, `.session.dir`, `.session.ensure`, and `.session.path`, it is a filesystem path to process. In `.list` (deprecated), it was a substring filter on project paths — that role is now `.projects`' [`filter::`](29_filter.md). In `.status` and `.count`, it overrides the storage root entirely. In `.projects`, `.search`, `.show`, `.export`, [`.usage`](../command/13_usage.md), and [`.rollup`](../command/14_rollup.md), it anchors the scope discovery when paired with `scope::` (all six implemented). In [`.cost`](../command/15_cost.md), it selects the project whose most recent session becomes the default conversation when `session_ids::` is omitted — a project-selector role like `.tail`'s, not a scope anchor (`.cost` registers no `scope::`).
+**Purpose:** Provides a path context appropriate to each command. In `.project.exists`, `.project.locate`, `.session_dir.locate`, `.session_dir.ensure`, and `.session.locate`, it is a filesystem path to process. Path-substring filtering of projects is a separate parameter, `.project.list`'s [`filter::`](29_filter.md). In `.storage.show` and `.storage.count`, it overrides the storage root entirely. In `.project.list`, `.session.search`, `.session.show`, `.session.export`, [`.usage.list`](../command/13_usage_list.md), and [`.usage.aggregate`](../command/14_usage_aggregate.md), it anchors the scope discovery when paired with `scope::` (all six implemented). In [`.usage.price`](../command/15_usage_price.md), it selects the project whose most recent session becomes the default conversation when `session_ids::` is omitted — a project-selector role like `.session.tail`'s, not a scope anchor (`.usage.price` registers no `scope::`).
 
 **Examples:**
 ```bash
-# .status: storage root override
-.status path::~/.claude/
-
-# .list (deprecated): path substring filter — use .projects filter:: instead
-.list path::assistant          # Matches all projects with "assistant" in path
+# .storage.show: storage root override
+.storage.show path::~/.claude/
 
 # .project.exists: directory check
 .project.exists path::/home/user/project
 
-# .project.path: storage path computation
-.project.path path::/home/user/project
+# .project.locate: storage path computation
+.project.locate path::/home/user/project
 
-# .session.dir / .session.ensure: base directory (cwd when omitted)
-.session.dir path::/home/user/project
-.session.ensure path::/home/user/project
+# .session_dir.locate / .session_dir.ensure: base directory (cwd when omitted)
+.session_dir.locate path::/home/user/project
+.session_dir.ensure path::/home/user/project
 
-# .projects: scope anchor (one of four commands implementing this role)
-.projects scope::under path::/home/alice/projects
+# .project.list: scope anchor (one of six commands implementing this role)
+.project.list scope::under path::/home/alice/projects
 
-# .search / .show / .export: scope anchor for scope::-resolved lookups
-.search query::error scope::under path::/home/alice/projects
-.show session_id::abc123 scope::under path::/home/alice/projects
-.export session_id::abc123 output::out.md scope::under path::/home/alice/projects
+# .session.search / .session.show / .session.export: scope anchor for scope::-resolved lookups
+.session.search query::error scope::under path::/home/alice/projects
+.session.show session_id::abc123 scope::under path::/home/alice/projects
+.session.export session_id::abc123 output::out.md scope::under path::/home/alice/projects
 
-# .count: storage root override (not a scope anchor — .count narrows via scope:: alone)
-.count path::/alt/storage/root
+# .storage.count: storage root override (not a scope anchor — .storage.count narrows via scope:: alone)
+.storage.count path::/alt/storage/root
 
-# .tail: directory to resolve project from
-.tail path::/home/alice/projects/my-app
+# .session.tail: directory to resolve project from
+.session.tail path::/home/alice/projects/my-app
 
-# .rollup: scope anchor, identical role to .usage
-.rollup scope::under path::/home/alice/projects
+# .usage.aggregate: scope anchor, identical role to .usage.list
+.usage.aggregate scope::under path::/home/alice/projects
 ```
 
-**Group (scope anchor context):** [Scope Configuration](../param_group/05_scope_configuration.md) — `path::` acts as the scope anchor paired with `scope::` in `.projects`, `.search`, `.show`, `.export`, [`.usage`](../command/13_usage.md), and [`.rollup`](../command/14_rollup.md) (all implemented). `.count` is a Partial member of this group via `scope::` alone — its own `path::` keeps a separate storage-root-override role, not the anchor role. `path::`'s role in `.status`, `.list` (deprecated), `.project.exists`, `.project.path`, `.session.dir`, and `.session.ensure` is independent and not part of this group.
+**Group (scope anchor context):** [Scope Configuration](../param_group/05_scope_configuration.md) — `path::` acts as the scope anchor paired with `scope::` in `.project.list`, `.session.search`, `.session.show`, `.session.export`, [`.usage.list`](../command/13_usage_list.md), and [`.usage.aggregate`](../command/14_usage_aggregate.md) (all implemented). `.storage.count` is a Partial member of this group via `scope::` alone — its own `path::` keeps a separate storage-root-override role, not the anchor role. `path::`'s role in `.storage.show`, `.project.exists`, `.project.locate`, `.session_dir.locate`, and `.session_dir.ensure` is independent and not part of this group.
 
 ### Referenced Type
 | Type | Kind | Fundamental | Key Constraint |
 |------|------|-------------|----------------|
 | [`StoragePath`](../type/10_storage_path.md) | String (filesystem path) | String | Filesystem path; `~` expansion supported |
-| [`PathSubstring`](../type/04_path_substring.md) | String | String | Historical: in `.list` (deprecated) only. Current substring-filter role lives on `.projects`' [`filter::`](29_filter.md), a distinct parameter — not `path::`. |
 
 ### Referenced Parameter Groups
 | # | Group | Membership | Co-members |
 |---|-------|------------|------------|
-| 5 | [Scope Configuration](../param_group/05_scope_configuration.md) | Partial — anchor role implemented via `.projects`, `.search`, `.show`, `.export`, `.usage`, `.rollup` | `scope::` |
+| 5 | [Scope Configuration](../param_group/05_scope_configuration.md) | Partial — anchor role implemented via `.project.list`, `.session.search`, `.session.show`, `.session.export`, `.usage.list`, `.usage.aggregate` | `scope::` |
 
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 1 | [`.status`](../command/01_status.md) | `~/.claude/` | Storage root override |
-| 2 | [`.list`](../command/02_list.md) (deprecated) | — | Historical PathSubstring role; superseded by `.projects`' [`filter::`](29_filter.md) |
-| 3 | [`.show`](../command/03_show.md) | cwd | Scope anchor path — implemented |
-| 4 | [`.count`](../command/04_count.md) | `~/.claude/` | Storage root override, not a scope anchor — `.count` narrows via `scope::` alone |
-| 5 | [`.search`](../command/05_search.md) | cwd | Scope anchor path — implemented |
-| 6 | [`.export`](../command/06_export.md) | cwd | Scope anchor path — implemented |
-| 7 | [`.projects`](../command/07_projects.md) | cwd | Scope anchor path — implemented |
-| 8 | [`.project.path`](../command/08_project_path.md) | cwd | Directory to compute storage path for |
+| 1 | [`.storage.show`](../command/01_storage_show.md) | `~/.claude/` | Storage root override |
+| 4 | [`.storage.count`](../command/04_storage_count.md) | `~/.claude/` | Storage root override, not a scope anchor — `.storage.count` narrows via `scope::` alone |
+| 5 | [`.session.search`](../command/05_session_search.md) | cwd | Scope anchor path — implemented |
+| 6 | [`.session.export`](../command/06_session_export.md) | cwd | Scope anchor path — implemented |
+| 7 | [`.project.list`](../command/07_project_list.md) | cwd | Scope anchor path — implemented |
+| 8 | [`.project.locate`](../command/08_project_locate.md) | cwd | Directory to compute storage path for |
 | 9 | [`.project.exists`](../command/09_project_exists.md) | cwd | Directory to check for history |
-| 10 | [`.session.dir`](../command/10_session_dir.md) | cwd | Base directory |
-| 11 | [`.session.ensure`](../command/11_session_ensure.md) | cwd | Base directory |
-| 12 | [`.tail`](../command/12_tail.md) | cwd | Directory to resolve project from |
-| 13 | [`.usage`](../command/13_usage.md) | cwd | Scope anchor path — implemented |
-| 14 | [`.rollup`](../command/14_rollup.md) | cwd | Scope anchor path — implemented |
-| 15 | [`.cost`](../command/15_cost.md) | cwd | Project selector for default conversation resolution (no `scope::` pairing) |
-| 16 | [`.session.path`](../command/16_session_path.md) | cwd | Base directory whose storage holds the session file |
+| 10 | [`.session_dir.locate`](../command/10_session_dir_locate.md) | cwd | Base directory |
+| 11 | [`.session_dir.ensure`](../command/11_session_dir_ensure.md) | cwd | Base directory |
+| 12 | [`.session.tail`](../command/12_session_tail.md) | cwd | Directory to resolve project from |
+| 13 | [`.usage.list`](../command/13_usage_list.md) | cwd | Scope anchor path — implemented |
+| 14 | [`.usage.aggregate`](../command/14_usage_aggregate.md) | cwd | Scope anchor path — implemented |
+| 15 | [`.usage.price`](../command/15_usage_price.md) | cwd | Project selector for default conversation resolution (no `scope::` pairing) |
+| 16 | [`.session.locate`](../command/16_session_locate.md) | cwd | Base directory whose storage holds the session file |
+| 17 | [`.session.show`](../command/17_session_show.md) | cwd | Scope anchor path — implemented |
 
 ### Referenced User Stories
 | # | User Story | Persona |

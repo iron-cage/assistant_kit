@@ -69,10 +69,11 @@ with value `"user"` or `"assistant"`. The `"role"` field exists but is nested in
 
 | # | Command | Context |
 |---|---------|---------|
-| 1 | [`.status`](../cli/command/01_status.md) | Entry counting requires correct type field |
-| 3 | [`.show`](../cli/command/03_show.md) | Entry display requires correct classification |
-| 4 | [`.count`](../cli/command/04_count.md) | `target::entries` depends on correct type field |
-| 5 | [`.search`](../cli/command/05_search.md) | Content search iterates over classified entries |
+| 1 | [`.storage.show`](../cli/command/01_storage_show.md) | Entry counting requires correct type field |
+| 3 | [`.project.show`](../cli/command/03_project_show.md) | Entry display requires correct classification |
+| 4 | [`.storage.count`](../cli/command/04_storage_count.md) | `target::entries` depends on correct type field |
+| 5 | [`.session.search`](../cli/command/05_session_search.md) | Content search iterates over classified entries |
+| 17 | [`.session.show`](../cli/command/17_session_show.md) | Entry display requires correct classification |
 
 ### Sources
 

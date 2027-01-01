@@ -1,10 +1,10 @@
-//! Bug fix tests for `.count` command issues (#003a, #003b, issue-017)
+//! Bug fix tests for `.storage.count` command issues (#003a, #003b, issue-017)
 //!
 //! ## Bug #003a: Default Behavior Mismatch
 //!
 //! - Location: `claude_storage/src/cli/mod.rs`
-//! - The `.count` command defaults to `target::projects` when called without parameters,
-//!   counting all projects globally instead of being context-aware like `.show`.
+//! - The `.storage.count` command defaults to `target::projects` when called without parameters,
+//!   counting all projects globally instead of being context-aware like `.project.show`.
 //! - Fix: When NO parameters and CWD is a project, count total entries in that project.
 //!
 //! ## Bug #003b: Hardcoded UUID Parsing
@@ -13,10 +13,10 @@
 //! - The `count_routine` hardcodes `ProjectId::uuid()` instead of `parse_project_parameter()`.
 //! - Fix: Use `parse_project_parameter()` for both UUID and path-based project parameters.
 //!
-//! ## issue-017: IO Error in Session Crashes `.count`
+//! ## issue-017: IO Error in Session Crashes `.storage.count`
 //!
 //! - Location: `claude_storage/src/cli/mod.rs` — context-aware entry counting loop
-//! - The context-aware `.count` loop used `?` to propagate `count_entries()` errors.
+//! - The context-aware `.storage.count` loop used `?` to propagate `count_entries()` errors.
 //!   Any session that raises an IO error (e.g., permission denied, filesystem error)
 //!   caused the entire command to fail rather than skipping that session.
 //! - Fix: Changed `?` to `match` + `eprintln!` warning, matching `project_stats()` behavior.
@@ -33,10 +33,10 @@ mod common;
 use std::fs;
 use tempfile::TempDir;
 
-/// Test Bug #003a: `.count` should be context-aware like `.show`.
+/// Test Bug #003a: `.storage.count` should be context-aware like `.project.show`.
 ///
 /// When called with NO parameters from within a project directory,
-/// `.count` should count entries in that project, not count all projects globally.
+/// `.storage.count` should count entries in that project, not count all projects globally.
 ///
 /// ## Root Cause
 ///
@@ -64,8 +64,8 @@ use tempfile::TempDir;
 ///
 /// ## Pitfall
 ///
-/// Related commands should have consistent default behaviors. If `.show` is
-/// context-aware (uses CWD), `.count` must be too — do not leave one global and
+/// Related commands should have consistent default behaviors. If `.project.show` is
+/// context-aware (uses CWD), `.storage.count` must be too — do not leave one global and
 /// one local.
 // test_kind: bug_reproducer(issue-003a)
 #[ test ]
@@ -83,18 +83,18 @@ fn test_count_default_behavior_context_aware()
   );
 
   let output = common::clg_cmd()
-    .args( [ ".count" ] )
+    .args( [ ".storage.count" ] )
     .current_dir( project_cwd.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .count" );
+    .expect( "failed to execute .storage.count" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
 
   assert!(
     output.status.success(),
-    ".count must succeed. stderr: {stderr}"
+    ".storage.count must succeed. stderr: {stderr}"
   );
 
   let count_str = stdout.trim();
@@ -103,13 +103,13 @@ fn test_count_default_behavior_context_aware()
   // Fixed: Now returns number of entries in current project (5)
   assert_eq!(
     count_str, "5",
-    "Expected .count (no params) to return 5 entries in current project, got: {count_str}"
+    "Expected .storage.count (no params) to return 5 entries in current project, got: {count_str}"
   );
 }
 
-/// Test Bug #003b: `.count` should handle path-based project parameters.
+/// Test Bug #003b: `.storage.count` should handle path-based project parameters.
 ///
-/// The `.count` command should use `parse_project_parameter()` to handle
+/// The `.storage.count` command should use `parse_project_parameter()` to handle
 /// both UUID and path-based project parameters, not hardcode `ProjectId::uuid()`.
 ///
 /// ## Root Cause
@@ -170,20 +170,20 @@ fn test_count_with_path_project_parameter()
 
   let output = common::clg_cmd()
     .args( [
-      ".count",
+      ".storage.count",
       "target::sessions",
       &format!( "project::{}", project_path.path().display() ),
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .count" );
+    .expect( "failed to execute .storage.count" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
 
   assert!(
     output.status.success(),
-    ".count should succeed with path parameter. stderr: {stderr}"
+    ".storage.count should succeed with path parameter. stderr: {stderr}"
   );
 
   assert_eq!(
@@ -192,7 +192,7 @@ fn test_count_with_path_project_parameter()
   );
 }
 
-/// Test `.count` skips unreadable sessions instead of failing (Bug Reproducer: issue-017)
+/// Test `.storage.count` skips unreadable sessions instead of failing (Bug Reproducer: issue-017)
 ///
 /// ## Root Cause
 ///
@@ -254,11 +254,11 @@ fn test_count_skips_unreadable_sessions()
   ).unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".count" ] )
+    .args( [ ".storage.count" ] )
     .current_dir( project_cwd.path() )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .count" );
+    .expect( "failed to execute .storage.count" );
 
   // Restore permissions so TempDir cleanup succeeds
   fs::set_permissions(
@@ -271,7 +271,7 @@ fn test_count_skips_unreadable_sessions()
 
   assert!(
     output.status.success(),
-    ".count must succeed even with unreadable sessions. stderr: {stderr}"
+    ".storage.count must succeed even with unreadable sessions. stderr: {stderr}"
   );
 
   assert_eq!(
@@ -285,7 +285,7 @@ fn test_count_skips_unreadable_sessions()
   );
 }
 
-/// Verification test: `.count` with explicit `target::projects` should still work.
+/// Verification test: `.storage.count` with explicit `target::projects` should still work.
 ///
 /// After fixing Bug #003a to make the default context-aware, the explicit
 /// `target::projects` should still count all projects globally.
@@ -330,17 +330,17 @@ fn test_count_explicit_target_projects()
   common::write_test_session( storage.path(), "proj-beta", "s001", 1 );
 
   let output = common::clg_cmd()
-    .args( [ ".count", "target::projects" ] )
+    .args( [ ".storage.count", "target::projects" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .count" );
+    .expect( "failed to execute .storage.count" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
 
   assert!(
     output.status.success(),
-    ".count target::projects must succeed. stderr: {stderr}"
+    ".storage.count target::projects must succeed. stderr: {stderr}"
   );
 
   assert_eq!(
@@ -349,7 +349,7 @@ fn test_count_explicit_target_projects()
   );
 }
 
-/// Test `.count ```target::entries``` ```session::existing```-id` succeeds
+/// Test `.storage.count ```target::entries``` ```session::existing```-id` succeeds
 ///
 /// Verifies that providing a valid `session` filter with `target::entries`
 /// counts only entries in that specific session.
@@ -364,21 +364,21 @@ fn test_count_entries_with_session_filter()
 
   let output = common::clg_cmd()
     .args( [
-      ".count",
+      ".storage.count",
       "target::entries",
       "session::target-session-aaa",
       "project::count-sess-proj",
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .count" );
+    .expect( "failed to execute .storage.count" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
 
   assert!(
     output.status.success(),
-    ".count with session filter should succeed. stderr: {stderr}"
+    ".storage.count with session filter should succeed. stderr: {stderr}"
   );
 
   assert_eq!(
@@ -387,7 +387,7 @@ fn test_count_entries_with_session_filter()
   );
 }
 
-/// Test `.count ```target::entries``` session::` (empty) fails — framework parse error
+/// Test `.storage.count ```target::entries``` session::` (empty) fails — framework parse error
 ///
 /// The framework rejects `session::` (empty String parameter value) with a
 /// parse error before the command reaches application code.
@@ -397,10 +397,10 @@ fn test_count_entries_session_empty()
   let storage = TempDir::new().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".count", "target::entries", "session::", "project::some-proj" ] )
+    .args( [ ".storage.count", "target::entries", "session::", "project::some-proj" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .count" );
+    .expect( "failed to execute .storage.count" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
   let stdout = String::from_utf8_lossy( &output.stdout );
@@ -418,7 +418,7 @@ fn test_count_entries_session_empty()
   );
 }
 
-/// Test `.count ```target::entrie```s` with partial UUID session ID (issue-019)
+/// Test `.storage.count ```target::entrie```s` with partial UUID session ID (issue-019)
 ///
 /// ## Root Cause
 ///
@@ -452,8 +452,8 @@ fn test_count_entries_session_empty()
 ///
 /// ## Pitfall
 ///
-/// Partial UUID support must be applied uniformly. If `.show` accepts 8-char
-/// prefixes but `.count` requires the full UUID, users who discover the shortcut
+/// Partial UUID support must be applied uniformly. If `.session.show` accepts 8-char
+/// prefixes but `.storage.count` requires the full UUID, users who discover the shortcut
 /// in one command waste time debugging why the same shortcut fails elsewhere.
 // test_kind: bug_reproducer(issue-019)
 #[ test ]
@@ -467,24 +467,24 @@ fn test_count_entries_partial_uuid_match()
   common::write_test_session( storage.path(), "count-partial-proj", session_uuid, 3 );
 
   // Bug: using 8-char prefix returns "Session not found: feed0002"
-  // Fixed: returns "3" (prefix match, consistent with .show and .export)
+  // Fixed: returns "3" (prefix match, consistent with .session.show and .session.export)
   let output = common::clg_cmd()
     .args( [
-      ".count",
+      ".storage.count",
       "target::entries",
       "project::count-partial-proj",
       &format!( "session::{session_prefix}" ),
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .count" );
+    .expect( "failed to execute .storage.count" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
 
   assert!(
     output.status.success(),
-    ".count target::entries with partial UUID must succeed. stderr: {stderr}"
+    ".storage.count target::entries with partial UUID must succeed. stderr: {stderr}"
   );
 
   assert_eq!(
@@ -493,11 +493,11 @@ fn test_count_entries_partial_uuid_match()
   );
 }
 
-/// Test `.count ```target::invali```d` exits 1 (argument error)
+/// Test `.storage.count ```target::invali```d` exits 1 (argument error)
 ///
 /// ## Purpose
 ///
-/// Verifies that `.count` rejects an unrecognised `target::` value with exit
+/// Verifies that `.storage.count` rejects an unrecognised `target::` value with exit
 /// code 1 and an error message, per the Exit Code table in commands.md
 /// (`1` = argument error).
 ///
@@ -516,10 +516,10 @@ fn test_count_invalid_target_exits_1()
   let storage = TempDir::new().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".count", "target::invalid" ] )
+    .args( [ ".storage.count", "target::invalid" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .count" );
+    .expect( "failed to execute .storage.count" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
   let stdout = String::from_utf8_lossy( &output.stdout );
@@ -527,13 +527,13 @@ fn test_count_invalid_target_exits_1()
 
   assert!(
     !output.status.success(),
-    ".count with invalid target must fail. Got: {combined}"
+    ".storage.count with invalid target must fail. Got: {combined}"
   );
 
   assert_eq!(
     output.status.code(),
     Some( 1 ),
-    ".count with invalid target must exit 1. Code: {:?}, output: {combined}",
+    ".storage.count with invalid target must exit 1. Code: {:?}, output: {combined}",
     output.status.code()
   );
 }

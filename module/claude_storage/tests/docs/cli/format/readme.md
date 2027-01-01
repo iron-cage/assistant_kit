@@ -5,10 +5,10 @@ Mirror of [format/](../../../../docs/cli/format/readme.md).
 
 ### Scope
 
-- **Purpose**: Verify that `.export` output conforms to each format's structural and content specification.
+- **Purpose**: Verify that `.session.export` output conforms to each format's structural and content specification.
 - **Responsibility**: FM-N format verification test plans per export format.
 - **In Scope**: All 3 export formats (markdown, json, text), output structure, content block handling.
-- **Out of Scope**: Export parameter edge cases (→ `param/05_format.md`), command integration (→ `command/06_export.md`).
+- **Out of Scope**: Export parameter edge cases (→ `param/05_format.md`), command integration (→ `command/06_session_export.md`).
 
 ### Responsibility Table
 
@@ -37,5 +37,5 @@ Mirror of [format/](../../../../docs/cli/format/readme.md).
 ### Related Documentation
 
 - [format/](../../../../docs/cli/format/readme.md) — Source format specifications
-- [command/06_export.md](../command/06_export.md) — Export command integration tests
+- [command/06_session_export.md](../command/06_session_export.md) — Export command integration tests
 - [param/05_format.md](../param/05_format.md) — `format::` parameter edge cases

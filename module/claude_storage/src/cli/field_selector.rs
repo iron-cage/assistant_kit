@@ -1,5 +1,6 @@
-//! `FieldSelector` — attribute-projection selector for `.show`'s and `.tail`'s
-//! `fields::` parameter, plus the shared per-entry rendering it drives.
+//! `FieldSelector` — attribute-projection selector for the `fields::` parameter of
+//! `.project.show`, `.session.show`, and `.session.tail`, plus the shared per-entry
+//! rendering it drives.
 //!
 //! See `docs/cli/type/15_field_selector.md` for the canonical spec this
 //! implementation follows byte-exact (constants, constraints, error strings).
@@ -85,9 +86,9 @@ impl FieldSelector
 /// Render one entry as an explicit field-by-field block — one
 /// `field · value` line per requested attribute, in request order — instead
 /// of chat-log formatting. `pos` is the entry's 1-based display position
-/// within the caller's in-scope set (e.g. survives `.show`'s `index::`
+/// within the caller's in-scope set (e.g. survives `.session.show`'s `index::`
 /// narrowing, or is the entry's true global session position when called
-/// from `.tail`'s per-turn rendering). See `docs/cli/type/15_field_selector.md`.
+/// from `.session.tail`'s per-turn rendering). See `docs/cli/type/15_field_selector.md`.
 #[ inline ]
 #[ must_use ]
 pub fn format_entry_fields( pos : usize, entry : &claude_storage_core::Entry, selector : &FieldSelector ) -> String

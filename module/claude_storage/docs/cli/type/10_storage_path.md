@@ -12,8 +12,8 @@
 **Fundamental Type:** Wrapper around string (filesystem path)
 
 **Constants:**
-- DEFAULT_ROOT = `~/.claude/` (for `.status`)
-- DEFAULT_CWD = current working directory (for `.project.exists`, `.projects`)
+- DEFAULT_ROOT = `~/.claude/` (for `.storage.show`)
+- DEFAULT_CWD = current working directory (for `.project.exists`, `.project.list`)
 
 **Constraints:**
 - Non-empty string
@@ -35,29 +35,31 @@ Validate and normalize path:
 - `expanded() -> string` — Returns path with `~` expanded
 - `exists() -> boolean` — True when path exists on filesystem
 
-**Commands:** `.status`, `.show`, `.count`, `.search`, `.projects`, `.usage`, `.project.path`, `.project.exists`, `.session.dir`, `.session.ensure` (via `path::`); `.export` (via both `output::` and `path::`)
+**Commands:** `.storage.show`, `.session.show`, `.storage.count`, `.session.search`, `.project.list`, `.project.locate`, `.project.exists`, `.session_dir.locate`, `.session_dir.ensure`, `.session.tail`, `.usage.list`, `.usage.aggregate`, `.usage.price`, `.session.locate` (via `path::`); `.session.export` (via both `output::` and `path::`)
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
-| 1 | [`.status`](../command/01_status.md) | `path::` |
-| 3 | [`.show`](../command/03_show.md) | `path::` |
-| 4 | [`.count`](../command/04_count.md) | `path::` |
-| 5 | [`.search`](../command/05_search.md) | `path::` |
-| 6 | [`.export`](../command/06_export.md) | `output::`, `path::` |
-| 7 | [`.projects`](../command/07_projects.md) | `path::` |
-| 8 | [`.project.path`](../command/08_project_path.md) | `path::` |
+| 1 | [`.storage.show`](../command/01_storage_show.md) | `path::` |
+| 4 | [`.storage.count`](../command/04_storage_count.md) | `path::` |
+| 5 | [`.session.search`](../command/05_session_search.md) | `path::` |
+| 6 | [`.session.export`](../command/06_session_export.md) | `output::`, `path::` |
+| 7 | [`.project.list`](../command/07_project_list.md) | `path::` |
+| 8 | [`.project.locate`](../command/08_project_locate.md) | `path::` |
 | 9 | [`.project.exists`](../command/09_project_exists.md) | `path::` |
-| 10 | [`.session.dir`](../command/10_session_dir.md) | `path::` |
-| 11 | [`.session.ensure`](../command/11_session_ensure.md) | `path::` |
-| 13 | [`.usage`](../command/13_usage.md) | `path::` |
-
-Not listed: `.list` (deprecated; its `path::` was [`PathSubstring`](../type/04_path_substring.md)-typed, not `StoragePath` — that substring role is now `.projects`' [`filter::`](../param/29_filter.md)).
+| 10 | [`.session_dir.locate`](../command/10_session_dir_locate.md) | `path::` |
+| 11 | [`.session_dir.ensure`](../command/11_session_dir_ensure.md) | `path::` |
+| 12 | [`.session.tail`](../command/12_session_tail.md) | `path::` |
+| 13 | [`.usage.list`](../command/13_usage_list.md) | `path::` |
+| 14 | [`.usage.aggregate`](../command/14_usage_aggregate.md) | `path::` |
+| 15 | [`.usage.price`](../command/15_usage_price.md) | `path::` |
+| 16 | [`.session.locate`](../command/16_session_locate.md) | `path::` |
+| 17 | [`.session.show`](../command/17_session_show.md) | `path::` |
 
 ### Referenced Parameters
 
 | # | Parameter | Commands |
 |---|-----------|----------|
 | 8 | [`output::`](../param/08_output.md) | 1 |
-| 9 | [`path::`](../param/09_path.md) | 11 |
+| 9 | [`path::`](../param/09_path.md) | 15 |

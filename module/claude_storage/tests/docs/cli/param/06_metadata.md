@@ -1,6 +1,6 @@
 # Parameter :: `show_metadata::`
 
-Edge case tests for the `show_metadata::` parameter. Tests validate boolean enforcement and content suppression in `.show`.
+Edge case tests for the `show_metadata::` parameter. Tests validate boolean enforcement and content suppression in `.session.show`.
 
 **Source:** [param/06_metadata.md](../../../../docs/cli/param/06_metadata.md)
 
@@ -32,9 +32,9 @@ Edge case tests for the `show_metadata::` parameter. Tests validate boolean enfo
 
 ### EC-1: Value 0 shows conversation content
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .show session_id::-default_topic show_metadata::0`
+- **When:** `clg .session.show session_id::-default_topic show_metadata::0`
 - **Then:** stdout contains conversation message content (user and assistant message text from the session).; conversation content present in output
 - **Exit:** 0
 - **Source:** [param/06_metadata.md](../../../../docs/cli/param/06_metadata.md)
@@ -43,9 +43,9 @@ Edge case tests for the `show_metadata::` parameter. Tests validate boolean enfo
 
 ### EC-2: Value 1 suppresses content, shows metadata
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .show session_id::-default_topic show_metadata::1`
+- **When:** `clg .session.show session_id::-default_topic show_metadata::1`
 - **Then:** stdout contains technical metadata fields (session ID, entry count, timestamps, token usage) without conversation message text.; metadata fields present, conversation content absent
 - **Exit:** 0
 - **Source:** [param/06_metadata.md](../../../../docs/cli/param/06_metadata.md)
@@ -54,9 +54,9 @@ Edge case tests for the `show_metadata::` parameter. Tests validate boolean enfo
 
 ### EC-3: Value "true" rejected
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** clean environment
-- **When:** `clg .show session_id::-default_topic show_metadata::true`
+- **When:** `clg .session.show session_id::-default_topic show_metadata::true`
 - **Then:** stderr contains an error indicating `metadata` must be 0 or 1.; error message indicating non-boolean value rejected
 - **Exit:** 1
 - **Source:** [param/06_metadata.md](../../../../docs/cli/param/06_metadata.md)
@@ -65,9 +65,9 @@ Edge case tests for the `show_metadata::` parameter. Tests validate boolean enfo
 
 ### EC-4: Omitted defaults to 0 (show content)
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .show session_id::-default_topic`
+- **When:** `clg .session.show session_id::-default_topic`
 - **Then:** stdout contains conversation message content, identical to running with explicit `show_metadata::0`.; conversation content shown (default applied)
 - **Exit:** 0
 - **Source:** [param/06_metadata.md](../../../../docs/cli/param/06_metadata.md)
@@ -76,9 +76,9 @@ Edge case tests for the `show_metadata::` parameter. Tests validate boolean enfo
 
 ### EC-5: show_metadata::1 output includes entry count
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .show session_id::-default_topic show_metadata::1`
+- **When:** `clg .session.show session_id::-default_topic show_metadata::1`
 - **Then:** stdout contains a field showing the number of entries in the session (e.g., `entries: 12` or similar).; entry count present in metadata output
 - **Exit:** 0
 - **Source:** [param/06_metadata.md](../../../../docs/cli/param/06_metadata.md)
@@ -87,9 +87,9 @@ Edge case tests for the `show_metadata::` parameter. Tests validate boolean enfo
 
 ### EC-6: show_metadata::1 output includes session timestamps
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .show session_id::-default_topic show_metadata::1`
+- **When:** `clg .session.show session_id::-default_topic show_metadata::1`
 - **Then:** stdout contains timestamp fields for the session's first and last entries (ISO 8601 format or similar).; timestamp fields present in metadata output
 - **Exit:** 0
 - **Source:** [param/06_metadata.md](../../../../docs/cli/param/06_metadata.md)

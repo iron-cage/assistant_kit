@@ -31,9 +31,9 @@ Edge case tests for the `show_stat::` parameter. Tests validate boolean acceptan
 
 ### EC-1: Value 0 accepted (default, no footer)
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .show show_stat::0`
+- **When:** `clg .session.show session_id::session-test show_stat::0`
 - **Then:** Session content displayed without statistics footer
 - **Exit:** 0
 - **Source:** [param/19_show_stat.md](../../../../docs/cli/param/19_show_stat.md)
@@ -42,9 +42,9 @@ Edge case tests for the `show_stat::` parameter. Tests validate boolean acceptan
 
 ### EC-2: Value 1 accepted (no-op, no footer)
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .show show_stat::1`
+- **When:** `clg .session.show session_id::session-test show_stat::1`
 - **Then:** Session content displayed identically to `show_stat::0` — no separate statistics footer (content mode's key:val attribute block already shows the equivalent fields unconditionally)
 - **Exit:** 0
 - **Source:** [param/19_show_stat.md](../../../../docs/cli/param/19_show_stat.md)
@@ -53,9 +53,9 @@ Edge case tests for the `show_stat::` parameter. Tests validate boolean acceptan
 
 ### EC-3: Non-boolean value rejected
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** clean environment
-- **When:** `clg .show show_stat::yes`
+- **When:** `clg .session.show session_id::session-test show_stat::yes`
 - **Then:** Error message indicating boolean expected (0 or 1)
 - **Exit:** 1
 - **Source:** [param/19_show_stat.md](../../../../docs/cli/param/19_show_stat.md)
@@ -64,9 +64,9 @@ Edge case tests for the `show_stat::` parameter. Tests validate boolean acceptan
 
 ### EC-4: Omitted uses default of 0
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .show`
+- **When:** `clg .session.show session_id::session-test`
 - **Then:** Session content displayed without statistics footer (same as show_stat::0)
 - **Exit:** 0
 - **Source:** [param/19_show_stat.md](../../../../docs/cli/param/19_show_stat.md)
@@ -75,9 +75,9 @@ Edge case tests for the `show_stat::` parameter. Tests validate boolean acceptan
 
 ### EC-5: No effect in metadata mode (metadata::1)
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .show show_stat::1 metadata::1`
+- **When:** `clg .session.show session_id::session-test show_stat::1 show_metadata::1`
 - **Then:** Metadata mode output (structured fields); statistics footer not appended
 - **Exit:** 0
 - **Source:** [param/19_show_stat.md](../../../../docs/cli/param/19_show_stat.md)
@@ -86,9 +86,9 @@ Edge case tests for the `show_stat::` parameter. Tests validate boolean acceptan
 
 ### EC-6: Combined with show_tokens::1
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .show show_stat::1 show_tokens::1`
+- **When:** `clg .session.show session_id::session-test show_stat::1 show_tokens::1`
 - **Then:** Output includes the token usage section; `show_stat::1` remains a no-op (no separate statistics footer)
 - **Exit:** 0
 - **Source:** [param/19_show_stat.md](../../../../docs/cli/param/19_show_stat.md)

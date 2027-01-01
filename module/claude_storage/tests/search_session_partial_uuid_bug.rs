@@ -1,4 +1,4 @@
-//! Bug reproducer: `.search session::` rejects partial UUID (issue-020)
+//! Bug reproducer: `.session.search session::` rejects partial UUID (issue-020)
 //!
 //! ## Root Cause
 //!
@@ -32,7 +32,7 @@
 //! ## Pitfall
 //!
 //! Partial UUID support must be applied uniformly across all commands.  If
-//! `.show` accepts 8-char prefixes but `.search` requires the full UUID,
+//! `.session.show` accepts 8-char prefixes but `.session.search` requires the full UUID,
 //! users who discover the shortcut in one command will waste time debugging
 //! why the identical input fails in another.
 
@@ -40,7 +40,7 @@ mod common;
 
 use tempfile::TempDir;
 
-/// Test `.search ``session::PREFI``X` finds matches using a partial UUID (issue-020)
+/// Test `.session.search ``session::PREFI``X` finds matches using a partial UUID (issue-020)
 ///
 /// ## Root Cause
 ///
@@ -87,21 +87,21 @@ fn test_search_session_partial_uuid_match()
   // Fixed: partial prefix matches the full UUID and returns search results
   let output = common::clg_cmd()
     .args( [
-      ".search",
+      ".session.search",
       "query::entry",
       "project::search-partial-proj",
       &format!( "session::{session_prefix}" ),
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .search" );
+    .expect( "failed to execute .session.search" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
 
   assert!(
     output.status.success(),
-    ".search with partial session UUID must succeed. stderr: {stderr}"
+    ".session.search with partial session UUID must succeed. stderr: {stderr}"
   );
 
   assert!(
@@ -145,21 +145,21 @@ fn test_search_session_full_uuid_still_works()
 
   let output = common::clg_cmd()
     .args( [
-      ".search",
+      ".session.search",
       "query::entry",
       "project::search-full-uuid-proj",
       &format!( "session::{session_uuid}" ),
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .search" );
+    .expect( "failed to execute .session.search" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
 
   assert!(
     output.status.success(),
-    ".search with full UUID must still succeed. stderr: {stderr}"
+    ".session.search with full UUID must still succeed. stderr: {stderr}"
   );
 
   assert!(

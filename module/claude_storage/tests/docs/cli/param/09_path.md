@@ -4,54 +4,51 @@ Edge case tests for the `path::` parameter. Tests validate semantics per-command
 
 **Source:** [param/09_path.md](../../../../docs/cli/param/09_path.md) | [type/10_storage_path.md](../../../../docs/cli/type/10_storage_path.md)
 
-> **Note:** `.list` is deprecated (see [`command/02_list.md`](../command/02_list.md)), superseded by [`.projects`](../command/07_projects.md). EC-5/EC-6 test `.list`'s `path::` acting as a path-substring filter — `.projects` has no equivalent path-substring-filter mechanism yet; its own `path::` keeps only the scope-anchor meaning already exercised by EC-1/EC-3/EC-7/EC-8 above.
+> **Note:** EC-5/EC-6 tested the removed `.list`'s `path::`, which acted as a path-substring filter. That role is now `.project.list`'s `filter::` (see [`29_filter.md`](29_filter.md)), a different parameter, so they were retired with `.list` and the IDs aren't reused. Every remaining case exercises `path::` as a path or scope anchor.
 
 ## Test Case Index
 
 | ID | Test Name | Category |
 |----|-----------|----------|
-| EC-1 | Absolute path accepted in .status | Type Validation |
-| EC-2 | ~ prefix expanded in .status | Path Expansion |
+| EC-1 | Absolute path accepted in .storage.show | Type Validation |
+| EC-2 | ~ prefix expanded in .storage.show | Path Expansion |
 | EC-3 | Relative path accepted in .project.exists | Type Validation |
 | EC-4 | Empty value rejected | Boundary Values |
-| EC-5 | Substring filter in .list matches case-insensitively | Semantics (.list) |
-| EC-6 | Substring filter in .list with no match returns empty list | Semantics (.list) |
-| EC-7 | Default in .exists resolves to cwd | Default |
-| EC-8 | Nonexistent path in .exists exits with code 1 (not error) | Semantics (.exists) |
+| EC-7 | Default in .project.exists resolves to cwd | Default |
+| EC-8 | Nonexistent path in .project.exists exits with code 1 (not error) | Semantics (.project.exists) |
 
 ## Test Coverage Summary
 
 - Type Validation: 2 tests (EC-1, EC-3)
 - Path Expansion: 1 test (EC-2)
 - Boundary Values: 1 test (EC-4)
-- Semantics (.list): 2 tests (EC-5, EC-6)
 - Default: 1 test (EC-7)
-- Semantics (.exists): 1 test (EC-8)
+- Semantics (.project.exists): 1 test (EC-8)
 
-**Total:** 8 edge cases
+**Total:** 6 edge cases
 
-**Behavioral Divergence Pair:** EC-1 (absolute path in .status) ↔ EC-2 (~ prefix in .status)
+**Behavioral Divergence Pair:** EC-1 (absolute path in .storage.show) ↔ EC-2 (~ prefix in .storage.show)
 
 ## Test Cases
 
 ---
 
-### EC-1: Absolute path accepted in .status
+### EC-1: Absolute path accepted in .storage.show
 
-- **Commands:** `.status`
+- **Commands:** `.storage.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .status path::/tmp/test-fixture`
+- **When:** `clg .storage.show path::/tmp/test-fixture`
 - **Then:** Status output reflecting the storage at `/tmp/test-fixture` (same as default in this setup).; status output references the given absolute path as storage root
 - **Exit:** 0
 - **Source:** [param/09_path.md](../../../../docs/cli/param/09_path.md)
 
 ---
 
-### EC-2: ~ prefix expanded in .status
+### EC-2: ~ prefix expanded in .storage.show
 
-- **Commands:** `.status`
+- **Commands:** `.storage.show`
 - **Given:** clean environment
-- **When:** `clg .status path::~/.claude/`
+- **When:** `clg .storage.show path::~/.claude/`
 - **Then:** Status output reflecting the storage at the expanded home path.; + `~` expanded correctly and storage at that path is reported
 - **Exit:** 0
 - **Source:** [param/09_path.md](../../../../docs/cli/param/09_path.md)
@@ -71,38 +68,16 @@ Edge case tests for the `path::` parameter. Tests validate semantics per-command
 
 ### EC-4: Empty value rejected
 
-- **Commands:** `.status`
+- **Commands:** `.storage.show`
 - **Given:** clean environment
-- **When:** `clg .status path::`
+- **When:** `clg .storage.show path::`
 - **Then:** `path must be non-empty`; + error message `path must be non-empty`
 - **Exit:** 1
 - **Source:** [param/09_path.md](../../../../docs/cli/param/09_path.md)
 
 ---
 
-### EC-5: Substring filter in .list matches case-insensitively
-
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list path::MYPROJECT`
-- **Then:** Projects whose paths contain `myproject` (case-insensitive) — same result as `path::myproject`.; + results match what lowercase `path::myproject` would return
-- **Exit:** 0
-- **Source:** [param/09_path.md](../../../../docs/cli/param/09_path.md)
-
----
-
-### EC-6: Substring filter in .list with no match returns empty list
-
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list path::zzznomatch999`
-- **Then:** Empty list or "no projects found" message; no error.; + empty result set (no projects match)
-- **Exit:** 0
-- **Source:** [param/09_path.md](../../../../docs/cli/param/09_path.md)
-
----
-
-### EC-7: Default in .exists resolves to cwd
+### EC-7: Default in .project.exists resolves to cwd
 
 - **Commands:** `.project.exists`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
@@ -113,7 +88,7 @@ Edge case tests for the `path::` parameter. Tests validate semantics per-command
 
 ---
 
-### EC-8: Nonexistent path in .exists exits with code 1 (not error)
+### EC-8: Nonexistent path in .project.exists exits with code 1 (not error)
 
 - **Commands:** `.project.exists`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`

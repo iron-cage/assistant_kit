@@ -1,6 +1,6 @@
 //! Session liveness — which conversations have a Claude Code process attached.
 //!
-//! `.projects` sorts by write recency, but recency is not liveness. A session
+//! `.project.list` sorts by write recency, but recency is not liveness. A session
 //! whose terminal sits open and idle can stay quiet for the better part of an
 //! hour, while a session that ended thirty seconds ago still looks freshest.
 //! Answering "is anything running right now, and is it mid-turn" needs signals
@@ -147,7 +147,7 @@ impl Liveness
 /// Which projects have Claude Code processes attached, and which of their
 /// conversations those processes are driving.
 ///
-/// Keys are display paths in the same `~/…` form `.projects` renders, produced
+/// Keys are display paths in the same `~/…` form `.project.list` renders, produced
 /// by the same encode-then-decode round trip the rows go through — so an
 /// ambiguous decode lands identically on both sides and always matches.
 #[ derive( Debug, Default ) ]
@@ -251,7 +251,7 @@ impl LivenessMap
 
 // ─── signal readers ────────────────────────────────────────────────────────
 
-/// Display-path key for an absolute path, matching how `.projects` builds rows.
+/// Display-path key for an absolute path, matching how `.project.list` builds rows.
 ///
 /// Encoding then decoding is deliberate rather than wasteful: rows carry a path
 /// that was already decoded out of a storage directory name, and that decode is

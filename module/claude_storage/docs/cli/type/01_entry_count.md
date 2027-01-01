@@ -41,17 +41,16 @@ Pseudocode:
 - `is_zero() -> boolean` — True when count is 0 (no minimum)
 - `exceeds(actual: integer) -> boolean` — True when actual count is below threshold
 
-**Commands:** `.list` (deprecated), `.projects`
+**Commands:** `.project.list`
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
-| 2 | [`.list`](../command/02_list.md) (deprecated) | `min_entries::` |
-| 7 | [`.projects`](../command/07_projects.md) | `min_entries::` |
+| 7 | [`.project.list`](../command/07_project_list.md) | `min_entries::` |
 
 ### Referenced Parameters
 
 | # | Parameter | Commands |
 |---|-----------|----------|
-| 7 | [`min_entries::`](../param/07_min_entries.md) | 2 |
+| 7 | [`min_entries::`](../param/07_min_entries.md) | 1 |

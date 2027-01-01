@@ -11,9 +11,9 @@
 
 **Pattern:** Direct session access by exact identifier
 
-**Purpose:** Identifies a specific session by its filename stem for single-session operations (display or export). When used without an accompanying `project::` parameter, `session_id::` triggers a global search across all projects — the first project containing a matching session is used.
+**Purpose:** Identifies a specific session by its filename stem for single-session operations (display or export). When used without an accompanying `project::` parameter, `session_id::` is looked up across the projects `scope::` resolves (default `local`: the current project and its topic variants) — the first project containing a matching session is used.
 
-**Used By:** `.show`, `.export` (2 commands total)
+**Used By:** `.session.show`, `.session.export` (2 commands total)
 
 **Semantic Coherence Test:**
 - "Does `session_id::` identify a specific session for direct access?" → YES
@@ -27,26 +27,26 @@
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `session_id::` | [`SessionId`](../type/09_session_id.md) | optional in `.show`, required in `.export` | Session filename stem (without `.jsonl`) |
+| `session_id::` | [`SessionId`](../type/09_session_id.md) | required in both `.session.show` and `.session.export` | Session filename stem (without `.jsonl`) |
 
 **Examples:**
 ```bash
-.show session_id::-default_topic
-.export session_id::-default_topic output::conversation.md
+.session.show session_id::-default_topic
+.session.export session_id::-default_topic output::conversation.md
 ```
 
 ### Referenced Commands
 
 | # | Command | Membership | Excluded Params |
 |---|---------|------------|-----------------|
-| 3 | [`.show`](../command/03_show.md) | Full | — |
-| 6 | [`.export`](../command/06_export.md) | Full | — |
+| 6 | [`.session.export`](../command/06_session_export.md) | Full | — |
+| 17 | [`.session.show`](../command/17_session_show.md) | Full | — |
 
 ### Referenced Parameters
 
 | # | Parameter | Type | Default | Role in Group |
 |---|-----------|------|---------|---------------|
-| 14 | [`session_id::`](../param/14_session_id.md) | [`SessionId`](../type/09_session_id.md) | unset | Direct session identifier |
+| 14 | [`session_id::`](../param/14_session_id.md) | [`SessionId`](../type/09_session_id.md) | — (required) | Direct session identifier |
 
 ### Referenced User Stories
 

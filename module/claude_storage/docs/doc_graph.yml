@@ -1,9 +1,9 @@
 meta:
   description: Cross-reference graph for all NNN-identified doc instances in claude_storage
-  node_count: 101
+  node_count: 100
   edge_count: 126
-  component_count: 26
-  generated: 2026-08-23
+  component_count: 25
+  generated: 2026-12-31
   derivation: "Nodes are every NNN-identified instance under feature/, operation/, algorithm/,
     invariant/ and cli/*/ (readme.md and procedure.md excluded). An edge a->b exists when a's
     text references b's file by a resolvable relative path AND at least one endpoint is a
@@ -71,68 +71,68 @@ nodes:
     entity: user_story
   # cli/command/ entity (16)
   - id: command/01
-    file: cli/command/01_status.md
-    label: Status
-    entity: command
-  - id: command/02
-    file: cli/command/02_list.md
-    label: List
+    file: cli/command/01_storage_show.md
+    label: Storage Show
     entity: command
   - id: command/03
-    file: cli/command/03_show.md
-    label: Show
+    file: cli/command/03_project_show.md
+    label: Project Show
     entity: command
   - id: command/04
-    file: cli/command/04_count.md
-    label: Count
+    file: cli/command/04_storage_count.md
+    label: Storage Count
     entity: command
   - id: command/05
-    file: cli/command/05_search.md
-    label: Search
+    file: cli/command/05_session_search.md
+    label: Session Search
     entity: command
   - id: command/06
-    file: cli/command/06_export.md
-    label: Export
+    file: cli/command/06_session_export.md
+    label: Session Export
     entity: command
   - id: command/07
-    file: cli/command/07_projects.md
-    label: Projects
+    file: cli/command/07_project_list.md
+    label: Project List
     entity: command
   - id: command/08
-    file: cli/command/08_project_path.md
-    label: Project Path
+    file: cli/command/08_project_locate.md
+    label: Project Locate
     entity: command
   - id: command/09
     file: cli/command/09_project_exists.md
     label: Project Exists
     entity: command
   - id: command/10
-    file: cli/command/10_session_dir.md
-    label: Session Dir
+    file: cli/command/10_session_dir_locate.md
+    label: Session Dir Locate
     entity: command
   - id: command/11
-    file: cli/command/11_session_ensure.md
-    label: Session Ensure
+    file: cli/command/11_session_dir_ensure.md
+    label: Session Dir Ensure
     entity: command
   - id: command/12
-    file: cli/command/12_tail.md
-    label: Tail
+    file: cli/command/12_session_tail.md
+    label: Session Tail
     entity: command
   - id: command/13
-    file: cli/command/13_usage.md
-    label: Usage
+    file: cli/command/13_usage_list.md
+    label: Usage List
     entity: command
   - id: command/14
-    file: cli/command/14_rollup.md
-    label: Rollup
+    file: cli/command/14_usage_aggregate.md
+    label: Usage Aggregate
     entity: command
   - id: command/15
-    file: cli/command/15_cost.md
-    label: Cost
+    file: cli/command/15_usage_price.md
+    label: Usage Price
     entity: command
   - id: command/16
-    file: cli/command/16_session_path.md
-    label: Session Path
+    file: cli/command/16_session_locate.md
+    label: Session Locate
+    entity: command
+  - id: command/17
+    file: cli/command/17_session_show.md
+    label: Session Show
     entity: command
   # cli/format/ entity (3)
   - id: format/01
@@ -147,7 +147,7 @@ nodes:
     file: cli/format/03_text.md
     label: Text
     entity: format
-  # cli/param/ entity (44)
+  # cli/param/ entity (43)
   - id: param/01
     file: cli/param/01_agent.md
     label: Agent
@@ -203,10 +203,6 @@ nodes:
   - id: param/14
     file: cli/param/14_session_id.md
     label: Session ID
-    entity: param
-  - id: param/15
-    file: cli/param/15_sessions.md
-    label: Show Sessions
     entity: param
   - id: param/16
     file: cli/param/16_target.md
@@ -473,16 +469,13 @@ edges:
     to: algorithm/001
     via: cross_references
   - from: invariant/002
-    to: command/02
-    via: cross_references
-  - from: invariant/002
-    to: command/03
-    via: cross_references
-  - from: invariant/002
     to: command/07
     via: cross_references
   - from: invariant/002
     to: command/15
+    via: cross_references
+  - from: invariant/002
+    to: command/17
     via: cross_references
   - from: invariant/003
     to: command/01
@@ -495,6 +488,9 @@ edges:
     via: cross_references
   - from: invariant/003
     to: command/05
+    via: cross_references
+  - from: invariant/003
+    to: command/17
     via: cross_references
   # from cli/user_story/
   - from: user_story/001
@@ -547,9 +543,6 @@ edges:
     via: cross_references
   - from: user_story/002
     to: user_story/006
-    via: cross_references
-  - from: user_story/002
-    to: command/02
     via: cross_references
   - from: user_story/002
     to: command/03
@@ -635,6 +628,9 @@ edges:
   - from: user_story/002
     to: param_group/05
     via: cross_references
+  - from: user_story/002
+    to: command/17
+    via: cross_references
   - from: user_story/003
     to: user_story/002
     via: cross_references
@@ -676,9 +672,6 @@ edges:
     via: cross_references
   - from: user_story/004
     to: command/01
-    via: cross_references
-  - from: user_story/004
-    to: command/02
     via: cross_references
   - from: user_story/004
     to: command/04
@@ -806,6 +799,9 @@ edges:
   - from: pitfall/03
     to: type/15
     via: cross_references
+  - from: pitfall/03
+    to: command/17
+    via: cross_references
   - from: pitfall/04
     to: pitfall/01
     via: cross_references
@@ -836,7 +832,6 @@ components:
       - user_story/005
       - user_story/006
       - command/01
-      - command/02
       - command/03
       - command/04
       - command/05
@@ -851,6 +846,7 @@ components:
       - command/14
       - command/15
       - command/16
+      - command/17
       - format/01
       - format/02
       - format/03
@@ -899,150 +895,144 @@ components:
       - pitfall/03
       - pitfall/04
   - id: 2
-    label: "CLI Param: Show Sessions (no inter-entity cross-references yet)"
-    size: 1
-    isolated: true
-    nodes:
-      - param/15
-  - id: 3
     label: "CLI Param: Depth (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - param/26
-  - id: 4
+  - id: 3
     label: "CLI Param: Fields (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - param/32
-  - id: 5
+  - id: 4
     label: "CLI Param: Index (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - param/33
-  - id: 6
+  - id: 5
     label: "CLI Param: Group (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - param/34
-  - id: 7
+  - id: 6
     label: "CLI Param: Sort (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - param/35
-  - id: 8
+  - id: 7
     label: "CLI Param: Order (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - param/36
-  - id: 9
+  - id: 8
     label: "CLI Param: Model (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - param/37
-  - id: 10
+  - id: 9
     label: "CLI Param: Columns (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - param/38
-  - id: 11
+  - id: 10
     label: "CLI Param: Session Ids (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - param/39
-  - id: 12
+  - id: 11
     label: "CLI Type: Entry Count (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/01
-  - id: 13
+  - id: 12
     label: "CLI Type: Entry Type (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/02
-  - id: 14
+  - id: 13
     label: "CLI Type: Export Format (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/03
-  - id: 15
+  - id: 14
     label: "CLI Type: Path Substring (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/04
-  - id: 16
+  - id: 15
     label: "CLI Type: Project ID (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/05
-  - id: 17
+  - id: 16
     label: "CLI Type: Project Type (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/06
-  - id: 18
+  - id: 17
     label: "CLI Type: Scope Value (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/07
-  - id: 19
+  - id: 18
     label: "CLI Type: Session Filter (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/08
-  - id: 20
+  - id: 19
     label: "CLI Type: Session ID (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/09
-  - id: 21
+  - id: 20
     label: "CLI Type: Storage Path (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/10
-  - id: 22
+  - id: 21
     label: "CLI Type: Target Type (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/11
-  - id: 23
+  - id: 22
     label: "CLI Type: Topic Name (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/12
-  - id: 24
+  - id: 23
     label: "CLI Type: Strategy Type (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/13
-  - id: 25
+  - id: 24
     label: "CLI Type: Detail Level (no inter-entity cross-references yet)"
     size: 1
     isolated: true
     nodes:
       - type/14
-  - id: 26
+  - id: 25
     label: "CLI Schema: Overview Row (no inter-entity cross-references yet)"
     size: 1
     isolated: true

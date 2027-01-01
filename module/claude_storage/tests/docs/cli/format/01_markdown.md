@@ -30,7 +30,7 @@ Output format verification tests for Markdown export.
 
 **Command:**
 ```
-clg .export session_id::{id} output::{file}.md
+clg .session.export session_id::{id} output::{file}.md
 ```
 
 **Expected behavior:**
@@ -45,7 +45,7 @@ clg .export session_id::{id} output::{file}.md
 
 **Command:**
 ```
-clg .export session_id::{id} output::{file}.md
+clg .session.export session_id::{id} output::{file}.md
 ```
 
 **Expected behavior:**
@@ -60,7 +60,7 @@ clg .export session_id::{id} output::{file}.md
 
 **Command:**
 ```
-clg .export session_id::{id_with_thinking} output::{file}.md
+clg .session.export session_id::{id_with_thinking} output::{file}.md
 ```
 
 **Expected behavior:**
@@ -75,7 +75,7 @@ clg .export session_id::{id_with_thinking} output::{file}.md
 
 **Command:**
 ```
-clg .export session_id::{id} output::{file}
+clg .session.export session_id::{id} output::{file}
 ```
 
 **Expected behavior:**
@@ -89,7 +89,7 @@ clg .export session_id::{id} output::{file}
 
 **Command:**
 ```
-clg .export session_id::{id} output::{file}.md
+clg .session.export session_id::{id} output::{file}.md
 ```
 
 **Expected behavior:**

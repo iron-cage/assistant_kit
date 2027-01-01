@@ -9,7 +9,7 @@
 //! - EC-1: Absolute path format resolves correctly
 //! - EC-2: Path-encoded ID format resolves correctly
 //! - EC-3: UUID format resolves correctly
-//! - EC-4: Path(...) form from .list resolves correctly
+//! - EC-4: `Path(...)` form (as the removed `.list` printed it) resolves correctly
 //! - EC-5: Unknown project value exits with error
 //! - EC-6: Empty value rejected
 //! - EC-7: Default resolves to cwd project when omitted
@@ -31,7 +31,7 @@ use tempfile::TempDir;
 /// Exit 0; correct project displayed.
 ///
 /// ## Validation Strategy
-/// Create project keyed by absolute path. Run `.show ``project::``{abs_path}`.
+/// Create project keyed by absolute path. Run `.project.show ``project::``{abs_path}`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -45,7 +45,7 @@ fn ec_1_project_absolute_path_resolves()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".project.show" )
     .arg( "project::/home/alice/projects/myproject" )
     .output()
     .unwrap();
@@ -76,7 +76,7 @@ fn ec_2_project_encoded_id_resolves()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".project.show" )
     .arg( format!( "project::{encoded}" ) )
     .output()
     .unwrap();
@@ -93,7 +93,7 @@ fn ec_2_project_encoded_id_resolves()
 /// Exit 0; UUID project correctly identified and displayed.
 ///
 /// ## Validation Strategy
-/// Create project using UUID as directory name. Run `.show ``project::``{uuid}`.
+/// Create project using UUID as directory name. Run `.project.show ``project::``{uuid}`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -107,7 +107,7 @@ fn ec_3_project_uuid_format_resolves()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".project.show" )
     .arg( format!( "project::{uuid}" ) )
     .output()
     .unwrap();
@@ -115,7 +115,7 @@ fn ec_3_project_uuid_format_resolves()
   common::assert_exit( &out, 0 );
 }
 
-/// EC-4: Path(...) form from .list resolves correctly.
+/// EC-4: `Path(...)` form (as the removed `.list` printed it) resolves correctly.
 ///
 /// ## Purpose
 /// Validates that `project::Path("/abs/path")` form resolves correctly.
@@ -124,7 +124,7 @@ fn ec_3_project_uuid_format_resolves()
 /// Exit 0; same project as using raw absolute path.
 ///
 /// ## Validation Strategy
-/// Create project by absolute path. Run `.show ``project::Path``("...")`.
+/// Create project by absolute path. Run `.project.show ``project::Path``("...")`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -138,7 +138,7 @@ fn ec_4_project_path_form_resolves()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".project.show" )
     .arg( r#"project::Path("/home/alice/projects/myproject")"# )
     .output()
     .unwrap();
@@ -155,7 +155,7 @@ fn ec_4_project_path_form_resolves()
 /// Exit 1; error message contains "project not found".
 ///
 /// ## Validation Strategy
-/// Run `.show ``project::nonexistent``-project-zzz`. Assert exit 1 and error text.
+/// Run `.project.show ``project::nonexistent``-project-zzz`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/10_project.md` — EC-5
@@ -166,7 +166,7 @@ fn ec_5_project_unknown_exits_with_error()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".project.show" )
     .arg( "project::nonexistent-project-zzz" )
     .output()
     .unwrap();
@@ -188,7 +188,7 @@ fn ec_5_project_unknown_exits_with_error()
 /// Exit 1; error about empty project identifier.
 ///
 /// ## Validation Strategy
-/// Run `.show project::`. Assert exit 1 and error mentions project.
+/// Run `.project.show project::`. Assert exit 1 and error mentions project.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/10_project.md` — EC-6
@@ -196,7 +196,7 @@ fn ec_5_project_unknown_exits_with_error()
 fn ec_6_project_empty_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".show" )
+    .arg( ".project.show" )
     .arg( "project::" )
     .output()
     .unwrap();
@@ -218,7 +218,7 @@ fn ec_6_project_empty_rejected()
 /// Exit 0; cwd project displayed without explicit `project::` argument.
 ///
 /// ## Validation Strategy
-/// Create project for a directory. Run `.show` from that directory.
+/// Create project for a directory. Run `.project.show` from that directory.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -233,7 +233,7 @@ fn ec_7_project_default_resolves_to_cwd()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( project_dir.path() )
-    .arg( ".show" )
+    .arg( ".project.show" )
     .output()
     .unwrap();
 
@@ -249,7 +249,7 @@ fn ec_7_project_default_resolves_to_cwd()
 /// Exit 1; message indicating no project for cwd.
 ///
 /// ## Validation Strategy
-/// Run `.show` from `/tmp` or a dir with no fixture entry.
+/// Run `.project.show` from `/tmp` or a dir with no fixture entry.
 /// Assert exit 1.
 ///
 /// ## Related Requirements
@@ -264,7 +264,7 @@ fn ec_8_project_default_no_project_exits_2()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( empty_dir.path() )
-    .arg( ".show" )
+    .arg( ".project.show" )
     .output()
     .unwrap();
 

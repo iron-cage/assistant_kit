@@ -6,10 +6,10 @@
 //!
 //! ## Coverage
 //!
-//! - CC-1: `session_id::` in .show displays session content
-//! - CC-2: `session_id::` in .export exports the same session
+//! - CC-1: `session_id::` in .session.show displays session content
+//! - CC-2: `session_id::` in .session.export exports the same session
 //! - CC-3: Same `session_id::` value resolves same session in both commands
-//! - CC-4: `session_id::` required in .export, optional in .show
+//! - CC-4: `session_id::` required in `.session.export` and `.session.show`
 //! - CC-5: `session_id::` depends on `project::` for scoping
 //! - CC-6: `session_id::` without `project::` resolves via cwd
 
@@ -20,14 +20,14 @@ use tempfile::TempDir;
 
 
 
-/// CC-1: `session_id::` in .show displays session content.
+/// CC-1: `session_id::` in .session.show displays session content.
 ///
 /// ## Purpose
-/// Verify that `.show session_id::` with a known session ID shows conversation
+/// Verify that `.session.show session_id::` with a known session ID shows conversation
 /// content with user/assistant entries from that session.
 ///
 /// ## Coverage
-/// .show with `session_id::`; session content on stdout; exit 0.
+/// .session.show with `session_id::`; session content on stdout; exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param_group/03_session_identification.md` — CC-1
@@ -42,7 +42,7 @@ fn cc_1_session_id_in_show_displays_session_content()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( &project_dir )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .output()
     .unwrap();
@@ -51,19 +51,19 @@ fn cc_1_session_id_in_show_displays_session_content()
   let s = common::stdout( &out );
   assert!(
     !s.is_empty(),
-    "CC-1: .show session_id:: must produce content; stderr: {}",
+    "CC-1: .session.show session_id:: must produce content; stderr: {}",
     common::stderr( &out )
   );
 }
 
-/// CC-2: `session_id::` in .export exports the same session.
+/// CC-2: `session_id::` in .session.export exports the same session.
 ///
 /// ## Purpose
-/// Verify that `.export session_id::` with a known session ID writes valid
+/// Verify that `.session.export session_id::` with a known session ID writes valid
 /// content to the output file.
 ///
 /// ## Coverage
-/// .export with `session_id::`; output file written; exit 0.
+/// .session.export with `session_id::`; output file written; exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param_group/03_session_identification.md` — CC-2
@@ -80,7 +80,7 @@ fn cc_2_session_id_in_export_exports_the_same_session()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( &project_dir )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "format::json" )
     .arg( format!( "output::{}", output_file.display() ) )
@@ -90,7 +90,7 @@ fn cc_2_session_id_in_export_exports_the_same_session()
   common::assert_exit( &out, 0 );
   assert!(
     output_file.exists(),
-    "CC-2: .export session_id:: must create output file; stderr: {}",
+    "CC-2: .session.export session_id:: must create output file; stderr: {}",
     common::stderr( &out )
   );
   let content = std::fs::read_to_string( &output_file ).unwrap();
@@ -111,7 +111,7 @@ fn cc_2_session_id_in_export_exports_the_same_session()
 /// CC-3: Same `session_id::` value resolves same session in both commands.
 ///
 /// ## Purpose
-/// Verify that `.show` and `.export` with the same `session_id::` value both
+/// Verify that `.session.show` and `.session.export` with the same `session_id::` value both
 /// operate on the same session; exported JSONL line count matches entry count.
 ///
 /// ## Coverage
@@ -132,7 +132,7 @@ fn cc_3_same_session_id_resolves_same_session_in_both_commands()
   let show_out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( &project_dir )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .output()
     .unwrap();
@@ -140,7 +140,7 @@ fn cc_3_same_session_id_resolves_same_session_in_both_commands()
   let export_out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( &project_dir )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( format!( "output::{}", output_file.display() ) )
     .output()
@@ -151,11 +151,11 @@ fn cc_3_same_session_id_resolves_same_session_in_both_commands()
 
   assert!(
     !common::stdout( &show_out ).is_empty(),
-    "CC-3: .show must produce content for the session"
+    "CC-3: .session.show must produce content for the session"
   );
   assert!(
     output_file.exists(),
-    "CC-3: .export must create the output file"
+    "CC-3: .session.export must create the output file"
   );
 
   let exported = std::fs::read_to_string( &output_file ).unwrap();
@@ -166,30 +166,33 @@ fn cc_3_same_session_id_resolves_same_session_in_both_commands()
   );
 }
 
-/// CC-4: `session_id::` required in .export, optional in .show.
+/// CC-4: `session_id::` required in `.session.export` and `.session.show`.
 ///
 /// ## Purpose
-/// Verify that `.export` without `session_id::` exits 1 with an error, while
-/// `.show` without `session_id::` exits 0 and produces project-level output.
+/// Verify that both session-identified commands reject a missing `session_id::`
+/// instead of falling back to some other target. The project-level view that
+/// `.show` once rendered without `session_id::` is its own command now,
+/// `.project.show`, which takes no `session_id::` at all.
 ///
 /// ## Coverage
-/// .export exits 1 without `session_id::`; .show exits 0 without `session_id::`; correct behaviors.
+/// `.session.export` exits 1 with an error; `.session.show` exits 1 naming the
+/// missing argument; both from a cwd that does hold a session.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param_group/03_session_identification.md` — CC-4
 #[ test ]
-fn cc_4_session_id_required_in_export_optional_in_show()
+fn cc_4_session_id_required_in_export_and_session_show()
 {
   let root = TempDir::new().unwrap();
   let project_dir = root.path().join( "reqproj" );
   std::fs::create_dir_all( &project_dir ).unwrap();
   common::write_path_project_session( root.path(), &project_dir, "-default_topic", 2 );
 
-  // .export without session_id:: must fail
+  // .session.export without session_id:: must fail
   let export_out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( &project_dir )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( format!( "output::{}", root.path().join( "unused.jsonl" ).display() ) )
     .output()
     .unwrap();
@@ -197,21 +200,21 @@ fn cc_4_session_id_required_in_export_optional_in_show()
   common::assert_exit( &export_out, 1 );
   assert!(
     !common::stderr( &export_out ).is_empty(),
-    "CC-4: .export without session_id:: must emit error on stderr"
+    "CC-4: .session.export without session_id:: must emit error on stderr"
   );
 
-  // .show without session_id:: must succeed with project-level output
+  // .session.show without session_id:: must fail the same way
   let show_out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( &project_dir )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .output()
     .unwrap();
 
-  common::assert_exit( &show_out, 0 );
+  common::assert_exit( &show_out, 1 );
   assert!(
-    !common::stdout( &show_out ).is_empty(),
-    "CC-4: .show without session_id:: must produce project-level output; stderr: {}",
+    common::stderr( &show_out ).contains( "The required argument 'session_id' is missing" ),
+    "CC-4: .session.show without session_id:: must name the missing argument; stderr: {}",
     common::stderr( &show_out )
   );
 }
@@ -251,7 +254,7 @@ fn cc_5_session_id_depends_on_project_for_scoping()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( format!( "project::{}", project_a.display() ) )
     .output()
@@ -272,7 +275,7 @@ fn cc_5_session_id_depends_on_project_for_scoping()
 /// CC-6: `session_id::` without `project::` resolves via cwd.
 ///
 /// ## Purpose
-/// Verify that `.show session_id::` without an explicit `project::` resolves
+/// Verify that `.session.show session_id::` without an explicit `project::` resolves
 /// the project via the current working directory.
 ///
 /// ## Coverage
@@ -291,7 +294,7 @@ fn cc_6_session_id_without_project_resolves_via_cwd()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( &project_dir )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .output()
     .unwrap();
@@ -299,7 +302,7 @@ fn cc_6_session_id_without_project_resolves_via_cwd()
   common::assert_exit( &out, 0 );
   assert!(
     !common::stdout( &out ).is_empty(),
-    "CC-6: .show session_id:: via cwd must produce content; stderr: {}",
+    "CC-6: .session.show session_id:: via cwd must produce content; stderr: {}",
     common::stderr( &out )
   );
 }

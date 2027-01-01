@@ -26,22 +26,22 @@ Edge case tests for the `model::` parameter. Tests validate that the substring f
 
 ### EC-1: `model::` filters before grouping; `Pct` recomputes against the filtered total
 
-- **Commands:** `.rollup`
+- **Commands:** `.usage.aggregate`
 - **Given:** sessions across several models, including a heavy one the filter will exclude
-- **When:** `clg .rollup model::<substring>`
+- **When:** `clg .usage.aggregate model::<substring>`
 - **Then:** non-matching sessions are dropped entirely, including from the `percent` denominator — the surviving rows' percentages are computed against the filtered total, not the unfiltered one
 - **Exit:** 0
-- **Covered by:** `cli_cmd_rollup_test.rs` — `int_9_model_filter_recomputes_percent_against_filtered_total`
+- **Covered by:** `cli_cmd_usage_aggregate_test.rs` — `int_9_model_filter_recomputes_percent_against_filtered_total`
 - **Source:** [param/37_model.md](../../../../docs/cli/param/37_model.md)
 
 ---
 
 ### EC-2: `model::` matching zero sessions → exit 0, header only
 
-- **Commands:** `.rollup`
+- **Commands:** `.usage.aggregate`
 - **Given:** a populated storage and a model substring matching none of its sessions
-- **When:** `clg .rollup model::nonexistent-model-xyz`
+- **When:** `clg .usage.aggregate model::nonexistent-model-xyz`
 - **Then:** the table prints its header with zero data rows; an empty result is a valid answer, distinct from the argument errors that `group::`/`sort::`/`order::`/`columns::` raise for unknown values
 - **Exit:** 0
-- **Covered by:** `cli_cmd_rollup_test.rs` — `int_23_model_filter_matching_zero_sessions_exits_0_header_only`
+- **Covered by:** `cli_cmd_usage_aggregate_test.rs` — `int_23_model_filter_matching_zero_sessions_exits_0_header_only`
 - **Source:** [param/37_model.md](../../../../docs/cli/param/37_model.md)

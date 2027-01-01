@@ -12,7 +12,7 @@ Contract tests verifying that command integration tests assert real output conte
 |----|-----------|----------|
 | PF-1 | No integration test's sole assertion is `is_ok()`/`is_err()` on a `Command::output()` result | Assertion Completeness |
 | PF-2 | No integration test discards a captured exit code without asserting its value | Exit Code Assertion |
-| PF-3 | `.tail`'s integration tests assert exact stdout content against known fixture entries | Regression Guard |
+| PF-3 | `.session.tail`'s integration tests assert exact stdout content against known fixture entries | Regression Guard |
 
 ## Test Coverage Summary
 
@@ -46,9 +46,9 @@ Contract tests verifying that command integration tests assert real output conte
 
 ---
 
-### PF-3: `.tail`'s integration tests assert exact stdout content against known fixture entries
+### PF-3: `.session.tail`'s integration tests assert exact stdout content against known fixture entries
 
-- **Given:** the `.tail` command's integration tests in `tests/cli_cmd_tail_test.rs`
+- **Given:** the `.session.tail` command's integration tests in `tests/cli_cmd_session_tail_test.rs`
 - **When:** each test's assertions are inspected
-- **Then:** every test asserts on the actual entry content returned by `.tail` (not just `Result::is_ok()` or a discarded exit code) — direct regression guard against this defect pattern recurring
+- **Then:** every test asserts on the actual entry content returned by `.session.tail` (not just `Result::is_ok()` or a discarded exit code) — direct regression guard against this defect pattern recurring
 - **Note:** Bug-driven expansion: Gap Class — no pitfall/invariant entry required CLI routine tests to assert real output content instead of process liveness alone. Source: BUG-002.

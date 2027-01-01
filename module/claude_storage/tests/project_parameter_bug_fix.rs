@@ -26,7 +26,7 @@
 //! - Absolute paths
 //! - Path-encoded
 //! - UUIDs
-//! - Debug format from .list output
+//! - Debug format, as the removed `.list` printed it
 //! - Mixed scenarios (path project + UUID session)
 //!
 //! ## Pitfall
@@ -72,7 +72,7 @@ fn test_show_with_path_project()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{session_id}" ),
       &format!( "project::{}", project_path.path().display() )
     ] )
@@ -112,7 +112,7 @@ fn test_show_with_uuid_project_still_works()
   let output = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .args( [
-      ".show",
+      ".session.show",
       &format!( "session_id::{session_id}" ),
       &format!( "project::{project_uuid}" )
     ] )
@@ -160,7 +160,7 @@ fn test_parse_project_parameter_unit()
     "UUID format should be ProjectId::Uuid"
   );
 
-  // Test Debug format from .list output
+  // Test Debug format, as the removed `.list` printed it
   let result = parse_project_parameter( r#"Path("/home/user/project")"# ).unwrap();
   assert!(
     matches!( result, ProjectId::Path( _ ) ),

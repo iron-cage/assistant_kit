@@ -20,7 +20,7 @@ Output file path for export operations.
 
 **Default:** none — **required**
 
-**Commands:** `.export`
+**Commands:** `.session.export`
 
 **Purpose:** Specifies where the exported session content is written. Accepts absolute and `~`-prefixed paths.
 
@@ -44,7 +44,7 @@ output::/nonexistent/dir/file.md     # Parent directory does not exist
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 6 | [`.export`](../command/06_export.md) | none — required | Destination path for exported file |
+| 6 | [`.session.export`](../command/06_session_export.md) | none — required | Destination path for exported file |
 
 ### Referenced User Stories
 | # | User Story | Persona |

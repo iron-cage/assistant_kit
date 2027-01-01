@@ -39,7 +39,7 @@ for both project identifier schemes.
 ### FT-1: One-shot command executes and exits cleanly
 
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with at least one project in storage
-- **When:** `clg .status`
+- **When:** `clg .storage.show`
 - **Then:** stdout contains storage status output (root path, project count); process exits cleanly
 - **Exit:** 0
 
@@ -57,7 +57,7 @@ for both project identifier schemes.
 ### FT-3: Path-encoded project returned in project list
 
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with a path-encoded project directory (e.g., `-home-alice-projects-myproject`)
-- **When:** `clg .list`
+- **When:** `clg .project.list scope::global`
 - **Then:** stdout includes the path-encoded project; the project identifier is present in the output
 - **Exit:** 0
 
@@ -66,7 +66,7 @@ for both project identifier schemes.
 ### FT-4: UUID-named project returned in project list
 
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with a UUID-named project directory (e.g., `feed0001-0000-4000-8000-000000000001`)
-- **When:** `clg .list`
+- **When:** `clg .project.list scope::global`
 - **Then:** stdout includes the UUID-named project; both path-encoded and UUID projects appear in the same listing
 - **Exit:** 0
 
@@ -75,7 +75,7 @@ for both project identifier schemes.
 ### FT-5: Flat-layout (B7) project sessions accessible
 
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with a flat-layout project (`.jsonl` files directly in the project directory, no `sessions/` or `conversations/` subdirectory)
-- **When:** `clg .list sessions::1`
+- **When:** `clg .project.list scope::global detail::sessions`
 - **Then:** sessions from the flat-layout project appear in the output; no error about unrecognized layout
 - **Exit:** 0
 
@@ -84,6 +84,6 @@ for both project identifier schemes.
 ### FT-6: Hierarchical-layout (B13) project sessions accessible
 
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with a hierarchical-layout project (`.jsonl` files inside a `sessions/` or `conversations/` subdirectory)
-- **When:** `clg .list sessions::1`
+- **When:** `clg .project.list scope::global detail::sessions`
 - **Then:** sessions from the hierarchical-layout project appear in the output alongside flat-layout sessions; both layouts surfaced in a single command
 - **Exit:** 0

@@ -20,7 +20,7 @@ Filter search results by conversation entry type.
 
 **Default:** `all`
 
-**Commands:** `.search`
+**Commands:** `.session.search`
 
 **Purpose:** Restricts search to only user-authored messages or only assistant-authored messages. Use `entry_type::user` when searching for what you asked about; use `entry_type::assistant` when searching for what the assistant responded with.
 
@@ -44,7 +44,7 @@ entry_type::system      # "entry_type must be user|assistant|all, got system"
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 5 | [`.search`](../command/05_search.md) | `all` | Restricts search to one entry type |
+| 5 | [`.session.search`](../command/05_session_search.md) | `all` | Restricts search to one entry type |
 
 ### Referenced User Stories
 | # | User Story | Persona |

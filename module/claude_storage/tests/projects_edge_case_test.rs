@@ -1,4 +1,4 @@
-//! Edge-case tests for `.projects` scope parameter acceptance and rejection.
+//! Edge-case tests for `.project.list` scope parameter acceptance and rejection.
 //!
 //! ## Coverage
 //!
@@ -35,7 +35,7 @@ fn ec1_scope_local_accepted()
   let root = TempDir::new().unwrap();
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::local" )
     .output()
@@ -52,7 +52,7 @@ fn ec2_scope_relevant_accepted()
   let root = TempDir::new().unwrap();
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::relevant" )
     .output()
@@ -69,7 +69,7 @@ fn ec3_scope_under_accepted()
   let root = TempDir::new().unwrap();
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::under" )
     .arg( format!( "path::{}", root.path().display() ) )
@@ -87,7 +87,7 @@ fn ec4_scope_global_accepted()
   let root = TempDir::new().unwrap();
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .output()
@@ -106,12 +106,12 @@ fn ec5_scope_case_insensitive()
 
   let lower = common::clg_cmd()
     .env( "HOME", home )
-    .arg( ".projects" ).arg( "detail::sessions" ).arg( "scope::relevant" )
+    .arg( ".project.list" ).arg( "detail::sessions" ).arg( "scope::relevant" )
     .output().unwrap();
 
   let upper = common::clg_cmd()
     .env( "HOME", home )
-    .arg( ".projects" ).arg( "detail::sessions" ).arg( "scope::RELEVANT" )
+    .arg( ".project.list" ).arg( "detail::sessions" ).arg( "scope::RELEVANT" )
     .output().unwrap();
 
   common::assert_exit( &lower, 0 );
@@ -132,7 +132,7 @@ fn ec6_invalid_scope_rejected()
   let root = TempDir::new().unwrap();
   let out = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::all" )
     .output()
@@ -167,7 +167,7 @@ fn ec7_omitted_scope_defaults_to_around()
   let implicit = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( format!( "path::{}", parent.display() ) )
     .output().unwrap();
@@ -175,7 +175,7 @@ fn ec7_omitted_scope_defaults_to_around()
   let explicit = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::around" )
     .arg( format!( "path::{}", parent.display() ) )
@@ -206,12 +206,12 @@ fn ec8_global_ignores_path()
 
   let without_path = common::clg_cmd()
     .env( "HOME", home )
-    .arg( ".projects" ).arg( "detail::sessions" ).arg( "scope::global" )
+    .arg( ".project.list" ).arg( "detail::sessions" ).arg( "scope::global" )
     .output().unwrap();
 
   let with_path = common::clg_cmd()
     .env( "HOME", home )
-    .arg( ".projects" ).arg( "detail::sessions" ).arg( "scope::global" ).arg( "path::/nonexistent-subpath" )
+    .arg( ".project.list" ).arg( "detail::sessions" ).arg( "scope::global" ).arg( "path::/nonexistent-subpath" )
     .output().unwrap();
 
   common::assert_exit( &without_path, 0 );
@@ -238,7 +238,7 @@ fn root_path_rejected_for_non_global_scope()
   // scope::under with path::/ must fail (unencodable base path)
   let out_under = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::under" )
     .arg( "path::/" )
@@ -259,7 +259,7 @@ fn root_path_rejected_for_non_global_scope()
   // scope::global with path::/ must still succeed (global ignores path)
   let out_global = common::clg_cmd()
     .env( "HOME", root.path().to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .arg( "path::/" )

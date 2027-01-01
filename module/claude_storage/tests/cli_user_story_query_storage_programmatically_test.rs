@@ -23,7 +23,7 @@ use tempfile::TempDir;
 ///
 /// ## Purpose
 /// End-to-end acceptance test: script captures storage stats for a dashboard;
-/// `.status` outputs `projects: 2, sessions: 5` format.
+/// `.storage.show` outputs `projects: 2, sessions: 5` format.
 ///
 /// ## Coverage
 /// Parseable key=value output; no decorations; exact counts match fixture; exit 0.
@@ -45,7 +45,7 @@ fn rws_1_status_outputs_key_value_pairs()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .output()
     .unwrap();
 
@@ -53,16 +53,16 @@ fn rws_1_status_outputs_key_value_pairs()
   let s = common::stdout( &out );
   assert!(
     s.to_lowercase().contains( "projects: 2" ),
-    "RWS-1: .status must output 'projects: 2' (case-insensitive); got:\n{s}"
+    "RWS-1: .storage.show must output 'projects: 2' (case-insensitive); got:\n{s}"
   );
   assert!(
     s.to_lowercase().contains( "sessions: 5" ),
-    "RWS-1: .status must output 'sessions: 5' (case-insensitive); got:\n{s}"
+    "RWS-1: .storage.show must output 'sessions: 5' (case-insensitive); got:\n{s}"
   );
   // No table borders or decorative headers
   assert!(
     !s.contains( "===" ) && !s.contains( "│" ) && !s.contains( "┌" ),
-    "RWS-1: .status must contain no decorative characters; got:\n{s}"
+    "RWS-1: .storage.show must contain no decorative characters; got:\n{s}"
   );
 }
 
@@ -70,7 +70,7 @@ fn rws_1_status_outputs_key_value_pairs()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: script checks project count for a threshold
-/// alert; `.count` outputs a single integer usable in shell arithmetic.
+/// alert; `.storage.count` outputs a single integer usable in shell arithmetic.
 ///
 /// ## Coverage
 /// Single bare integer on stdout; no labels or decorators; exit 0.
@@ -90,7 +90,7 @@ fn rws_2_count_outputs_bare_integer()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".count" )
+    .arg( ".storage.count" )
     .output()
     .unwrap();
 
@@ -99,7 +99,7 @@ fn rws_2_count_outputs_bare_integer()
   let trimmed = s.trim();
   assert!(
     trimmed.parse::< u64 >().is_ok(),
-    "RWS-2: .count must output a bare integer; got:\n{s}"
+    "RWS-2: .storage.count must output a bare integer; got:\n{s}"
   );
   assert_eq!(
     trimmed,
@@ -112,7 +112,7 @@ fn rws_2_count_outputs_bare_integer()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: script needs session count rather than project
-/// count; `.count ```target::session```s` returns total sessions across all projects.
+/// count; `.storage.count ```target::session```s` returns total sessions across all projects.
 ///
 /// ## Coverage
 /// Session count returned; correct total from multi-project fixture; exit 0.
@@ -134,7 +134,7 @@ fn rws_3_count_target_specifies_what_to_count()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".count" )
+    .arg( ".storage.count" )
     .arg( "target::sessions" )
     .output()
     .unwrap();
@@ -144,7 +144,7 @@ fn rws_3_count_target_specifies_what_to_count()
   let trimmed = s.trim();
   assert!(
     trimmed.parse::< u64 >().is_ok(),
-    "RWS-3: .count target::sessions must output a bare integer; got:\n{s}"
+    "RWS-3: .storage.count target::sessions must output a bare integer; got:\n{s}"
   );
   assert_eq!(
     trimmed,
@@ -157,7 +157,7 @@ fn rws_3_count_target_specifies_what_to_count()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: script monitors a secondary storage location;
-/// `.count path::` reads from the alternate root and returns its project count.
+/// `.storage.count path::` reads from the alternate root and returns its project count.
 ///
 /// ## Coverage
 /// Alternate storage root via `path::`; count from alternate fixture; exit 0.
@@ -172,7 +172,7 @@ fn rws_4_path_scopes_query_to_alternate_storage_root()
   common::write_path_project_session( alt_root.path(), &proj, "s001", 2 );
 
   let out = common::clg_cmd()
-    .arg( ".count" )
+    .arg( ".storage.count" )
     .arg( format!( "path::{}", alt_root.path().display() ) )
     .output()
     .unwrap();
@@ -182,7 +182,7 @@ fn rws_4_path_scopes_query_to_alternate_storage_root()
   let trimmed = s.trim();
   assert!(
     trimmed.parse::< u64 >().is_ok(),
-    "RWS-4: .count path:: must output a bare integer; got:\n{s}"
+    "RWS-4: .storage.count path:: must output a bare integer; got:\n{s}"
   );
   assert_eq!(
     trimmed,
@@ -195,7 +195,7 @@ fn rws_4_path_scopes_query_to_alternate_storage_root()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: script handles inaccessible storage gracefully;
-/// `.status` on a non-existent path exits with code 2 and stderr error.
+/// `.storage.show` on a non-existent path exits with code 2 and stderr error.
 ///
 /// ## Coverage
 /// Exit code 2; error on stderr; handles inaccessible path.
@@ -206,7 +206,7 @@ fn rws_4_path_scopes_query_to_alternate_storage_root()
 fn rws_5_non_existent_storage_root_exits_non_zero()
 {
   let out = common::clg_cmd()
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .arg( "path::/tmp/does-not-exist-clg-rws5-test-xyz" )
     .output()
     .unwrap();
@@ -215,7 +215,7 @@ fn rws_5_non_existent_storage_root_exits_non_zero()
   let err = common::stderr( &out );
   assert!(
     !err.is_empty(),
-    "RWS-5: .status on non-existent path must emit error on stderr; stdout: {}",
+    "RWS-5: .storage.show on non-existent path must emit error on stderr; stdout: {}",
     common::stdout( &out )
   );
 }

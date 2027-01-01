@@ -12,8 +12,8 @@
 //!
 //! # Why Not Caught
 //!
-//! Every per-command test (`cli_cmd_rollup_test.rs`, `cli_cmd_tail_test.rs`,
-//! `cli_cmd_usage_test.rs`, ...) invokes its command directly and asserts on that
+//! Every per-command test (`cli_cmd_usage_aggregate_test.rs`, `cli_cmd_session_tail_test.rs`,
+//! `cli_cmd_usage_list_test.rs`, ...) invokes its command directly and asserts on that
 //! command's own output. None of them ever inspect the top-level `clg .` listing,
 //! so a fully working, fully documented command could still be absent from it
 //! without any existing test noticing.

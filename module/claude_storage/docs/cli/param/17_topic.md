@@ -20,13 +20,13 @@ Session topic name appended as a `-{name}` suffix to the base directory path.
 - Error on empty: `"topic must be non-empty"`
 - Error on slash: `"topic must not contain path separators"`
 
-**Default:** unset (no suffix applied) for `.project.path`, `.project.exists`; `default_topic` for `.session.dir`, `.session.ensure`; unset (falls back to the most recently modified non-agent session — BUG-488) for `.tail`; unset (selector — `latest` behavior applies instead) for `.session.path`
+**Default:** unset (no suffix applied) for `.project.locate`, `.project.exists`; `default_topic` for `.session_dir.locate`, `.session_dir.ensure`; unset (falls back to the most recently modified non-agent session — BUG-488) for `.session.tail`; unset (selector — `latest` behavior applies instead) for `.session.locate`
 
-**Commands:** `.project.path`, `.project.exists`, `.session.dir`, `.session.ensure`, `.tail`, `.session.path`
+**Commands:** `.project.locate`, `.project.exists`, `.session_dir.locate`, `.session_dir.ensure`, `.session.tail`, `.session.locate`
 
 **Purpose:** Identifies a named session topic within a base directory. Claude Code uses hyphen-prefixed directories (`-default_topic`, `-work`, `-commit`) as session working directories. `topic::` takes the name without the leading hyphen and appends it as `{base}/-{topic}`.
 
-**Sense collision (deliberate):** the paragraph above is the legacy dir-suffix sense, shared by every command EXCEPT `.session.path`. In [`.session.path`](../command/16_session_path.md), `topic::` instead names a fork-mode topic — the value selects the deterministic session file `{storage}/{UUIDv5( canonical base, name )}.jsonl` inside the BASE directory's own storage, never a `-{topic}` sibling directory. Same name, same value constraints, disjoint resolution rule; see `16_session_path.md § Topic Sense Collision` for the rationale.
+**Sense collision (deliberate):** the paragraph above is the legacy dir-suffix sense, shared by every command EXCEPT `.session.locate`. In [`.session.locate`](../command/16_session_locate.md), `topic::` instead names a fork-mode topic — the value selects the deterministic session file `{storage}/{UUIDv5( canonical base, name )}.jsonl` inside the BASE directory's own storage, never a `-{topic}` sibling directory. Same name, same value constraints, disjoint resolution rule; see `16_session_locate.md § Topic Sense Collision` for the rationale.
 
 **Examples:**
 ```bash
@@ -49,12 +49,12 @@ topic::-default_topic   # (legal — creates /-default_topic... but convention i
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 8 | [`.project.path`](../command/08_project_path.md) | unset | Appends `-{topic}` suffix to computed storage path |
+| 8 | [`.project.locate`](../command/08_project_locate.md) | unset | Appends `-{topic}` suffix to computed storage path |
 | 9 | [`.project.exists`](../command/09_project_exists.md) | unset | Checks storage path with topic suffix |
-| 10 | [`.session.dir`](../command/10_session_dir.md) | `default_topic` | Appends `-{topic}` to base directory |
-| 11 | [`.session.ensure`](../command/11_session_ensure.md) | `default_topic` | Appends `-{topic}` to base directory |
-| 12 | [`.tail`](../command/12_tail.md) | unset | Session topic suffix for the resolved session; omitted falls back to the most recently modified non-agent session |
-| 16 | [`.session.path`](../command/16_session_path.md) | unset | **Fork-mode sense** — UUIDv5 session file in the base's storage, not a `-{topic}` dir suffix |
+| 10 | [`.session_dir.locate`](../command/10_session_dir_locate.md) | `default_topic` | Appends `-{topic}` to base directory |
+| 11 | [`.session_dir.ensure`](../command/11_session_dir_ensure.md) | `default_topic` | Appends `-{topic}` to base directory |
+| 12 | [`.session.tail`](../command/12_session_tail.md) | unset | Session topic suffix for the resolved session; omitted falls back to the most recently modified non-agent session |
+| 16 | [`.session.locate`](../command/16_session_locate.md) | unset | **Fork-mode sense** — UUIDv5 session file in the base's storage, not a `-{topic}` dir suffix |
 
 ### Referenced User Stories
 | # | User Story | Persona |

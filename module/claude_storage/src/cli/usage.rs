@@ -1,6 +1,6 @@
-//! `.usage` command — per-session usage table (turns, tokens, duration, dir).
+//! `.usage.list` command — per-session usage table (turns, tokens, duration, dir).
 //!
-//! See `docs/cli/command/13_usage.md` for the full contract this implements.
+//! See `docs/cli/command/13_usage_list.md` for the full contract this implements.
 
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
 use claude_storage_core::{ EntryType, Project, Session, SessionStats };
@@ -14,7 +14,7 @@ const UUID_SHORT_LEN : usize = 8;
 /// Command column truncation threshold, in characters.
 const COMMAND_MAX_CHARS : usize = 35;
 
-/// Reproduced byte-for-byte from `docs/cli/command/13_usage.md`'s worked
+/// Reproduced byte-for-byte from `docs/cli/command/13_usage_list.md`'s worked
 /// example. NOT derivable from `render_row`'s format string: the example's own
 /// `Cache` heading sits one column right of the data rows' values — the spec's
 /// quirk is kept verbatim so the rendered table matches the doc exactly.
@@ -37,7 +37,7 @@ struct UsageRow
 /// Per-session usage table: turns, token totals, wall-clock duration, and
 /// working directory, most recently modified session first.
 ///
-/// Parameters (see `docs/cli/command/13_usage.md`):
+/// Parameters (see `docs/cli/command/13_usage_list.md`):
 /// - `scope::` — project selection (default `local`)
 /// - `path::` — anchor directory overriding cwd
 /// - `depth::` — component-distance cap for `under`/`relevant`/`around`
@@ -52,7 +52,7 @@ struct UsageRow
 /// # Exit Codes
 ///
 /// Exits directly with code 2 when `scope::local` resolves no project —
-/// matches the `.tail`/`.status` "not found = usage error" convention.
+/// matches the `.session.tail`/`.storage.show` "not found = usage error" convention.
 ///
 /// # Panics
 ///
@@ -191,7 +191,7 @@ fn build_row( session : &mut Session, stats : &SessionStats ) -> UsageRow
 
 /// Session file modification time (`UNIX_EPOCH` when unreadable).
 ///
-/// Deliberately a local copy of `.projects`' private helper — Task 511 keeps
+/// Deliberately a local copy of `.project.list`'s private helper — Task 511 keeps
 /// `projects.rs` untouched (C8).
 fn session_mtime( session : &Session ) -> std::time::SystemTime
 {
@@ -244,7 +244,7 @@ fn days_from_civil( year : i64, month : i64, day : i64 ) -> i64
 }
 
 /// Format a token count: bare below 1000, `N.Nk` in the thousands, `N.NM`
-/// from a million up (`docs/cli/command/13_usage.md` column rules).
+/// from a million up (`docs/cli/command/13_usage_list.md` column rules).
 fn format_tokens( n : u64 ) -> String
 {
   if n < 1_000
@@ -262,7 +262,7 @@ fn format_tokens( n : u64 ) -> String
 }
 
 /// Format a duration: `Ns` below a minute, `NmNNs` below an hour, `NhNNm`
-/// from an hour up (`docs/cli/command/13_usage.md` column rules).
+/// from an hour up (`docs/cli/command/13_usage_list.md` column rules).
 fn format_duration( secs : i64 ) -> String
 {
   let secs = secs.max( 0 );
@@ -322,7 +322,7 @@ fn truncate_command( text : &str ) -> String
 
 /// First 8 characters of a UUID-shaped session ID; other IDs pass through.
 ///
-/// Deliberately a local copy of `.projects`' private helper — Task 511 keeps
+/// Deliberately a local copy of `.project.list`'s private helper — Task 511 keeps
 /// `projects.rs` untouched (C8).
 fn short_id( id : &str ) -> &str
 {
@@ -337,7 +337,7 @@ fn short_id( id : &str ) -> &str
 }
 
 /// Render one data row. Column widths measured from the worked example in
-/// `docs/cli/command/13_usage.md` — they reproduce both example rows exactly.
+/// `docs/cli/command/13_usage_list.md` — they reproduce both example rows exactly.
 fn render_row( row : &UsageRow ) -> String
 {
   format!(

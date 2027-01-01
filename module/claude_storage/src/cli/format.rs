@@ -28,7 +28,7 @@ const TOOL_SUMMARY_KEYS : [ &str; 15 ] =
 /// Longest tool-input summary rendered beside a tool name, in characters.
 const TOOL_SUMMARY_MAX : usize = 64;
 
-/// Nominal rendering width for `.tail`'s rule lines and right-aligned annotations.
+/// Nominal rendering width for `.session.tail`'s rule lines and right-aligned annotations.
 ///
 /// Fixed rather than probed from the terminal: this crate has no terminal-size
 /// dependency, and a fixed width keeps piped output byte-identical to what a
@@ -121,8 +121,9 @@ pub( super ) fn format_entry_content( entry : &claude_storage_core::Entry, max_l
 ///
 /// Naming which kind of block was suppressed is what makes the gap legible.
 /// The common case by far is a user entry holding only tool results, which the
-/// conversation view deliberately does not print — `.tail` folds those onto the
-/// `⚙` line of the call they answer, but `.show` has no call to fold them onto.
+/// conversation view deliberately does not print — `.session.tail` folds those onto the
+/// `⚙` line of the call they answer, but `.project.show`/`.session.show` have no
+/// call to fold them onto.
 fn empty_body_note( blocks : &[ ContentBlock ] ) -> String
 {
   let note = if blocks.is_empty()

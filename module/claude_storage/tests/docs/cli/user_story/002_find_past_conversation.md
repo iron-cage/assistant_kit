@@ -3,7 +3,7 @@
 Acceptance criteria tests for the developer persona locating a past Claude Code conversation.
 Source: [002_find_past_conversation.md](../../../../docs/cli/user_story/002_find_past_conversation.md)
 
-> **Note:** `.list` is deprecated (see [`command/02_list.md`](../command/02_list.md)), superseded by [`.projects`](../command/07_projects.md). RWS-1's bare `.list` maps to `clg .projects scope::global` (`.projects`'s own default scope is `around`, not `.list`'s former `global`). RWS-4's session-display toggle has no `.projects` equivalent needed — `clg .projects agent::0 min_entries::10` shows session detail by default unconditionally.
+> **Note:** RWS-1 and RWS-4 were written against the removed `.list`. RWS-1's bare `.list` maps to `clg .project.list scope::global` (`.project.list`'s own default scope is `around`, not `.list`'s former `global`). RWS-4's `sessions::1` toggle maps to `detail::sessions`: [`.project.list`](../command/07_project_list.md) shows one line per project unless it is passed. RWS-5's `.show session_id::…` is `.session.show` now.
 
 ## Test Case Index
 
@@ -25,12 +25,12 @@ Source: [002_find_past_conversation.md](../../../../docs/cli/user_story/002_find
 
 **Command:**
 ```bash
-clg .list
+clg .project.list scope::global
 ```
 
 **Expected:**
 - Stdout lists all 3 project paths, one per line or in a table
-- No sessions shown by default (`sessions::0`)
+- No sessions shown by default (`detail::projects`)
 
 **Exit:** `0`
 
@@ -44,7 +44,7 @@ clg .list
 
 **Command:**
 ```bash
-clg .search query::authentication
+clg .session.search query::authentication
 ```
 
 **Expected:**
@@ -64,7 +64,7 @@ clg .search query::authentication
 
 **Command:**
 ```bash
-clg .search query::config project::{target-project-id}
+clg .session.search query::config project::{target-project-id}
 ```
 
 **Expected:**
@@ -83,7 +83,7 @@ clg .search query::config project::{target-project-id}
 
 **Command:**
 ```bash
-clg .list sessions::1 agent::0 min_entries::10
+clg .project.list scope::global detail::sessions agent::0 min_entries::10
 ```
 
 **Expected:**
@@ -103,7 +103,7 @@ clg .list sessions::1 agent::0 min_entries::10
 
 **Command:**
 ```bash
-clg .show session_id::-default_topic
+clg .session.show session_id::-default_topic
 ```
 
 **Expected:**

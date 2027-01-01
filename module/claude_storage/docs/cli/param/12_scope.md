@@ -20,7 +20,7 @@ Discovery scope for session and project operations.
 
 **Default:** varies by command (see table below)
 
-**Commands:** [`.projects`](../command/07_projects.md), [`.list`](../command/02_list.md) (deprecated), [`.count`](../command/04_count.md), [`.search`](../command/05_search.md), [`.show`](../command/03_show.md), [`.export`](../command/06_export.md), [`.usage`](../command/13_usage.md), [`.rollup`](../command/14_rollup.md) — all eight implemented, each genuinely narrowing its discovery/search/count/lookup behavior per the semantics below. See the Status column below and [Scope Configuration](../param_group/05_scope_configuration.md) for the full per-command breakdown. `.list`'s role migrates to `.projects`, whose own `scope::` default is `around`, not `.list`'s former `global` — migrating a bare `.list` call requires explicit `scope::global` on `.projects` to preserve the old boundary.
+**Commands:** [`.project.list`](../command/07_project_list.md), [`.storage.count`](../command/04_storage_count.md), [`.session.search`](../command/05_session_search.md), [`.session.show`](../command/17_session_show.md), [`.session.export`](../command/06_session_export.md), [`.usage.list`](../command/13_usage_list.md), [`.usage.aggregate`](../command/14_usage_aggregate.md) — all seven implemented, each genuinely narrowing its discovery/search/count/lookup behavior per the semantics below. See the Status column below and [Scope Configuration](../param_group/05_scope_configuration.md) for the full per-command breakdown.
 
 **Purpose:** Controls which projects are searched or counted. `local` is the narrowest (current project only); `global` is the broadest (all projects). `relevant` walks the ancestor chain from cwd upward to `/`; `under` descends into the subtree; `around` combines both for a full neighborhood view — models "what governs this work and what lives under it."
 
@@ -28,14 +28,13 @@ Discovery scope for session and project operations.
 
 | Command | Default | Scope semantics | Status |
 |---------|---------|-----------------|--------|
-| `.list` (deprecated) | `global` | Historical: discovery boundary for project listing when `type::` was `all` (default); `type::uuid`/`type::path` ignored it. Superseded by `.projects`, default `around` (see Purpose above for migration) | Deprecated |
-| `.count` | `global` | Boundary for `target::projects` and the `target::sessions`-without-`project::` sum; `target::entries`/`target::conversations` and the no-argument cwd-shortcut ignore it | Implemented |
-| `.search` | `global` | Boundary for project discovery when `project::` is absent — narrows which projects are searched for `session::`, or searched directly when neither `project::` nor `session::` is given | Implemented |
-| `.show` | `local` | Session search scope when `session_id::` given without `project::` (current project + topic variants at the default); no scope used when `session_id::` absent or `project::` given | Implemented |
-| `.export` | `local` | Project search boundary for source session lookup when `project::` is absent | Implemented |
-| `.projects` | `around` | Session discovery scope (ancestors + current + descendants) | Implemented |
-| `.usage` | `local` | Which sessions' stats are aggregated into the usage table | Implemented |
-| `.rollup` | `local` | Which sessions' stats are aggregated into the grouped table — identical boundary to `.usage`, different rendering afterward | Implemented |
+| `.storage.count` | `global` | Boundary for `target::projects` and the `target::sessions`-without-`project::` sum; `target::entries`/`target::conversations` and the no-argument cwd-shortcut ignore it | Implemented |
+| `.session.search` | `global` | Boundary for project discovery when `project::` is absent — narrows which projects are searched for `session::`, or searched directly when neither `project::` nor `session::` is given | Implemented |
+| `.session.show` | `local` | Session search scope when `project::` is absent (current project + topic variants at the default); no scope used when `project::` is given | Implemented |
+| `.session.export` | `local` | Project search boundary for source session lookup when `project::` is absent | Implemented |
+| `.project.list` | `around` | Session discovery scope (ancestors + current + descendants) | Implemented |
+| `.usage.list` | `local` | Which sessions' stats are aggregated into the usage table | Implemented |
+| `.usage.aggregate` | `local` | Which sessions' stats are aggregated into the grouped table — identical boundary to `.usage.list`, different rendering afterward | Implemented |
 
 **Examples:**
 ```bash
@@ -44,7 +43,7 @@ scope::local      # Current project only
 scope::relevant   # All ancestor projects up to /
 scope::under      # All projects under path
 scope::global     # All projects in storage
-scope::around     # Ancestors + current + descendants (default for .projects)
+scope::around     # Ancestors + current + descendants (default for .project.list)
 
 # Invalid values
 scope::all        # "scope must be relevant|local|under|global|around, got all"
@@ -65,14 +64,13 @@ scope::all        # "scope must be relevant|local|under|global|around, got all"
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 2 | [`.list`](../command/02_list.md) (deprecated) | `global` | Historical discovery boundary; superseded by `.projects` (default `around`, not `global`) |
-| 3 | [`.show`](../command/03_show.md) | `local` | Session search scope when `session_id::` given without `project::` — implemented |
-| 4 | [`.count`](../command/04_count.md) | `global` | Boundary for `target::projects`/`target::sessions`-without-`project::` — implemented |
-| 5 | [`.search`](../command/05_search.md) | `global` | Boundary for project discovery when `project::` is absent — implemented |
-| 6 | [`.export`](../command/06_export.md) | `local` | Project search boundary for source session lookup — implemented |
-| 7 | [`.projects`](../command/07_projects.md) | `around` | Session discovery scope — implemented |
-| 13 | [`.usage`](../command/13_usage.md) | `local` | Usage table aggregation boundary — implemented |
-| 14 | [`.rollup`](../command/14_rollup.md) | `local` | Grouped table aggregation boundary, same as `.usage` — implemented |
+| 4 | [`.storage.count`](../command/04_storage_count.md) | `global` | Boundary for `target::projects`/`target::sessions`-without-`project::` — implemented |
+| 5 | [`.session.search`](../command/05_session_search.md) | `global` | Boundary for project discovery when `project::` is absent — implemented |
+| 6 | [`.session.export`](../command/06_session_export.md) | `local` | Project search boundary for source session lookup — implemented |
+| 7 | [`.project.list`](../command/07_project_list.md) | `around` | Session discovery scope — implemented |
+| 13 | [`.usage.list`](../command/13_usage_list.md) | `local` | Usage table aggregation boundary — implemented |
+| 14 | [`.usage.aggregate`](../command/14_usage_aggregate.md) | `local` | Grouped table aggregation boundary, same as `.usage.list` — implemented |
+| 17 | [`.session.show`](../command/17_session_show.md) | `local` | Session search scope when `project::` is absent — implemented |
 
 ### Referenced User Stories
 | # | User Story | Persona |

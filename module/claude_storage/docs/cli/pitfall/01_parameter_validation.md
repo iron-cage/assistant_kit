@@ -38,7 +38,7 @@ Apply these validation patterns uniformly — copy from an existing command rout
 
 | # | Command | Notes |
 |---|---------|-------|
-| All 11 | *(all commands)* | Applies to every command accepting constrained parameters |
+| All 16 | *(all commands)* | Applies to every command accepting constrained parameters |
 
 ### Sources
 

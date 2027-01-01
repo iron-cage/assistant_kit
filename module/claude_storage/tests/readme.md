@@ -17,37 +17,36 @@ tests/
 │   └── readme.md                          # Manual testing plan for this crate
 ├── cli_commands.rs                        # CLI command storage operations
 ├── cli_sanity.rs                          # CLI binary build and run verification
+├── command_naming_test.rs                 # Canonical .subject.verb dispatch and namespace help
+├── command_shortcut_test.rs               # One-word shortcuts as byte-identical aliases
 ├── command_version_consistency_test.rs    # Command version consistency tests
 ├── content_display_integration_test.rs    # Content display behavior tests
-├── count_command_bug_fix.rs               # .count context-awareness bug fix (Bug #003)
-├── count_command_test.rs                  # .count target::conversations tests (IT-T04..IT-T05)
-├── export_command_test.rs                 # .export parameter validation tests (Phase 1C)
+├── count_command_bug_fix.rs               # .storage.count context-awareness bug fix (Bug #003)
+├── count_command_test.rs                  # .storage.count target::conversations tests (IT-T04..IT-T05)
+├── export_command_test.rs                 # .session.export parameter validation tests (Phase 1C)
 ├── help_command_coverage_test.rs          # Every registered command appears in `clg .` help
 ├── lib_test.rs                            # Library API smoke tests
-├── list_command_test.rs                   # .list parameter bounds and combinations
-├── list_smart_session_display.rs          # .list smart session display tests
 ├── parameter_validation_test.rs           # Multi-command parameter validation tests
-├── path_resolution_integration_test.rs    # Path resolution tests
 ├── path_resolution_test.rs                # Path resolution unit tests
 ├── project_parameter_bug_fix.rs           # Project parameter parsing tests
 ├── project_parameter_multi_command_bug.rs # Project parameter across commands (#012)
 ├── project_parameter_relative_path_bug.rs # Relative path resolution (#013)
-├── search_command_test.rs                 # .search parameter validation tests (Phase 1B)
-├── search_session_partial_uuid_bug.rs     # .search session partial UUID fix (issue-020)
+├── search_command_test.rs                 # .session.search parameter validation tests (Phase 1B)
+├── search_session_partial_uuid_bug.rs     # .session.search session partial UUID fix (issue-020)
 ├── search_special_characters_bug.rs       # Special character handling (Bug #006, #007)
 ├── session_lookup_contains_regression_bug.rs # Session lookup prefix-vs-substring matching (BUG-490)
-├── session_path_command_test.rs           # .project.path/.project.exists/.session.dir/.session.ensure lifecycle commands
-├── projects_command_test.rs               # .projects filter/validation/output formatting (show_tree, session/agent/min_entries filters, IT-14..IT-16, IT-50)
-├── projects_edge_case_test.rs             # .projects scope parameter acceptance/rejection (EC-1..EC-9)
-├── projects_scope_test.rs                 # .projects scope behavioral semantics: local/under/relevant/global, underscore paths (IT-9..IT-13), topic dirs, dot-prefixed paths (IT-66)
-├── projects_family_display_test.rs        # .projects family/agent session display (IT-1, IT-33, IT-36..IT-48)
-├── projects_path_encoding_test.rs         # .projects path decode/display bug reproducers (IT-23..IT-26, IT-60..IT-65, IT-67..IT-68)
-├── projects_output_format_test.rs         # .projects output format: path headers, agent collapse (IT-17..IT-22); list-mode redesign (IT-52..IT-53)
-├── projects_scope_around_test.rs          # .projects scope::around bidirectional neighborhood semantics (IT-57..IT-59)
-├── projects_zero_byte_count_bug.rs        # .projects zero-byte session exclusion from header count (issue-034, IT-54..IT-56)
-├── projects_overview_test.rs              # .projects terse overview rendering — flat table and tree (OV-1..OV-12)
-├── smart_show_command.rs                  # .show smart parameter detection tests
-├── status_path_test.rs                    # .status path parameter tests (Phase 1D)
+├── session_path_command_test.rs           # .project.locate/.project.exists/.session_dir.locate/.session_dir.ensure lifecycle commands
+├── projects_command_test.rs               # .project.list filter/validation/output formatting (show_tree, session/agent/min_entries filters, IT-14..IT-16, IT-50)
+├── projects_edge_case_test.rs             # .project.list scope parameter acceptance/rejection (EC-1..EC-9)
+├── projects_scope_test.rs                 # .project.list scope behavioral semantics: local/under/relevant/global, underscore paths (IT-9..IT-13), topic dirs, dot-prefixed paths (IT-66)
+├── projects_family_display_test.rs        # .project.list family/agent session display (IT-1, IT-33, IT-36..IT-48)
+├── projects_path_encoding_test.rs         # .project.list path decode/display bug reproducers (IT-23..IT-26, IT-60..IT-65, IT-67..IT-68)
+├── projects_output_format_test.rs         # .project.list output format: path headers, agent collapse (IT-17..IT-22); list-mode redesign (IT-52..IT-53)
+├── projects_scope_around_test.rs          # .project.list scope::around bidirectional neighborhood semantics (IT-57..IT-59)
+├── projects_zero_byte_count_bug.rs        # .project.list zero-byte session exclusion from header count (issue-034, IT-54..IT-56)
+├── projects_overview_test.rs              # .project.list terse overview rendering — flat table and tree (OV-1..OV-12)
+├── smart_show_command.rs                  # .project.show/.session.show parameter detection tests
+├── status_path_test.rs                    # .storage.show path parameter tests (Phase 1D)
 ├── truncate_utf8_bug.rs                   # Truncation safety on multibyte UTF-8 (issue-018)
 ├── feature_cli_tool_test.rs               # Feature tests for the CLI tool (FT-1..FT-6)
 └── operation_migration_guide_test.rs      # Migration guide procedure tests (OP-1..OP-5)
@@ -61,59 +60,58 @@ tests/
 | `common/` | Shared test utilities — pre-compiled binary helper and JSONL fixture writers |
 | `manual/` | Manual testing plan covering all CLI commands, parameters, and edge cases |
 | `lib_test.rs` | Library API: `COMMANDS_YAML` exists, `register_commands()` callable |
-| `cli_cmd_rollup_test.rs` | Test .rollup grouped/sorted/filtered token-usage table (INT-1..INT-24, BUG-528) |
+| `cli_cmd_usage_aggregate_test.rs` | Test .usage.aggregate grouped/sorted/filtered token-usage table (INT-1..INT-24, BUG-528) |
 | `cli_commands.rs` | Test CLI command storage operations |
 | `cli_sanity.rs` | Verify CLI binary builds and runs |
 | `command_help_space_form_test.rs` | Test space-form `<command> help` interception (BUG-005) |
+| `command_naming_test.rs` | Test canonical `.subject.verb` dispatch, namespace help, grouped listing |
+| `command_shortcut_test.rs` | Test one-word shortcuts as byte-identical canonical aliases |
 | `command_version_consistency_test.rs` | Validate version annotation consistency |
 | `content_display_integration_test.rs` | Test content-first display (REQ-011) |
-| `count_command_bug_fix.rs` | Test .count context-awareness and path projects |
-| `count_command_test.rs` | Test .count target::conversations (IT-T04..IT-T05) |
-| `export_command_test.rs` | Validate .export command parameters |
+| `count_command_bug_fix.rs` | Test .storage.count context-awareness and path projects |
+| `count_command_test.rs` | Test .storage.count target::conversations (IT-T04..IT-T05) |
+| `export_command_test.rs` | Validate .session.export command parameters |
 | `help_command_coverage_test.rs` | Verify every `unilang.commands.yaml` command appears in `clg .` help |
-| `list_command_test.rs` | Validate .list command parameter bounds and combinations |
-| `list_smart_session_display.rs` | Test smart session display in .list |
 | `parameter_validation_test.rs` | Validate CLI parameter handling |
-| `path_resolution_integration_test.rs` | Test path resolution in .list command |
 | `path_resolution_test.rs` | Test path:: parameter smart detection |
 | `project_parameter_bug_fix.rs` | Test project parameter ID resolution |
 | `project_parameter_multi_command_bug.rs` | Test project parameter across commands |
 | `project_parameter_relative_path_bug.rs` | Test relative path resolution (Finding #013) |
-| `search_command_test.rs` | Validate .search command parameters |
-| `search_session_partial_uuid_bug.rs` | Test partial UUID matching in .search session filter |
+| `search_command_test.rs` | Validate .session.search command parameters |
+| `search_session_partial_uuid_bug.rs` | Test partial UUID matching in .session.search session filter |
 | `search_special_characters_bug.rs` | Test special character handling in queries |
 | `session_lookup_contains_regression_bug.rs` | Test session-ID lookup requires prefix match, not substring-anywhere (BUG-490) |
-| `session_path_command_test.rs` | Test .project.path/.project.exists/.session.dir/.session.ensure lifecycle commands |
-| `projects_command_test.rs` | Test .projects filter/validation/output formatting (show_tree, session/agent/min_entries filters, IT-14..IT-16, IT-50) |
-| `projects_edge_case_test.rs` | Test .projects scope parameter acceptance/rejection edge cases (EC-1..EC-9) |
-| `projects_scope_test.rs` | Test .projects scope behavioral semantics: local/under/relevant/global, underscore paths (IT-9..IT-13), topic dirs, dot-prefixed paths (IT-66) |
-| `projects_family_display_test.rs` | Test .projects family and agent session display (IT-1, IT-33, IT-36..IT-48) |
-| `projects_path_encoding_test.rs` | Test .projects path decode/display bug reproducers (IT-23..IT-26, IT-60..IT-65, IT-67..IT-68) |
-| `projects_output_format_test.rs` | Test .projects output format: path headers, agent collapse (IT-17..22); list-mode redesign (IT-52..53) |
-| `projects_scope_around_test.rs` | Test .projects scope::around bidirectional neighborhood semantics (IT-57..IT-59) |
-| `projects_zero_byte_count_bug.rs` | Test zero-byte session exclusion from .projects list-mode header count (issue-034) |
-| `projects_overview_test.rs` | Test .projects terse overview rendering — flat recency table and directory tree (OV-1..OV-12) |
-| `smart_show_command.rs` | Test location-aware .show command |
-| `status_path_test.rs` | Test path parameter in .status command |
+| `session_path_command_test.rs` | Test .project.locate/.project.exists/.session_dir.locate/.session_dir.ensure lifecycle commands |
+| `projects_command_test.rs` | Test .project.list filter/validation/output formatting (show_tree, session/agent/min_entries filters, IT-14..IT-16, IT-50) |
+| `projects_edge_case_test.rs` | Test .project.list scope parameter acceptance/rejection edge cases (EC-1..EC-9) |
+| `projects_scope_test.rs` | Test .project.list scope behavioral semantics: local/under/relevant/global, underscore paths (IT-9..IT-13), topic dirs, dot-prefixed paths (IT-66) |
+| `projects_family_display_test.rs` | Test .project.list family and agent session display (IT-1, IT-33, IT-36..IT-48) |
+| `projects_path_encoding_test.rs` | Test .project.list path decode/display bug reproducers (IT-23..IT-26, IT-60..IT-65, IT-67..IT-68) |
+| `projects_output_format_test.rs` | Test .project.list output format: path headers, agent collapse (IT-17..22); list-mode redesign (IT-52..53) |
+| `projects_scope_around_test.rs` | Test .project.list scope::around bidirectional neighborhood semantics (IT-57..IT-59) |
+| `projects_zero_byte_count_bug.rs` | Test zero-byte session exclusion from .project.list list-mode header count (issue-034) |
+| `projects_overview_test.rs` | Test .project.list terse overview rendering — flat recency table and directory tree (OV-1..OV-12) |
+| `smart_show_command.rs` | Test location-aware .project.show and .session.show resolution |
+| `status_path_test.rs` | Test path parameter in .storage.show command |
 | `truncate_utf8_bug.rs` | Test truncation safety on multibyte UTF-8 (issue-018) |
 | `feature_cli_tool_test.rs` | Test feature-level CLI tool cases (FT-1..FT-6) |
 | `operation_migration_guide_test.rs` | Test migration guide procedure cases (OP-1..OP-5) |
-| `cli_cmd_status_test.rs` | Spec-driven integration tests for `.status` command |
-| `cli_cmd_list_test.rs` | Spec-driven integration tests for `.list` command |
-| `cli_cmd_show_test.rs` | Spec-driven integration tests for `.show` command |
-| `cli_cmd_count_test.rs` | Spec-driven integration tests for `.count` command |
-| `cli_cmd_search_test.rs` | Spec-driven integration tests for `.search` command |
-| `cli_cmd_export_test.rs` | Spec-driven integration tests for `.export` command |
-| `cli_cmd_projects_test.rs` | Spec-driven integration tests for `.projects` command (INT-1..INT-25) |
-| `cli_cmd_projects_summary_test.rs` | Spec-driven integration tests for `.projects` display group (INT-26..INT-50) |
-| `cli_cmd_project_path_test.rs` | Spec-driven integration tests for `.project.path` command |
+| `cli_cmd_storage_show_test.rs` | Spec-driven integration tests for `.storage.show` command |
+| `cli_cmd_project_show_test.rs` | Spec-driven integration tests for `.project.show` command |
+| `cli_cmd_session_show_test.rs` | Spec-driven integration tests for `.session.show` command |
+| `cli_cmd_storage_count_test.rs` | Spec-driven integration tests for `.storage.count` command |
+| `cli_cmd_session_search_test.rs` | Spec-driven integration tests for `.session.search` command |
+| `cli_cmd_session_export_test.rs` | Spec-driven integration tests for `.session.export` command |
+| `cli_cmd_project_list_test.rs` | Spec-driven integration tests for `.project.list` command (INT-1..INT-25) |
+| `cli_cmd_project_list_summary_test.rs` | Spec-driven integration tests for `.project.list` display group (INT-26..INT-50) |
+| `cli_cmd_project_locate_test.rs` | Spec-driven integration tests for `.project.locate` command |
 | `cli_cmd_project_exists_test.rs` | Spec-driven integration tests for `.project.exists` command |
-| `cli_cmd_session_dir_test.rs` | Spec-driven integration tests for `.session.dir` command |
-| `cli_cmd_session_ensure_test.rs` | Spec-driven integration tests for `.session.ensure` command |
-| `cli_cmd_session_path_test.rs` | Spec-driven integration tests for `.session.path` command |
-| `cli_cmd_tail_test.rs` | Spec-driven integration tests for `.tail` command (INT-1..INT-8) |
-| `cli_cmd_usage_test.rs` | Spec-driven integration tests for `.usage` command (INT-1..INT-21) |
-| `cli_cmd_cost_test.rs` | Spec-driven integration tests for `.cost` command (INT-1..INT-14) |
+| `cli_cmd_session_dir_locate_test.rs` | Spec-driven integration tests for `.session_dir.locate` command |
+| `cli_cmd_session_dir_ensure_test.rs` | Spec-driven integration tests for `.session_dir.ensure` command |
+| `cli_cmd_session_locate_test.rs` | Spec-driven integration tests for `.session.locate` command |
+| `cli_cmd_session_tail_test.rs` | Spec-driven integration tests for `.session.tail` command (INT-1..INT-8) |
+| `cli_cmd_usage_list_test.rs` | Spec-driven integration tests for `.usage.list` command (INT-1..INT-21) |
+| `cli_cmd_usage_price_test.rs` | Spec-driven integration tests for `.usage.price` command (INT-1..INT-14) |
 | `cli_repl_eof_test.rs` | REPL EOF clean-exit reproducers, timeout-guarded (task-482) |
 | `cli_param_agent_test.rs` | Edge case tests for `agent::` parameter |
 | `cli_param_case_sensitive_test.rs` | Edge case tests for `case_sensitive::` parameter |
@@ -131,7 +129,6 @@ tests/
 | `cli_param_query_test.rs` | Edge case tests for `query::` parameter |
 | `cli_param_scope_test.rs` | Edge case tests for `scope::` parameter |
 | `cli_param_session_id_test.rs` | Edge case tests for `session_id::` parameter |
-| `cli_param_sessions_bool_test.rs` | Edge case tests for `sessions::` (bool toggle) parameter |
 | `cli_param_session_test.rs` | Edge case tests for `session::` (filter) parameter |
 | `cli_param_strategy_test.rs` | Edge case tests for `strategy::` parameter |
 | `cli_param_target_test.rs` | Edge case tests for `target::` parameter |
@@ -145,8 +142,8 @@ tests/
 | `cli_param_group_output_control_test.rs` | Cross-command interaction tests for Output Control parameter group |
 | `cli_param_group_project_scope_test.rs` | Cross-command interaction tests for Project Scope parameter group |
 | `cli_param_group_scope_configuration_test.rs` | Cross-command interaction tests for Scope Configuration parameter group |
-| `cli_param_group_session_filter_test.rs` | Cross-command interaction tests for Session Filter parameter group |
 | `cli_param_group_session_identification_test.rs` | Cross-command interaction tests for Session Identification parameter group |
+| `cli_param_group_session_filter_test.rs` | Interaction tests for Session Filter parameter group |
 | `cli_user_story_audit_session_history_test.rs` | Acceptance tests for Audit Session History user story |
 | `cli_user_story_find_past_conversation_test.rs` | Acceptance tests for Find Past Conversation user story |
 | `cli_user_story_export_session_for_review_test.rs` | Acceptance tests for Export Session for Review user story |
@@ -157,12 +154,13 @@ tests/
 | `cli_liveness_unit_test.rs` | Unit tests for `src/cli/liveness.rs` attachment-state detection |
 | `cli_field_selector_unit_test.rs` | Unit tests for `src/cli/field_selector.rs` `fields::` selector (TC-1..TC-9) |
 | `cli_format_unit_test.rs` | Unit tests for `src/cli/format.rs` timestamp rendering |
+| `cli_color_unit_test.rs` | Unit tests for `src/cli/color.rs` ANSI color-emission decision |
 | `cli_projects_overview_unit_test.rs` | Unit tests for `src/cli/projects_overview.rs` totals line |
 | `cli_tail_unit_test.rs` | Unit tests for `src/cli/tail.rs` session-id shortening |
 
 ### Unit tests reach internals through `#[ doc( hidden ) ] pub`
 
-The five `*_unit_test.rs` files above exercise units that are otherwise
+The six `*_unit_test.rs` files above exercise units that are otherwise
 internal to `src/cli/`. Because every test in this crate lives here — and an
 integration test links the library as an *external* consumer — those modules
 are declared `#[ doc( hidden ) ] pub` in `src/cli/mod.rs` rather than private.
@@ -259,18 +257,18 @@ test_{command}_{parameter}_{scenario}
 ```
 
 **Examples**:
-- `test_search_query_required` - .search command, query parameter, required validation
-- `test_export_format_invalid` - .export command, format parameter, invalid value rejection
-- `test_status_path_show_tokens` - .status command, path+show_tokens parameters, interaction
+- `test_search_query_required` - .session.search command, query parameter, required validation
+- `test_export_format_invalid` - .session.export command, format parameter, invalid value rejection
+- `test_status_path_show_tokens` - .storage.show command, path+show_tokens parameters, interaction
 
 ## Test Organization Principles
 
 ### Command-Specific Files
 
 Each command gets its own test file for parameter validation:
-- `search_command_test.rs` - .search parameter validation
-- `export_command_test.rs` - .export parameter validation
-- `status_path_test.rs` - .status path parameter tests
+- `search_command_test.rs` - .session.search parameter validation
+- `export_command_test.rs` - .session.export parameter validation
+- `status_path_test.rs` - .storage.show path parameter tests
 
 ### Shared Validation Files
 
@@ -281,8 +279,6 @@ Cross-command tests in shared files:
 
 Feature-specific integration tests:
 - `content_display_integration_test.rs` - Content display behavior
-- `list_smart_session_display.rs` - Smart session display auto-enable
-- `path_resolution_integration_test.rs` - Path resolution with real filesystem
 
 ## Test Quality Standards
 
@@ -338,8 +334,8 @@ to a `TempDir`, so they never touch real `~/.claude/` state and run safely in pa
 let dir = tempfile::TempDir::new().unwrap();
 // write fixture data under dir.path()...
 let output = common::clg_cmd()
-  .env("CLAUDE_STORAGE_ROOT", dir.path())
-  .args([".list"])
+  .env( "CLAUDE_STORAGE_ROOT", dir.path() )
+  .args( [ ".project.list" ] )
   .output()
   .unwrap();
 ```
@@ -436,17 +432,17 @@ nextest summary count is the real coverage count, not a filtered subset.
 
 ### issue-025: Singular/plural mismatch in "Found N X:" output headers
 - **Issue**: `.list`, `.search`, and `.projects` all output "Found 1 projects:", "Found 1 matches:", "Found 1 sessions:" — incorrect plural when count == 1
-- **Tests**: 7 tests across 3 files (IT-14..IT-16 in `projects_command_test.rs`; 2 in `list_command_test.rs`; 2 in `search_command_test.rs`)
+- **Tests**: 7 tests across 3 files (IT-14..IT-16 in `projects_command_test.rs`; 2 in `list_command_test.rs`, removed with `.list` in task-633; 2 in `search_command_test.rs`)
 - **Fix**: Derive noun ("project"/"projects", "match"/"matches", "session"/"sessions") from count before formatting header; zero uses plural
 - **Root Cause**: `writeln!(output, "Found {} noun:\n", count)` used a hardcoded plural noun string regardless of count
 - **Documentation**: 5-section doc block at issue-025 comment in each test file; source changes are minimal inline fixes
 
 ### issue-027: list_routine per-project session count uses wrong plural
 - **Issue**: `.list sessions::1` showed `Uuid("proj") (1 sessions)` — should be `(1 session)` (singular)
-- **Tests**: `test_list_session_count_singular_when_one_session`, `test_list_session_count_plural_when_multiple_sessions` in `list_command_test.rs`
+- **Tests**: `test_list_session_count_singular_when_one_session`, `test_list_session_count_plural_when_multiple_sessions` in `list_command_test.rs` (removed with `.list` in task-633)
 - **Fix**: Derive `noun` from `session_count` before format string, same pattern as issue-025 header fix
 - **Root Cause**: `writeln!(output, "{:?} ({} sessions)", ...)` used hardcoded plural — sibling of the issue-025 bug in a different format string in the same routine
-- **Documentation**: Fix(issue-027) in `cli/mod.rs` + 5-section test doc in `list_command_test.rs`
+- **Documentation**: Fix(issue-027) in `cli/mod.rs` + 5-section test doc in `list_command_test.rs` (both gone with `.list` since task-633)
 
 ### issue-026: export_session_to_file uses bare `?` losing path context in IO errors
 - **Issue**: `.export output::/nonexistent/dir/file.md` produced "I/O error during unknown operation: No such file or directory" with no indication of which path failed

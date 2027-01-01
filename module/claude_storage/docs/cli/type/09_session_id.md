@@ -12,7 +12,7 @@
 **Fundamental Type:** Wrapper around string
 
 **Constants:**
-- DEFAULT = unset (optional in `.show`; required in `.export`)
+- DEFAULT = none (required in both `.session.show` and `.session.export`)
 
 **Constraints:**
 - Non-empty string
@@ -33,14 +33,14 @@ Validate non-empty string, then resolve:
 - `is_uuid() -> boolean` — True when ID is UUID format
 - `is_named() -> boolean` — True when ID is human-readable (starts with `-`)
 
-**Commands:** `.show`, `.export`
+**Commands:** `.session.show`, `.session.export`
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
-| 3 | [`.show`](../command/03_show.md) | `session_id::` |
-| 6 | [`.export`](../command/06_export.md) | `session_id::` |
+| 6 | [`.session.export`](../command/06_session_export.md) | `session_id::` |
+| 17 | [`.session.show`](../command/17_session_show.md) | `session_id::` |
 
 ### Referenced Parameters
 

@@ -22,7 +22,7 @@ Source: [006_quick_context_refresh.md](../../../../docs/cli/user_story/006_quick
 
 **Command:**
 ```bash
-clg .tail
+clg .session.tail
 ```
 
 **Expected:**
@@ -40,7 +40,7 @@ clg .tail
 
 **Command:**
 ```bash
-clg .tail last::6
+clg .session.tail last::6
 ```
 
 **Expected:**
@@ -58,7 +58,7 @@ clg .tail last::6
 
 **Command:**
 ```bash
-clg .tail topic::work
+clg .session.tail topic::work
 ```
 
 **Expected:**
@@ -70,13 +70,13 @@ clg .tail topic::work
 
 ### RWS-4: No history reports a clear error
 
-**Scenario:** Developer runs `.tail` in a directory with no recorded conversation history.
+**Scenario:** Developer runs `.session.tail` in a directory with no recorded conversation history.
 
 **Fixture:** cwd with no corresponding project in storage.
 
 **Command:**
 ```bash
-clg .tail
+clg .session.tail
 ```
 
 **Expected:**

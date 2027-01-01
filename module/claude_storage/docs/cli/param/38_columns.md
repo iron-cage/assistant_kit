@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`).
 
-Column projection for [`.rollup`](../command/14_rollup.md) — which of 15 columns to print, and in what order. 13 map to a `RollupRow` field the core engine always computes regardless of projection; `rank` and `project` are the two exceptions, synthesized by the CLI — `rank` from each printed row's final position, `project` from the pre-aggregation `session_id → project_label` map (`Fix(BUG-544)`) — instead of read off `RollupRow` (see Constraints).
+Column projection for [`.usage.aggregate`](../command/14_usage_aggregate.md) — which of 15 columns to print, and in what order. 13 map to a `RollupRow` field the core engine always computes regardless of projection; `rank` and `project` are the two exceptions, synthesized by the CLI — `rank` from each printed row's final position, `project` from the pre-aggregation `session_id → project_label` map (`Fix(BUG-544)`) — instead of read off `RollupRow` (see Constraints).
 
 **Type:** String (comma-separated list)
 
@@ -27,9 +27,9 @@ Column projection for [`.rollup`](../command/14_rollup.md) — which of 15 colum
 
 **Default:** depends on `group::` (`Fix(BUG-544)`) — `group,project,sessions,calls,input,output,cache,max_context,total,percent` under `group::session` (10 of the 15 keys), `group,sessions,calls,input,output,cache,max_context,total,percent` under `group::project`/`model`/`day` (9 of the 15). Either way omits `rank`, `cache_write`, `cache_read`, `first`, `last`, all opt-in only; `project` is opt-in under the three non-session groupings.
 
-**Commands:** [`.rollup`](../command/14_rollup.md) — the only command registering this parameter.
+**Commands:** [`.usage.aggregate`](../command/14_usage_aggregate.md) — the only command registering this parameter.
 
-**Purpose:** Every column is always computed internally by `claude_storage_core::rollup::build_rollup()` regardless of projection — `columns::` is a pure display concern, matching [`.usage`](../command/13_usage.md)'s own core/CLI split (that command's core aggregation always populates every field; only the CLI layer's `render_row`/`format_tokens` decide what's printed). The default set favors count/token metrics (including `max_context`, the "window size" metric) and omits the two verbose ISO-8601 timestamp columns (`first`/`last`) that only matter for time-range auditing. A narrower explicit projection (e.g. `columns::group,total`) is useful for compact scripted output; a wider one (adding `first,last`) surfaces the timestamp span each row spans. Single-command, constrained-value parameter — no dedicated type doc, matching [`depth::`](26_depth.md)'s and [`limit::`](22_limit.md)'s own precedent; the 15-key constraint set is documented inline in the table below rather than via a `type/` file, since (unlike [`ScopeValue`](../type/07_scope_value.md)) no other command shares or could plausibly share this exact key set.
+**Purpose:** Every column is always computed internally by `claude_storage_core::rollup::build_rollup()` regardless of projection — `columns::` is a pure display concern, matching [`.usage.list`](../command/13_usage_list.md)'s own core/CLI split (that command's core aggregation always populates every field; only the CLI layer's `render_row`/`format_tokens` decide what's printed). The default set favors count/token metrics (including `max_context`, the "window size" metric) and omits the two verbose ISO-8601 timestamp columns (`first`/`last`) that only matter for time-range auditing. A narrower explicit projection (e.g. `columns::group,total`) is useful for compact scripted output; a wider one (adding `first,last`) surfaces the timestamp span each row spans. Single-command, constrained-value parameter — no dedicated type doc, matching [`depth::`](26_depth.md)'s and [`limit::`](22_limit.md)'s own precedent; the 15-key constraint set is documented inline in the table below rather than via a `type/` file, since (unlike [`ScopeValue`](../type/07_scope_value.md)) no other command shares or could plausibly share this exact key set.
 
 **Column keys:**
 
@@ -55,22 +55,22 @@ Column projection for [`.rollup`](../command/14_rollup.md) — which of 15 colum
 ```bash
 # Default under group::session: 10 columns (Group+Project+8 metrics);
 # Rank/CacheW/CacheR/First/Last omitted
-.rollup
+.usage.aggregate
 
 # Compact cost-only view
-.rollup columns::group,total,percent
+.usage.aggregate columns::group,total,percent
 
 # Add the timestamp span
-.rollup columns::group,total,first,last
+.usage.aggregate columns::group,total,first,last
 
 # Reordered — Total before Group
-.rollup columns::total,group
+.usage.aggregate columns::total,group
 
 # Leaderboard: rank column plus split cache read/write
-.rollup columns::rank,group,total,cache_write,cache_read
+.usage.aggregate columns::rank,group,total,cache_write,cache_read
 
 # Invalid key
-.rollup columns::group,bogus
+.usage.aggregate columns::group,bogus
 # "unknown column 'bogus' — valid: rank|group|project|sessions|calls|input|output|cache|cache_write|cache_read|max_context|total|percent|first|last"
 ```
 
@@ -82,7 +82,7 @@ Column projection for [`.rollup`](../command/14_rollup.md) — which of 15 colum
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 14 | [`.rollup`](../command/14_rollup.md) | `group::`-dependent default — 10 columns under `session`, 9 otherwise (never `rank`/`cache_write`/`cache_read`/`first`/`last`) | Pure display projection — every column but `rank`/`project` is always computed |
+| 14 | [`.usage.aggregate`](../command/14_usage_aggregate.md) | `group::`-dependent default — 10 columns under `session`, 9 otherwise (never `rank`/`cache_write`/`cache_read`/`first`/`last`) | Pure display projection — every column but `rank`/`project` is always computed |
 
 ### Referenced User Stories
 | # | User Story | Persona |

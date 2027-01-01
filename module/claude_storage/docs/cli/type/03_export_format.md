@@ -36,13 +36,13 @@ Parse string to enum variant (case-insensitive):
 - `is_default() -> boolean` — True when format is Markdown
 - `file_extension() -> string` — Returns `"md"`, `"json"`, or `"txt"`
 
-**Commands:** `.export`
+**Commands:** `.session.export`
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
-| 6 | [`.export`](../command/06_export.md) | `format::` |
+| 6 | [`.session.export`](../command/06_session_export.md) | `format::` |
 
 ### Referenced Parameters
 

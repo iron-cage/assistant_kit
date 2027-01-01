@@ -10,7 +10,7 @@ ast (Layer 3)
   ├── claude_version         (Layer 2) — 11 commands: .status, .version.*, .ps.*, .settings.*, .config
   ├── claude_profile         (Layer 2) — 13 commands: .accounts, .account.*, .credentials.status, .model, .token.status, .paths, .usage
   ├── claude_runner          (Layer 2) — 2 commands:  .claude, .claude.help
-  ├── claude_storage         (Layer 2) — 9 commands:  .show, .count, .search, .export, .projects, .path, .exists, .session.*
+  ├── claude_storage         (Layer 2) — 11 commands: .storage.*, .project.*, .session.show, .session.search, .session.export, .session_dir.*
   └── claude_journal_viewer  (Layer 2) — 8 commands:  .journal.list, .journal.tail, .journal.stats, .journal.search, .journal.serve, .journal.prune, .journal.status, .journal.export
 ```
 

@@ -10,9 +10,9 @@
 //! - EC-2: Empty value rejected
 //! - EC-3: Slash in value rejected
 //! - EC-4: Backslash in value accepted (Unix: forward-slash constraint is directional)
-//! - EC-5: Default (absent) uses `default_topic` in .session.dir
-//! - EC-6: Default (absent) uses `default_topic` in .session.ensure
-//! - EC-7: Absent in .project.path produces no suffix
+//! - EC-5: Default (absent) uses `default_topic` in `.session_dir.locate`
+//! - EC-6: Default (absent) uses `default_topic` in `.session_dir.ensure`
+//! - EC-7: Absent in .project.locate produces no suffix
 //! - EC-8: Absent in .project.exists checks base path storage
 //! - EC-9: Value with hyphen accepted
 //! - EC-10: Value with underscore accepted
@@ -34,7 +34,7 @@ use tempfile::TempDir;
 /// Exit 0; correct path suffix with leading hyphen.
 ///
 /// ## Validation Strategy
-/// Run `.session.dir ``path::``/tmp/base ``topic::wor``k`. Assert output ends with `/-work`.
+/// Run `.session_dir.locate ``path::``/tmp/base ``topic::wor``k`. Assert output ends with `/-work`.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/17_topic.md` — EC-1
@@ -44,7 +44,7 @@ fn ec_1_topic_simple_name_accepted()
   let base = TempDir::new().unwrap();
 
   let out = common::clg_cmd()
-    .arg( ".session.dir" )
+    .arg( ".session_dir.locate" )
     .arg( format!( "path::{}", base.path().display() ) )
     .arg( "topic::work" )
     .output()
@@ -67,7 +67,7 @@ fn ec_1_topic_simple_name_accepted()
 /// Exit 1; error about empty topic.
 ///
 /// ## Validation Strategy
-/// Run `.session.dir ``path::``... topic::`. Assert exit 1.
+/// Run `.session_dir.locate ``path::``... topic::`. Assert exit 1.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/17_topic.md` — EC-2
@@ -77,7 +77,7 @@ fn ec_2_topic_empty_rejected()
   let base = TempDir::new().unwrap();
 
   let out = common::clg_cmd()
-    .arg( ".session.dir" )
+    .arg( ".session_dir.locate" )
     .arg( format!( "path::{}", base.path().display() ) )
     .arg( "topic::" )
     .output()
@@ -100,7 +100,7 @@ fn ec_2_topic_empty_rejected()
 /// Exit 1; error about path separators.
 ///
 /// ## Validation Strategy
-/// Run `.session.dir ``path::``... ``topic::sub``/dir`. Assert exit 1.
+/// Run `.session_dir.locate ``path::``... ``topic::sub``/dir`. Assert exit 1.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/17_topic.md` — EC-3
@@ -110,7 +110,7 @@ fn ec_3_topic_slash_rejected()
   let base = TempDir::new().unwrap();
 
   let out = common::clg_cmd()
-    .arg( ".session.dir" )
+    .arg( ".session_dir.locate" )
     .arg( format!( "path::{}", base.path().display() ) )
     .arg( "topic::sub/dir" )
     .output()
@@ -133,7 +133,7 @@ fn ec_3_topic_slash_rejected()
 /// Exit 0; backslash accepted as valid topic character on Unix.
 ///
 /// ## Validation Strategy
-/// Run `.session.dir ``path::``... ``topic::sub``\\dir`. Assert exit code is not > 1
+/// Run `.session_dir.locate ``path::``... ``topic::sub``\\dir`. Assert exit code is not > 1
 /// (0 = accepted, 1 = per-impl choice; not a format-validation crash).
 ///
 /// ## Related Requirements
@@ -144,7 +144,7 @@ fn ec_4_topic_backslash_accepted_on_unix()
   let base = TempDir::new().unwrap();
 
   let out = common::clg_cmd()
-    .arg( ".session.dir" )
+    .arg( ".session_dir.locate" )
     .arg( format!( "path::{}", base.path().display() ) )
     .arg( "topic::sub\\dir" )
     .output()
@@ -160,7 +160,7 @@ fn ec_4_topic_backslash_accepted_on_unix()
   );
 }
 
-/// EC-5: Default (absent) uses `default_topic` in .session.dir.
+/// EC-5: Default (absent) uses `default_topic` in `.session_dir.locate`.
 ///
 /// ## Purpose
 /// Validates that omitting `topic::` defaults to "`default_topic`".
@@ -169,7 +169,7 @@ fn ec_4_topic_backslash_accepted_on_unix()
 /// Exit 0; path ends with `/-default_topic`.
 ///
 /// ## Validation Strategy
-/// Run `.session.dir ``path::``...` with no topic. Assert output ends with `/-default_topic`.
+/// Run `.session_dir.locate ``path::``...` with no topic. Assert output ends with `/-default_topic`.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/17_topic.md` — EC-5
@@ -179,7 +179,7 @@ fn ec_5_topic_default_in_session_dir()
   let base = TempDir::new().unwrap();
 
   let out = common::clg_cmd()
-    .arg( ".session.dir" )
+    .arg( ".session_dir.locate" )
     .arg( format!( "path::{}", base.path().display() ) )
     .output()
     .unwrap();
@@ -192,16 +192,16 @@ fn ec_5_topic_default_in_session_dir()
   );
 }
 
-/// EC-6: Default (absent) uses `default_topic` in .session.ensure.
+/// EC-6: Default (absent) uses `default_topic` in `.session_dir.ensure`.
 ///
 /// ## Purpose
-/// Validates that omitting `topic::` in .session.ensure defaults to "`default_topic`".
+/// Validates that omitting `topic::` in `.session_dir.ensure` defaults to "`default_topic`".
 ///
 /// ## Coverage
 /// Exit 0; line 1 ends with `/-default_topic`.
 ///
 /// ## Validation Strategy
-/// Run `.session.ensure ``path::``...` with no topic and fresh HOME.
+/// Run `.session_dir.ensure ``path::``...` with no topic and fresh HOME.
 /// Assert line 1 ends with `/-default_topic`.
 ///
 /// ## Related Requirements
@@ -214,7 +214,7 @@ fn ec_6_topic_default_in_session_ensure()
 
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
-    .arg( ".session.ensure" )
+    .arg( ".session_dir.ensure" )
     .arg( format!( "path::{}", base.path().display() ) )
     .output()
     .unwrap();
@@ -224,20 +224,20 @@ fn ec_6_topic_default_in_session_ensure()
   let first_line = output.lines().next().unwrap_or( "" );
   assert!(
     first_line.ends_with( "/-default_topic" ),
-    "EC-6: absent topic in .session.ensure must default to '/-default_topic'; got: {first_line}"
+    "EC-6: absent topic in .session_dir.ensure must default to '/-default_topic'; got: {first_line}"
   );
 }
 
-/// EC-7: Absent in .project.path produces no suffix.
+/// EC-7: Absent in .project.locate produces no suffix.
 ///
 /// ## Purpose
-/// Validates that omitting `topic::` in .project.path produces no topic suffix.
+/// Validates that omitting `topic::` in .project.locate produces no topic suffix.
 ///
 /// ## Coverage
 /// Exit 0; no topic suffix in output path.
 ///
 /// ## Validation Strategy
-/// Run `.project.path ``path::``...` with no topic. Assert output does not
+/// Run `.project.locate ``path::``...` with no topic. Assert output does not
 /// contain a `/-` suffix pattern.
 ///
 /// ## Related Requirements
@@ -248,7 +248,7 @@ fn ec_7_topic_absent_in_project_path_no_suffix()
   let base = TempDir::new().unwrap();
 
   let out = common::clg_cmd()
-    .arg( ".project.path" )
+    .arg( ".project.locate" )
     .arg( format!( "path::{}", base.path().display() ) )
     .output()
     .unwrap();
@@ -257,7 +257,7 @@ fn ec_7_topic_absent_in_project_path_no_suffix()
   let output = common::stdout( &out ).trim().to_owned();
   assert!(
     !output.ends_with( "/-default_topic" ),
-    "EC-7: absent topic in .project.path must produce no topic suffix; got: {output}"
+    "EC-7: absent topic in .project.locate must produce no topic suffix; got: {output}"
   );
 }
 
@@ -308,7 +308,7 @@ fn ec_8_topic_absent_in_exists_checks_base()
 /// Exit 0; path ends with `/-my-topic`.
 ///
 /// ## Validation Strategy
-/// Run `.session.dir ``path::``... ``topic::my``-topic`. Assert output ends with `/-my-topic`.
+/// Run `.session_dir.locate ``path::``... ``topic::my``-topic`. Assert output ends with `/-my-topic`.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/17_topic.md` — EC-9
@@ -318,7 +318,7 @@ fn ec_9_topic_with_hyphen_accepted()
   let base = TempDir::new().unwrap();
 
   let out = common::clg_cmd()
-    .arg( ".session.dir" )
+    .arg( ".session_dir.locate" )
     .arg( format!( "path::{}", base.path().display() ) )
     .arg( "topic::my-topic" )
     .output()
@@ -341,7 +341,7 @@ fn ec_9_topic_with_hyphen_accepted()
 /// Exit 0; path ends with `/-default_topic`.
 ///
 /// ## Validation Strategy
-/// Run `.session.dir ``path::``... ``topic::default_topi``c`. Assert output ends with `/-default_topic`.
+/// Run `.session_dir.locate ``path::``... ``topic::default_topi``c`. Assert output ends with `/-default_topic`.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/17_topic.md` — EC-10
@@ -351,7 +351,7 @@ fn ec_10_topic_with_underscore_accepted()
   let base = TempDir::new().unwrap();
 
   let out = common::clg_cmd()
-    .arg( ".session.dir" )
+    .arg( ".session_dir.locate" )
     .arg( format!( "path::{}", base.path().display() ) )
     .arg( "topic::default_topic" )
     .output()

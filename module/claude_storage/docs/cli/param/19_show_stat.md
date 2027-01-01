@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`).
 
-Accepted for backward compatibility; has no effect on `.show` output.
+Accepted for backward compatibility; has no effect on `.session.show` output.
 
 **Type:** Boolean
 
@@ -15,9 +15,9 @@ Accepted for backward compatibility; has no effect on `.show` output.
 
 **Default:** `0`
 
-**Commands:** `.show`
+**Commands:** `.session.show`
 
-**Purpose:** Accepted for backward compatibility but has no effect in any `.show` branch — session-detail content mode's key:val attribute block, `show_metadata::1` mode's structured fields, and the project-overview summary block (see [`../command/03_show.md`](../command/03_show.md)) all already show total entry/session counts and timestamp range unconditionally. Independent of `show_tokens::`.
+**Purpose:** Accepted for backward compatibility but has no effect in either `.session.show` mode — content mode's key:val attribute block and `show_metadata::1` mode's structured fields (see [`../command/17_session_show.md`](../command/17_session_show.md)) both already show the session's entry count and timestamp range unconditionally. Independent of `show_tokens::`.
 
 **Examples:**
 ```bash
@@ -40,7 +40,7 @@ show_stat::1    # No effect — content already shows the equivalent fields unco
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 3 | [`.show`](../command/03_show.md) | `0` | No effect — accepted for backward compatibility |
+| 17 | [`.session.show`](../command/17_session_show.md) | `0` | No effect — accepted for backward compatibility |
 
 ### Referenced User Stories
 | # | User Story | Persona |

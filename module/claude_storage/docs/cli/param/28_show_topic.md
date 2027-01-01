@@ -15,7 +15,7 @@ Append each conversation's topic — the first user message text — to its sess
 
 **Default:** `0`
 
-**Commands:** `.projects`
+**Commands:** `.project.list`
 
 **Purpose:** When set to `1`, each root-session line in the compact family view (and each session line in the flat `agent::`-filtered view) gains the conversation's topic: the text of the session's first `user` entry, with newlines flattened to spaces, trimmed, and truncated to 90 characters. Sessions whose transcript has no readable user text show no topic. The tree view (`show_tree::1`) is unaffected, and so is the default `detail::projects` overview — it has no session lines to annotate, so the parameter is a no-op there.
 
@@ -44,7 +44,7 @@ show_topic::1    # Append first user message (flattened, max 90 chars)
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|--------|---------|-------|
-| 7 | [`.projects`](../command/07_projects.md) | `0` | First user message appended to session lines |
+| 7 | [`.project.list`](../command/07_project_list.md) | `0` | First user message appended to session lines |
 
 ### Referenced User Stories
 | # | User Story | Persona |

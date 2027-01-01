@@ -13,7 +13,7 @@ Human-readable conversation export with full metadata, thinking blocks, and tool
 
 ### Trigger
 
-Activated by `format::markdown` on `.export`, or by omitting `format::` entirely (this is the default format).
+Activated by `format::markdown` on `.session.export`, or by omitting `format::` entirely (this is the default format).
 
 ### Structure
 
@@ -84,7 +84,7 @@ Activated by `format::markdown` on `.export`, or by omitting `format::` entirely
 
 | # | Command | Role |
 |---|---------|------|
-| 6 | [`.export`](../command/06_export.md) | Default format; activated when `format::markdown` or `format::` is omitted |
+| 6 | [`.session.export`](../command/06_session_export.md) | Default format; activated when `format::markdown` or `format::` is omitted |
 
 ### Referenced User Stories
 

@@ -135,10 +135,10 @@ fn test_search_query_with_hash_character()
   common::write_test_session( storage.path(), "special-char-proj", "sc-session-006", 4 );
 
   let output = common::clg_cmd()
-    .args( [ ".search", r#"query::"Bug #003""#, "project::special-char-proj" ] )
+    .args( [ ".session.search", r#"query::"Bug #003""#, "project::special-char-proj" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .search" );
+    .expect( "Failed to execute .session.search" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
 
@@ -169,10 +169,10 @@ fn test_search_query_with_question_mark()
   common::write_test_session( storage.path(), "special-char-proj-2", "sc-session-007", 4 );
 
   let output = common::clg_cmd()
-    .args( [ ".search", r#"query::"How do I?""#, "project::special-char-proj-2" ] )
+    .args( [ ".session.search", r#"query::"How do I?""#, "project::special-char-proj-2" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .search" );
+    .expect( "Failed to execute .session.search" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
 

@@ -1,7 +1,7 @@
-//! `.rollup` command — flexible grouped/filtered/sorted/projected token-usage
+//! `.usage.aggregate` command — flexible grouped/filtered/sorted/projected token-usage
 //! table.
 //!
-//! See `docs/cli/command/14_rollup.md` for the full CLI contract this
+//! See `docs/cli/command/14_usage_aggregate.md` for the full CLI contract this
 //! implements. Aggregation itself (grouping, filtering, sorting, percent
 //! computation) is delegated entirely to `claude_storage_core::rollup` — this
 //! file only walks scope-resolved sessions into `RollupInput`s, parses the 5
@@ -19,7 +19,7 @@ use super::storage::create_storage;
 use super::scope::{ validate_scope, resolve_scoped_projects, resolve_base_path };
 
 /// Column selectable via `columns::` — a CLI-only projection concern,
-/// mirroring `.usage`'s own `render_row`/`format_tokens` split: the core
+/// mirroring `.usage.list`'s own `render_row`/`format_tokens` split: the core
 /// engine always computes every [`RollupRow`] field, this enum only picks
 /// which subset to print and in what order.
 #[ derive( Debug, Clone, Copy, PartialEq, Eq ) ]
@@ -73,7 +73,7 @@ enum ColumnKey
 /// Default column set shown when `columns::` is not given. Omits `First`/
 /// `Last` (verbose, niche) but keeps every count/token metric visible,
 /// including `MaxContext` — the "window size" metric this command exists
-/// partly to surface (see `docs/cli/command/14_rollup.md`'s Notes).
+/// partly to surface (see `docs/cli/command/14_usage_aggregate.md`'s Notes).
 ///
 /// Depends on `group_by` rather than being a flat constant (`Fix(BUG-544)`):
 /// under the default `group::session` a bare session id identifies no
@@ -100,7 +100,7 @@ fn default_columns( group_by : GroupKey ) -> Vec< ColumnKey >
 /// model substring, sort by any computed column, and project only the
 /// columns you want.
 ///
-/// Parameters (see `docs/cli/command/14_rollup.md`):
+/// Parameters (see `docs/cli/command/14_usage_aggregate.md`):
 /// - `group::` — grouping dimension (default `session`)
 /// - `sort::` — sort column (default `total`)
 /// - `order::` — sort direction (default `desc`)
@@ -108,7 +108,7 @@ fn default_columns( group_by : GroupKey ) -> Vec< ColumnKey >
 /// - `columns::` — comma-separated column projection (default: see
 ///   [`default_columns`], which varies with `group::`)
 /// - `scope::`, `path::`, `depth::`, `limit::` — reused unchanged from
-///   `.usage` (see `docs/cli/command/13_usage.md`)
+///   `.usage.list` (see `docs/cli/command/13_usage_list.md`)
 ///
 /// # Errors
 ///
@@ -119,7 +119,7 @@ fn default_columns( group_by : GroupKey ) -> Vec< ColumnKey >
 /// # Exit Codes
 ///
 /// Exits directly with code 2 when `scope::local` resolves no project —
-/// matches the `.usage`/`.tail`/`.status` "not found = usage error"
+/// matches the `.usage.list`/`.session.tail`/`.storage.show` "not found = usage error"
 /// convention.
 ///
 /// # Panics
@@ -130,8 +130,8 @@ fn default_columns( group_by : GroupKey ) -> Vec< ColumnKey >
 pub fn rollup_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   -> core::result::Result< OutputData, ErrorData >
 {
-  // Validate arguments before any storage access, mirroring `.usage`
-  // (docs/cli/command/13_usage.md's Algorithm step 1).
+  // Validate arguments before any storage access, mirroring `.usage.list`
+  // (docs/cli/command/13_usage_list.md's Algorithm step 1).
   let depth = cmd.get_integer( "depth" ).unwrap_or( 3 );
   if depth < 0
   {
@@ -198,7 +198,7 @@ pub fn rollup_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
 
 /// Report the missing local-scope project on stderr and exit 2.
 ///
-/// Deliberately a local copy of `.usage`'s own `exit_no_project` — see
+/// Deliberately a local copy of `.usage.list`'s own `exit_no_project` — see
 /// `usage.rs`'s `session_mtime`/`short_id` precedent comments for the same
 /// established rationale: small, command-specific glue stays local rather
 /// than coupling two independent commands through a shared private helper.
@@ -225,11 +225,11 @@ fn exit_no_project( path_raw : Option< &str > ) -> !
 /// `project_label` is each session's own recorded `stats.cwd` (falling back
 /// to `"unknown"`, matching `GroupKey::Model`/`GroupKey::Day`'s own fallback
 /// convention in the core engine) rather than the lossy-encoded storage
-/// directory name — the same field `.usage`'s `Dir` column already shows,
+/// directory name — the same field `.usage.list`'s `Dir` column already shows,
 /// and simpler/more transparent than decoding `cli/scope.rs`'s internal
 /// storage-path representation for a second, unrelated purpose.
 ///
-/// Deliberately a local copy of `.usage`'s own `collect_rows` shape (same
+/// Deliberately a local copy of `.usage.list`'s own `collect_rows` shape (same
 /// precedent as `exit_no_project` above).
 ///
 /// Deduplicates by `session_id` across the ENTIRE `projects` walk (not
@@ -288,7 +288,7 @@ fn collect_inputs(
 ///
 /// A session with no recorded cwd is kept — mirrors the scope resolver's own
 /// conservative-include fallback for unverifiable paths. Deliberately a
-/// local copy of `.usage`'s own `beyond_depth` (same precedent as
+/// local copy of `.usage.list`'s own `beyond_depth` (same precedent as
 /// `exit_no_project` above).
 fn beyond_depth( stats : &claude_storage_core::SessionStats, cap : usize, base : &std::path::Path ) -> bool
 {
@@ -297,7 +297,7 @@ fn beyond_depth( stats : &claude_storage_core::SessionStats, cap : usize, base :
 }
 
 /// Absolute difference in path component count between `a` and `b`.
-/// Deliberately a local copy of `.usage`'s own `component_distance`.
+/// Deliberately a local copy of `.usage.list`'s own `component_distance`.
 fn component_distance( a : &std::path::Path, b : &std::path::Path ) -> usize
 {
   a.components().count().abs_diff( b.components().count() )
@@ -534,7 +534,7 @@ fn render_cell
 }
 
 /// Format a token count: bare below 1000, `N.Nk` in the thousands, `N.NM`
-/// from a million up. Deliberately a local copy of `.usage`'s own
+/// from a million up. Deliberately a local copy of `.usage.list`'s own
 /// `format_tokens` (same precedent as `exit_no_project` above).
 fn format_tokens( n : u64 ) -> String
 {
@@ -556,7 +556,7 @@ fn format_tokens( n : u64 ) -> String
 
 /// First 8 characters of a UUID-shaped group label; other labels (project
 /// cwd, model name, day) pass through unchanged. Deliberately a local copy
-/// of `.usage`'s own `short_id` (same precedent as `exit_no_project` above).
+/// of `.usage.list`'s own `short_id` (same precedent as `exit_no_project` above).
 fn short_id( id : &str ) -> &str
 {
   const UUID_LEN : usize = 36;
@@ -572,7 +572,7 @@ fn short_id( id : &str ) -> &str
 }
 
 /// Cut `text` at `max_chars` characters, marking the cut with a trailing
-/// `…`. Generalizes `.usage`'s own `truncate_command` (35-char, Command-
+/// `…`. Generalizes `.usage.list`'s own `truncate_command` (35-char, Command-
 /// column-specific) to any width/column.
 fn truncate_str( text : &str, max_chars : usize ) -> String
 {

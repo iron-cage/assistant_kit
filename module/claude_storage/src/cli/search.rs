@@ -1,4 +1,4 @@
-//! `.search` command — full-text search across session content.
+//! `.session.search` command — full-text search across session content.
 
 use core::fmt::Write as FmtWrite;
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
@@ -243,7 +243,7 @@ pub fn search_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
 /// an error — correct here because this caller (the `project::`+`session::` branch)
 /// already knows `sess_id` is expected to live in exactly this `project`.
 ///
-/// Fix(issue-020): Use prefix matching for partial UUID, consistent with `show_routine`
+/// Fix(issue-020): Use prefix matching for partial UUID, consistent with `session_show_routine`
 /// and `export_routine` (issue-011 fix).
 ///
 /// Root cause: `search_routine` used exact equality only, so ".search `session::feed0002`"

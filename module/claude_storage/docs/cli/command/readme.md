@@ -4,10 +4,12 @@
 
 - **Purpose**: Document all CLI commands for the `claude_storage` binary.
 - **Responsibility**: Per-command detail pages with full parameter tables and cross-refs.
-- **In Scope**: All 16 registered commands with syntax, parameters, examples, and exit codes (15 active, 1 deprecated).
+- **In Scope**: All 16 registered commands with syntax, parameters, examples, and exit codes.
 - **Out of Scope**: Parameter definitions (→ `param/`), type constraints (→ `type/`), parameter groups (→ `param_group/`).
 
-All commands for the `claude_storage` CLI. Parameters use `param::value` syntax. All commands are read-only except `.session.ensure`, which creates the session working directory on disk.
+All commands for the `claude_storage` CLI. Every command is named `.subject.verb` under one of five subjects — `storage`, `project`, `session`, `session_dir`, `usage` — and a bare subject token (`claude_storage .session`) prints that subject's commands. Parameters use `param::value` syntax. All commands are read-only except `.session_dir.ensure`, which creates the session working directory on disk.
+
+A **Shortcut** is a one-word alias for exactly one canonical command, with byte-identical output (`claude_storage .tail` ≡ `claude_storage .session.tail`). Shortcuts appear only in the table below, on each command's own page, and in help output; every other doc and example uses the canonical name.
 
 See [param/readme.md](../param/readme.md) for full parameter specs and [type/readme.md](../type/readme.md) for type definitions.
 
@@ -16,42 +18,42 @@ See [param/readme.md](../param/readme.md) for full parameter specs and [type/rea
 | File | Responsibility |
 |------|----------------|
 | `procedure.md` | Add, update, and remove command doc instances |
-| `01_status.md` | .status — storage overview and statistics |
-| `02_list.md` | .list — DEPRECATED, superseded by .projects |
-| `03_show.md` | .show — display session or project details |
-| `04_count.md` | .count — fast counting of items |
-| `05_search.md` | .search — search session content by query |
-| `06_export.md` | .export — export session to file |
-| `07_projects.md` | .projects — scoped project list with conversation grouping |
-| `08_project_path.md` | .project.path — compute Claude storage path for a directory |
+| `01_storage_show.md` | .storage.show — storage overview and statistics |
+| `03_project_show.md` | .project.show — project overview with the latest session's tail |
+| `04_storage_count.md` | .storage.count — fast counting of items |
+| `05_session_search.md` | .session.search — search session content by query |
+| `06_session_export.md` | .session.export — export session to file |
+| `07_project_list.md` | .project.list — scoped project list with conversation grouping |
+| `08_project_locate.md` | .project.locate — compute Claude storage path for a directory |
 | `09_project_exists.md` | .project.exists — check conversation history exists |
-| `10_session_dir.md` | .session.dir — compute session working directory path |
-| `11_session_ensure.md` | .session.ensure — ensure session directory exists |
-| `12_tail.md` | .tail — print last N conversation turns for current directory |
-| `13_usage.md` | .usage — per-session usage table (turns/tokens/cache/duration/dir) |
-| `14_rollup.md` | .rollup — grouped/filtered/sorted/projected token-usage table |
-| `15_cost.md` | .cost — per-conversation cost table with agent fold-in |
-| `16_session_path.md` | .session.path — resolve a session's absolute transcript file path |
+| `10_session_dir_locate.md` | .session_dir.locate — compute session working directory path |
+| `11_session_dir_ensure.md` | .session_dir.ensure — ensure session directory exists |
+| `12_session_tail.md` | .session.tail — print last N conversation turns for current directory |
+| `13_usage_list.md` | .usage.list — per-session usage table (turns/tokens/cache/duration/dir) |
+| `14_usage_aggregate.md` | .usage.aggregate — grouped/filtered/sorted/projected token-usage table |
+| `15_usage_price.md` | .usage.price — per-conversation cost table with agent fold-in |
+| `16_session_locate.md` | .session.locate — resolve a session's absolute transcript file path |
+| `17_session_show.md` | .session.show — display one session's entries |
 
 ### Commands Table
 
-| # | Command | Purpose | Params | Example |
-|---|---------|---------|--------|---------|
-| 1 | [`.status`](01_status.md) | Show storage overview and statistics | 2 | `claude_storage .status` |
-| 2 | [`.list`](02_list.md) | DEPRECATED — superseded by [`.projects`](07_projects.md) | 9 | `claude_storage .list` |
-| 3 | [`.show`](03_show.md) | Display session or project details | 12 | `claude_storage .show session_id::ID` |
-| 4 | [`.count`](04_count.md) | Fast counting of items | 5 | `claude_storage .count` |
-| 5 | [`.search`](05_search.md) | Search session content by query | 7 | `claude_storage .search query::QUERY` |
-| 6 | [`.export`](06_export.md) | Export session to file | 6 | `claude_storage .export session_id::ID output::PATH` |
-| 7 | [`.projects`](07_projects.md) | Scoped project list with per-project conversation listing (absorbs former `.list`) | 15 | `claude_storage .projects` |
-| 8 | [`.project.path`](08_project_path.md) | Compute Claude storage path for a directory | 2 | `claude_storage .project.path` |
-| 9 | [`.project.exists`](09_project_exists.md) | Check conversation history exists (exits 1 when absent) | 2 | `claude_storage .project.exists` |
-| 10 | [`.session.dir`](10_session_dir.md) | Compute session working directory path | 2 | `claude_storage .session.dir` |
-| 11 | [`.session.ensure`](11_session_ensure.md) | Ensure session directory exists, report resume strategy | 3 | `claude_storage .session.ensure` |
-| 12 | [`.tail`](12_tail.md) | Print last N conversation turns for current directory | 5 | `claude_storage .tail` |
-| 13 | [`.usage`](13_usage.md) | Per-session usage table — turns, tokens, cache, duration, dir | 4 | `claude_storage .usage` |
-| 14 | [`.rollup`](14_rollup.md) | Grouped/filtered/sorted/projected token-usage table | 9 | `claude_storage .rollup` |
-| 15 | [`.cost`](15_cost.md) | Per-conversation cost table with agent sessions folded in | 3 | `claude_storage .cost` |
-| 16 | [`.session.path`](16_session_path.md) | Resolve a session's absolute transcript file path | 4 | `claude_storage .session.path` |
+| # | Command | Shortcut | Purpose | Params | Example |
+|---|---------|----------|---------|--------|---------|
+| 1 | [`.storage.show`](01_storage_show.md) | `.status` | Show storage overview and statistics | 2 | `claude_storage .storage.show` |
+| 3 | [`.project.show`](03_project_show.md) | `.show` | Show a project overview: summary plus the latest session's tail | 6 | `claude_storage .project.show` |
+| 4 | [`.storage.count`](04_storage_count.md) | `.count` | Fast counting of items | 5 | `claude_storage .storage.count` |
+| 5 | [`.session.search`](05_session_search.md) | `.search` | Search session content by query | 7 | `claude_storage .session.search query::QUERY` |
+| 6 | [`.session.export`](06_session_export.md) | — | Export session to file | 6 | `claude_storage .session.export session_id::ID output::PATH` |
+| 7 | [`.project.list`](07_project_list.md) | `.projects` | Scoped project list with per-project conversation listing | 16 | `claude_storage .project.list` |
+| 8 | [`.project.locate`](08_project_locate.md) | — | Compute Claude storage path for a directory | 2 | `claude_storage .project.locate` |
+| 9 | [`.project.exists`](09_project_exists.md) | — | Check conversation history exists (exits 1 when absent) | 2 | `claude_storage .project.exists` |
+| 10 | [`.session_dir.locate`](10_session_dir_locate.md) | — | Compute session working directory path | 2 | `claude_storage .session_dir.locate` |
+| 11 | [`.session_dir.ensure`](11_session_dir_ensure.md) | — | Ensure session directory exists, report resume strategy | 3 | `claude_storage .session_dir.ensure` |
+| 12 | [`.session.tail`](12_session_tail.md) | `.tail` | Print last N conversation turns for current directory | 7 | `claude_storage .session.tail` |
+| 13 | [`.usage.list`](13_usage_list.md) | — | Per-session usage table — turns, tokens, cache, duration, dir | 4 | `claude_storage .usage.list` |
+| 14 | [`.usage.aggregate`](14_usage_aggregate.md) | `.rollup` | Grouped/filtered/sorted/projected token-usage table | 9 | `claude_storage .usage.aggregate` |
+| 15 | [`.usage.price`](15_usage_price.md) | `.cost` | Per-conversation cost table with agent sessions folded in | 3 | `claude_storage .usage.price` |
+| 16 | [`.session.locate`](16_session_locate.md) | — | Resolve a session's absolute transcript file path | 4 | `claude_storage .session.locate` |
+| 17 | [`.session.show`](17_session_show.md) | — | Display one session's entries | 10 | `claude_storage .session.show session_id::ID` |
 
-**Total:** 16 commands registered (15 active, 1 deprecated — `.list`, superseded by `.projects`)
+**Total:** 16 commands registered, 8 with a shortcut. #2 is reserved: it belonged to `.list`, removed once `.project.list` absorbed its capabilities (see [`../command_group/readme.md`](../command_group/readme.md) § Command Removal).

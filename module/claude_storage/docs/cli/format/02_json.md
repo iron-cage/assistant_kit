@@ -13,7 +13,7 @@ Machine-readable export preserving the complete raw JSONL entry structure. Wraps
 
 ### Trigger
 
-Activated by `format::json` on `.export`.
+Activated by `format::json` on `.session.export`.
 
 ### Structure
 
@@ -69,7 +69,7 @@ Activated by `format::json` on `.export`.
 
 | # | Command | Role |
 |---|---------|------|
-| 6 | [`.export`](../command/06_export.md) | Activated when `format::json` is supplied |
+| 6 | [`.session.export`](../command/06_session_export.md) | Activated when `format::json` is supplied |
 
 ### Referenced User Stories
 

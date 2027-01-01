@@ -29,7 +29,7 @@ use tempfile::TempDir;
 /// Exit 0; output uses compact per-root session format.
 ///
 /// ## Validation Strategy
-/// Create project with sessions. Run `.projects show_tree::0`. Assert exit 0.
+/// Create project with sessions. Run `.project.list show_tree::0`. Assert exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/24_show_tree.md` — EC-1
@@ -48,7 +48,7 @@ fn ec_1_show_tree_0_compact_format()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .arg( "show_tree::0" )
@@ -73,7 +73,7 @@ fn ec_1_show_tree_0_compact_format()
 /// Exit 0; output uses tree-indented format with full UUIDs.
 ///
 /// ## Validation Strategy
-/// Create project with root + agent sessions. Run `.projects show_tree::1`.
+/// Create project with root + agent sessions. Run `.project.list show_tree::1`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -94,7 +94,7 @@ fn ec_2_show_tree_1_tree_format()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .arg( "show_tree::1" )
@@ -113,7 +113,7 @@ fn ec_2_show_tree_1_tree_format()
 /// Exit non-zero; error message about boolean expected.
 ///
 /// ## Validation Strategy
-/// Run `.projects show_tree::abc`. Assert exit non-zero and error in stderr.
+/// Run `.project.list show_tree::abc`. Assert exit non-zero and error in stderr.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/24_show_tree.md` — EC-3
@@ -121,7 +121,7 @@ fn ec_2_show_tree_1_tree_format()
 fn ec_3_show_tree_non_boolean_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "show_tree::abc" )
     .output()
@@ -144,7 +144,7 @@ fn ec_3_show_tree_non_boolean_rejected()
 /// Exit 0; output uses compact format (same as `show_tree::0`).
 ///
 /// ## Validation Strategy
-/// Create project with sessions. Run `.projects scope::global` without `show_tree`.
+/// Create project with sessions. Run `.project.list scope::global` without `show_tree`.
 /// Assert exit 0 and compact format used.
 ///
 /// ## Related Requirements
@@ -164,7 +164,7 @@ fn ec_4_show_tree_omitted_default_0()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .output()
@@ -182,7 +182,7 @@ fn ec_4_show_tree_omitted_default_0()
 /// Exit 0; output contains tree connectors with agent sessions indented under root.
 ///
 /// ## Validation Strategy
-/// Create project with root + multiple agent sessions. Run `.projects show_tree::1`.
+/// Create project with root + multiple agent sessions. Run `.project.list show_tree::1`.
 /// Assert output contains tree connectors.
 ///
 /// ## Related Requirements
@@ -203,7 +203,7 @@ fn ec_5_show_tree_agent_connectors()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .arg( "show_tree::1" )
@@ -231,7 +231,7 @@ fn ec_5_show_tree_agent_connectors()
 ///
 /// ## Validation Strategy
 /// Create project with only root session (no agent sessions). Run
-/// `.projects show_tree::1`. Assert exit 0 and no tree connectors in output.
+/// `.project.list show_tree::1`. Assert exit 0 and no tree connectors in output.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/24_show_tree.md` — EC-6
@@ -250,7 +250,7 @@ fn ec_6_show_tree_single_root_no_agents()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::global" )
     .arg( "show_tree::1" )

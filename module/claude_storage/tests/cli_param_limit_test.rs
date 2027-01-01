@@ -29,7 +29,7 @@ use tempfile::TempDir;
 /// Exit 0; at most 5 sessions shown per project; excess omitted.
 ///
 /// ## Validation Strategy
-/// Create project with 10 sessions. Run `.projects ```limit::```5`. Assert exit 0
+/// Create project with 10 sessions. Run `.project.list ```limit::```5`. Assert exit 0
 /// and at most 5 sessions appear per project.
 ///
 /// ## Related Requirements
@@ -53,7 +53,7 @@ fn ec_1_limit_5_caps_sessions()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( project_dir.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "limit::5" )
     .output()
@@ -80,7 +80,7 @@ fn ec_1_limit_5_caps_sessions()
 /// Exit 0; all sessions shown per project; no capping applied.
 ///
 /// ## Validation Strategy
-/// Create project with 10 sessions. Run `.projects ```limit::```0`. Assert exit 0
+/// Create project with 10 sessions. Run `.project.list ```limit::```0`. Assert exit 0
 /// and output is at least as long as the `limit::5` output.
 ///
 /// ## Related Requirements
@@ -103,7 +103,7 @@ fn ec_2_limit_0_no_cap()
   let out_uncapped = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( project_dir.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "limit::0" )
     .output()
@@ -112,7 +112,7 @@ fn ec_2_limit_0_no_cap()
   let out_capped = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( project_dir.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "limit::5" )
     .output()
@@ -137,7 +137,7 @@ fn ec_2_limit_0_no_cap()
 /// Exit 1; error indicating limit must be a non-negative integer.
 ///
 /// ## Validation Strategy
-/// Run `.projects ```limit::```-1`. Assert exit 1.
+/// Run `.project.list ```limit::```-1`. Assert exit 1.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/22_limit.md` — EC-3
@@ -145,7 +145,7 @@ fn ec_2_limit_0_no_cap()
 fn ec_3_limit_negative_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "limit::-1" )
     .output()
@@ -168,7 +168,7 @@ fn ec_3_limit_negative_rejected()
 /// Exit 1; error indicating limit requires a value.
 ///
 /// ## Validation Strategy
-/// Run `.projects limit::`. Assert exit 1.
+/// Run `.project.list limit::`. Assert exit 1.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/22_limit.md` — EC-4
@@ -176,7 +176,7 @@ fn ec_3_limit_negative_rejected()
 fn ec_4_limit_empty_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "limit::" )
     .output()
@@ -199,7 +199,7 @@ fn ec_4_limit_empty_rejected()
 /// Exit 0; all sessions shown (limit not reached); no error.
 ///
 /// ## Validation Strategy
-/// Create project with 3 sessions. Run `.projects ```limit::10```0`. Assert exit 0
+/// Create project with 3 sessions. Run `.project.list ```limit::10```0`. Assert exit 0
 /// and all 3 sessions appear.
 ///
 /// ## Related Requirements
@@ -222,7 +222,7 @@ fn ec_5_limit_exceeds_session_count_shows_all()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( project_dir.path() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "limit::100" )
     .output()
@@ -249,7 +249,7 @@ fn ec_5_limit_exceeds_session_count_shows_all()
 /// Exit 1; error indicating limit requires a non-negative integer.
 ///
 /// ## Validation Strategy
-/// Run `.projects ```limit::fiv```e`. Assert exit 1.
+/// Run `.project.list ```limit::fiv```e`. Assert exit 1.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/22_limit.md` — EC-6
@@ -257,7 +257,7 @@ fn ec_5_limit_exceeds_session_count_shows_all()
 fn ec_6_limit_non_integer_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "limit::five" )
     .output()

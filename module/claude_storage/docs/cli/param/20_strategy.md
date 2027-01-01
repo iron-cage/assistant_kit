@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`).
 
-Resume strategy override for `.session.ensure`.
+Resume strategy override for `.session_dir.ensure`.
 
 **Type:** [`StrategyType`](../type/13_strategy_type.md)
 
@@ -20,7 +20,7 @@ Resume strategy override for `.session.ensure`.
 
 **Default:** auto-detect (from conversation history presence)
 
-**Commands:** `.session.ensure`
+**Commands:** `.session_dir.ensure`
 
 **Purpose:** Forces the reported resume strategy instead of auto-detecting it from storage history. When `strategy::resume` is forced and no history exists, the command still reports `resume` (the caller's intent is respected). When `strategy::fresh` is forced and history exists, `fresh` is reported regardless.
 
@@ -43,7 +43,7 @@ strategy::restart   # "strategy must be resume|fresh, got restart"
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 11 | [`.session.ensure`](../command/11_session_ensure.md) | auto-detect | Overrides auto-detected resume strategy |
+| 11 | [`.session_dir.ensure`](../command/11_session_dir_ensure.md) | auto-detect | Overrides auto-detected resume strategy |
 
 ### Referenced User Stories
 | # | User Story | Persona |

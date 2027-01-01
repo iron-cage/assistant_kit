@@ -25,13 +25,13 @@ use tempfile::TempDir;
 /// EC-1: Required — missing `output::` exits with 1.
 ///
 /// ## Purpose
-/// Validates that `.export` without `output::` fails with an error.
+/// Validates that `.session.export` without `output::` fails with an error.
 ///
 /// ## Coverage
 /// Exit 1; error indicating output path is required.
 ///
 /// ## Validation Strategy
-/// Create session. Run `.export session_id::` with no output param.
+/// Create session. Run `.session.export session_id::` with no output param.
 /// Assert exit 1 and error mentions output.
 ///
 /// ## Related Requirements
@@ -44,7 +44,7 @@ fn ec_1_output_required_missing_exits_1()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-out" )
     .output()
@@ -67,7 +67,7 @@ fn ec_1_output_required_missing_exits_1()
 /// Exit 0; file created at exact absolute path.
 ///
 /// ## Validation Strategy
-/// Create session. Run `.export ``output::``{abs_path}`. Assert exit 0 and file exists.
+/// Create session. Run `.session.export ``output::``{abs_path}`. Assert exit 0 and file exists.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/08_output.md` — EC-2
@@ -81,7 +81,7 @@ fn ec_2_output_absolute_path_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-out2" )
     .arg( format!( "output::{}", out_path.display() ) )
@@ -106,7 +106,7 @@ fn ec_2_output_absolute_path_accepted()
 /// Exit 0; file created at the given absolute path.
 ///
 /// ## Validation Strategy
-/// Create session. Run `.export ``output::``{abs_path}` to an existing temp dir.
+/// Create session. Run `.session.export ``output::``{abs_path}` to an existing temp dir.
 /// Assert exit 0 and file exists.
 ///
 /// ## Related Requirements
@@ -121,7 +121,7 @@ fn ec_3_output_tilde_path_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-out3" )
     .arg( format!( "output::{}", out_path.display() ) )
@@ -145,7 +145,7 @@ fn ec_3_output_tilde_path_accepted()
 /// Exit 0; file created at relative path resolved from cwd.
 ///
 /// ## Validation Strategy
-/// Create session. Run `.export ``output::session``-output.md` from a temp cwd.
+/// Create session. Run `.session.export ``output::session``-output.md` from a temp cwd.
 /// Assert exit 0 and file exists in that cwd.
 ///
 /// ## Related Requirements
@@ -160,7 +160,7 @@ fn ec_4_output_relative_path_accepted()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( cwd.path() )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-out4" )
     .arg( "output::session-output.md" )
@@ -184,7 +184,7 @@ fn ec_4_output_relative_path_accepted()
 /// Exit 1; error indicating empty path is invalid.
 ///
 /// ## Validation Strategy
-/// Run `.export output::` (empty value). Assert exit 1.
+/// Run `.session.export output::` (empty value). Assert exit 1.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/08_output.md` — EC-5
@@ -192,7 +192,7 @@ fn ec_4_output_relative_path_accepted()
 fn ec_5_output_empty_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "output::" )
     .output()
@@ -215,7 +215,7 @@ fn ec_5_output_empty_rejected()
 /// Exit 1; error about nonexistent parent directory (I/O error during write).
 ///
 /// ## Validation Strategy
-/// Create session. Run `.export ``output::``/nonexistent/dir/file.md`.
+/// Create session. Run `.session.export ``output::``/nonexistent/dir/file.md`.
 /// Assert exit 1.
 ///
 /// ## Related Requirements
@@ -228,7 +228,7 @@ fn ec_6_output_nonexistent_parent_exits_2()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-out6" )
     .arg( "output::/nonexistent-clg-test-dir/subdir/file.md" )
@@ -247,7 +247,7 @@ fn ec_6_output_nonexistent_parent_exits_2()
 /// Exit 0; file content replaced (original sentinel content gone).
 ///
 /// ## Validation Strategy
-/// Write sentinel file. Run `.export ``output::``...` to same path.
+/// Write sentinel file. Run `.session.export ``output::``...` to same path.
 /// Assert exit 0 and sentinel content replaced.
 ///
 /// ## Related Requirements
@@ -263,7 +263,7 @@ fn ec_7_output_overwrites_existing_file()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-out7" )
     .arg( format!( "output::{}", out_path.display() ) )
@@ -287,7 +287,7 @@ fn ec_7_output_overwrites_existing_file()
 /// Exit 1; error indicating whitespace-only path is invalid.
 ///
 /// ## Validation Strategy
-/// Run `.export ``output::`` ` (spaces only). Assert exit 1.
+/// Run `.session.export ``output::`` ` (spaces only). Assert exit 1.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/08_output.md` — EC-8
@@ -295,7 +295,7 @@ fn ec_7_output_overwrites_existing_file()
 fn ec_8_output_whitespace_only_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "output:: " )
     .output()

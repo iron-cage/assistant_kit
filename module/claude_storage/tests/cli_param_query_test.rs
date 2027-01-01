@@ -24,13 +24,13 @@ use tempfile::TempDir;
 /// EC-1: Required — missing `query::` exits with 1.
 ///
 /// ## Purpose
-/// Validates that `.search` without `query::` fails with an error.
+/// Validates that `.session.search` without `query::` fails with an error.
 ///
 /// ## Coverage
-/// Exit 1; error about missing required `query::` for .search.
+/// Exit 1; error about missing required `query::` for .session.search.
 ///
 /// ## Validation Strategy
-/// Run `.search` with no arguments. Assert exit 1 and error mentions query.
+/// Run `.session.search` with no arguments. Assert exit 1 and error mentions query.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/11_query.md` — EC-1
@@ -42,7 +42,7 @@ fn ec_1_query_required_missing_exits_1()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .output()
     .unwrap();
 
@@ -63,7 +63,7 @@ fn ec_1_query_required_missing_exits_1()
 /// Exit 1; error message "query must be non-empty".
 ///
 /// ## Validation Strategy
-/// Run `.search query::`. Assert exit 1.
+/// Run `.session.search query::`. Assert exit 1.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/11_query.md` — EC-2
@@ -71,7 +71,7 @@ fn ec_1_query_required_missing_exits_1()
 fn ec_2_query_empty_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::" )
     .output()
     .unwrap();
@@ -93,7 +93,7 @@ fn ec_2_query_empty_rejected()
 /// Exit 0; search results returned for single-word query.
 ///
 /// ## Validation Strategy
-/// Write session with "error" in a message. Run `.search ```query::error``` ```project::proj```-q3`.
+/// Write session with "error" in a message. Run `.session.search ```query::error``` ```project::proj```-q3`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -112,7 +112,7 @@ fn ec_3_query_single_word_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::error" )
     .arg( "project::proj-q3" )
     .output()
@@ -135,7 +135,7 @@ fn ec_3_query_single_word_accepted()
 /// Exit 0; query matches content from multi-word message without format error.
 ///
 /// ## Validation Strategy
-/// Write session containing "session management topic". Run `.search ```query::management``` ```project::proj```-q4`.
+/// Write session containing "session management topic". Run `.session.search ```query::management``` ```project::proj```-q4`.
 /// Assert exit 0. Note: unilang parameter values cannot contain spaces; the query uses
 /// a distinctive single word ("management") that only appears in the target session.
 ///
@@ -155,7 +155,7 @@ fn ec_4_query_multi_word_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::management" )
     .arg( "project::proj-q4" )
     .output()
@@ -192,7 +192,7 @@ fn ec_5_query_alias_q_accepted()
 
   let out_query = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::error" )
     .arg( "project::proj-q5" )
     .output()
@@ -200,7 +200,7 @@ fn ec_5_query_alias_q_accepted()
 
   let out_alias = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "q::error" )
     .arg( "project::proj-q5" )
     .output()
@@ -225,7 +225,7 @@ fn ec_5_query_alias_q_accepted()
 /// unbounded search if validation does not fire.
 ///
 /// ## Validation Strategy
-/// Create an empty isolated storage root. Run `.search ```query::```   ` (spaces only)
+/// Create an empty isolated storage root. Run `.session.search ```query::```   ` (spaces only)
 /// with `CLAUDE_STORAGE_ROOT` pointing to the empty root. Assert exit 1 and
 /// error mentions "query" or "empty".
 ///
@@ -238,7 +238,7 @@ fn ec_6_query_whitespace_only_rejected()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::   " )
     .output()
     .unwrap();
@@ -260,7 +260,7 @@ fn ec_6_query_whitespace_only_rejected()
 /// Exit 0; `::` within query not treated as a second parameter delimiter.
 ///
 /// ## Validation Strategy
-/// Write session containing "`param::value`". Run `.search ```query::param```::value ```project::proj```-q7`.
+/// Write session containing "`param::value`". Run `.session.search ```query::param```::value ```project::proj```-q7`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -279,7 +279,7 @@ fn ec_7_query_special_chars_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::param::value" )
     .arg( "project::proj-q7" )
     .output()

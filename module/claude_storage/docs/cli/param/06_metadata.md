@@ -20,7 +20,7 @@ Show session metadata only, suppressing conversation content.
 
 **Default:** `0`
 
-**Commands:** `.show`
+**Commands:** `.session.show`
 
 **Purpose:** When enabled, displays session technical metadata (session ID, entry count, first/last timestamps, token usage) without loading or rendering conversation content. Useful for inspecting session characteristics without reading the full content.
 
@@ -38,7 +38,7 @@ show_metadata::1    # Metadata only
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 3 | [`.show`](../command/03_show.md) | `0` | Shows metadata only when enabled; composes with `show_entries::` (appends a raw entry list to the metadata block) rather than excluding it |
+| 17 | [`.session.show`](../command/17_session_show.md) | `0` | Shows metadata only when enabled; composes with `show_entries::` (appends a raw entry list to the metadata block) rather than excluding it |
 
 ### Referenced User Stories
 | # | User Story | Persona |

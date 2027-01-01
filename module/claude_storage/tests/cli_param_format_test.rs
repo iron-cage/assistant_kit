@@ -29,7 +29,7 @@ use tempfile::TempDir;
 /// Exit 0; output file exists with markdown content (headings).
 ///
 /// ## Validation Strategy
-/// Create session. Run `.export ``format::markdown`` ``output::``...`. Assert exit 0
+/// Create session. Run `.session.export ``format::markdown`` ``output::``...`. Assert exit 0
 /// and output file exists.
 ///
 /// ## Related Requirements
@@ -44,7 +44,7 @@ fn ec_1_format_markdown_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-fmt" )
     .arg( "format::markdown" )
@@ -69,7 +69,7 @@ fn ec_1_format_markdown_accepted()
 /// Exit 0; output file contains valid JSON array.
 ///
 /// ## Validation Strategy
-/// Create session. Run `.export ``format::json`` ``output::``...`. Assert exit 0
+/// Create session. Run `.session.export ``format::json`` ``output::``...`. Assert exit 0
 /// and output file exists and starts with `[`.
 ///
 /// ## Related Requirements
@@ -84,7 +84,7 @@ fn ec_2_format_json_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-fmt2" )
     .arg( "format::json" )
@@ -114,7 +114,7 @@ fn ec_2_format_json_accepted()
 /// Exit 0; output file exists with plain text content.
 ///
 /// ## Validation Strategy
-/// Create session. Run `.export ``format::text`` ``output::``...`. Assert exit 0
+/// Create session. Run `.session.export ``format::text`` ``output::``...`. Assert exit 0
 /// and output file exists.
 ///
 /// ## Related Requirements
@@ -129,7 +129,7 @@ fn ec_3_format_text_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-fmt3" )
     .arg( "format::text" )
@@ -154,7 +154,7 @@ fn ec_3_format_text_accepted()
 /// Exit 0; output file produced (identical to `format::markdown`).
 ///
 /// ## Validation Strategy
-/// Create session. Run `.export ``format::MARKDOWN`` ``output::``...`. Assert exit 0.
+/// Create session. Run `.session.export ``format::MARKDOWN`` ``output::``...`. Assert exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/05_format.md` — EC-4
@@ -168,7 +168,7 @@ fn ec_4_format_uppercase_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-fmt4" )
     .arg( "format::MARKDOWN" )
@@ -193,7 +193,7 @@ fn ec_4_format_uppercase_accepted()
 /// Exit 1; error message contains "format must be markdown|json|text, got html".
 ///
 /// ## Validation Strategy
-/// Run `.export ``format::html`` ``output::``...`. Assert exit 1 and error text.
+/// Run `.session.export ``format::html`` ``output::``...`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/05_format.md` — EC-5
@@ -201,7 +201,7 @@ fn ec_4_format_uppercase_accepted()
 fn ec_5_format_html_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "format::html" )
     .arg( "output::/tmp/out.html" )
@@ -225,7 +225,7 @@ fn ec_5_format_html_rejected()
 /// Exit 1; error message contains "format must be markdown|json|text, got pdf".
 ///
 /// ## Validation Strategy
-/// Run `.export ``format::pdf`` ``output::``...`. Assert exit 1 and error text.
+/// Run `.session.export ``format::pdf`` ``output::``...`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/05_format.md` — EC-6
@@ -233,7 +233,7 @@ fn ec_5_format_html_rejected()
 fn ec_6_format_pdf_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "format::pdf" )
     .arg( "output::/tmp/out.pdf" )
@@ -257,7 +257,7 @@ fn ec_6_format_pdf_rejected()
 /// Exit 0; output file contains markdown content (same as `format::markdown`).
 ///
 /// ## Validation Strategy
-/// Create session. Run `.export ``output::``...` with no format. Assert exit 0
+/// Create session. Run `.session.export ``output::``...` with no format. Assert exit 0
 /// and output file exists.
 ///
 /// ## Related Requirements
@@ -272,7 +272,7 @@ fn ec_7_format_omitted_defaults_to_markdown()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-fmt7" )
     .arg( format!( "output::{}", out_path.display() ) )

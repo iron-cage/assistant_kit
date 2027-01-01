@@ -1,4 +1,4 @@
-//! Hand-rolled ANSI color helpers for `.show`/`.tail` output — no external
+//! Hand-rolled ANSI color helpers for `.project.show`/`.session.show`/`.session.tail` output — no external
 //! color crate dependency (see `docs/cli/readme.md` § Local Style Conventions).
 //! Colorizing auto-disables when `NO_COLOR` is set or stdout is not a
 //! terminal, so every piped/redirected invocation — including every

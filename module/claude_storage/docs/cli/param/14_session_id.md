@@ -17,11 +17,11 @@ Direct session identifier for single-session operations.
 - Non-empty string
 - Error if session not found: `"session not found: {value}"`
 
-**Default:** none (optional in `.show`, required in `.export`)
+**Default:** none — required in both `.session.show` and `.session.export`
 
-**Commands:** `.show`, `.export`
+**Commands:** `.session.show`, `.session.export`
 
-**Purpose:** Identifies a specific session by its filename stem (JSONL filename without `.jsonl`). Required for `.export`; optional for `.show` (omitting it shows the project instead).
+**Purpose:** Identifies a specific session by its filename stem (JSONL filename without `.jsonl`). Required by both commands; a project overview, which needs no session, is [`.project.show`](../command/03_project_show.md).
 
 **Examples:**
 ```bash
@@ -48,8 +48,8 @@ session_id::feed0001-0000-4000-8000-000000000001
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 3 | [`.show`](../command/03_show.md) | unset — optional | Optional; triggers session search when provided |
-| 6 | [`.export`](../command/06_export.md) | none — required | Identifies the session to export |
+| 6 | [`.session.export`](../command/06_session_export.md) | none — required | Identifies the session to export |
+| 17 | [`.session.show`](../command/17_session_show.md) | none — required | Identifies the session to display |
 
 ### Referenced User Stories
 | # | User Story | Persona |

@@ -43,7 +43,7 @@ fn rws_1_export_as_markdown_writes_output_file()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( &proj )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( format!( "output::{}", output_file.display() ) )
     .output()
@@ -52,7 +52,7 @@ fn rws_1_export_as_markdown_writes_output_file()
   common::assert_exit( &out, 0 );
   assert!(
     output_file.exists(),
-    "RWS-1: .export must create the output file; stderr: {}",
+    "RWS-1: .session.export must create the output file; stderr: {}",
     common::stderr( &out )
   );
   let content = std::fs::read_to_string( &output_file ).unwrap();
@@ -92,7 +92,7 @@ fn rws_2_export_as_json_produces_jsonl_output()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( &proj )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "format::json" )
     .arg( format!( "output::{}", output_file.display() ) )
@@ -102,7 +102,7 @@ fn rws_2_export_as_json_produces_jsonl_output()
   common::assert_exit( &out, 0 );
   assert!(
     output_file.exists(),
-    "RWS-2: .export format::json must create the output file; stderr: {}",
+    "RWS-2: .session.export format::json must create the output file; stderr: {}",
     common::stderr( &out )
   );
   let content = std::fs::read_to_string( &output_file ).unwrap();
@@ -144,7 +144,7 @@ fn rws_3_export_as_text_produces_plain_text_transcript()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( &proj )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .arg( "format::text" )
     .arg( format!( "output::{}", output_file.display() ) )
@@ -154,7 +154,7 @@ fn rws_3_export_as_text_produces_plain_text_transcript()
   common::assert_exit( &out, 0 );
   assert!(
     output_file.exists(),
-    "RWS-3: .export format::text must create the output file; stderr: {}",
+    "RWS-3: .session.export format::text must create the output file; stderr: {}",
     common::stderr( &out )
   );
   let content = std::fs::read_to_string( &output_file ).unwrap();
@@ -193,7 +193,7 @@ fn rws_4_missing_session_id_exits_with_error()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( &proj )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( format!( "output::{}", output_file.display() ) )
     .output()
     .unwrap();
@@ -202,7 +202,7 @@ fn rws_4_missing_session_id_exits_with_error()
   let err = common::stderr( &out );
   assert!(
     !err.is_empty(),
-    "RWS-4: .export without session_id:: must emit error on stderr"
+    "RWS-4: .session.export without session_id:: must emit error on stderr"
   );
   assert!(
     !output_file.exists(),
@@ -232,7 +232,7 @@ fn rws_5_missing_output_exits_with_error()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( &proj )
-    .arg( ".export" )
+    .arg( ".session.export" )
     .arg( "session_id::-default_topic" )
     .output()
     .unwrap();
@@ -241,7 +241,7 @@ fn rws_5_missing_output_exits_with_error()
   let err = common::stderr( &out );
   assert!(
     !err.is_empty(),
-    "RWS-5: .export without output:: must emit error on stderr; stdout: {}",
+    "RWS-5: .session.export without output:: must emit error on stderr; stdout: {}",
     common::stdout( &out )
   );
 }

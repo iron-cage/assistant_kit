@@ -23,7 +23,7 @@ use tempfile::TempDir;
 
 
 
-/// Create storage history so .session.ensure reports "resume".
+/// Create storage history so `.session_dir.ensure` reports "resume".
 ///
 /// Encodes the `session_dir` path and writes a non-empty JSONL file into
 /// `{home}/.claude/projects/{encoded}/`.
@@ -36,13 +36,13 @@ fn setup_history( home : &std::path::Path, session_dir : &std::path::Path )
 /// EC-1: resume accepted.
 ///
 /// ## Purpose
-/// Validates that `strategy::resume` is accepted by .session.ensure.
+/// Validates that `strategy::resume` is accepted by `.session_dir.ensure`.
 ///
 /// ## Coverage
 /// Exit 0; two lines output; line 2 is "resume".
 ///
 /// ## Validation Strategy
-/// Run `.session.ensure ``path::``... ``strategy::resum``e` with fresh HOME.
+/// Run `.session_dir.ensure ``path::``... ``strategy::resum``e` with fresh HOME.
 /// Assert exit 0 and line 2 is "resume".
 ///
 /// ## Related Requirements
@@ -55,7 +55,7 @@ fn ec_1_strategy_resume_accepted()
 
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
-    .arg( ".session.ensure" )
+    .arg( ".session_dir.ensure" )
     .arg( format!( "path::{}", base.path().display() ) )
     .arg( "strategy::resume" )
     .output()
@@ -71,13 +71,13 @@ fn ec_1_strategy_resume_accepted()
 /// EC-2: fresh accepted.
 ///
 /// ## Purpose
-/// Validates that `strategy::fresh` is accepted by .session.ensure.
+/// Validates that `strategy::fresh` is accepted by `.session_dir.ensure`.
 ///
 /// ## Coverage
 /// Exit 0; two lines output; line 2 is "fresh".
 ///
 /// ## Validation Strategy
-/// Run `.session.ensure ``path::``... ``strategy::fres``h` with fresh HOME.
+/// Run `.session_dir.ensure ``path::``... ``strategy::fres``h` with fresh HOME.
 /// Assert exit 0 and line 2 is "fresh".
 ///
 /// ## Related Requirements
@@ -90,7 +90,7 @@ fn ec_2_strategy_fresh_accepted()
 
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
-    .arg( ".session.ensure" )
+    .arg( ".session_dir.ensure" )
     .arg( format!( "path::{}", base.path().display() ) )
     .arg( "strategy::fresh" )
     .output()
@@ -112,7 +112,7 @@ fn ec_2_strategy_fresh_accepted()
 /// Exit 1; error message containing "strategy must be resume|fresh".
 ///
 /// ## Validation Strategy
-/// Run `.session.ensure ``path::``... ``strategy::aut``o`. Assert exit 1 and error text.
+/// Run `.session_dir.ensure ``path::``... ``strategy::aut``o`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/20_strategy.md` — EC-3
@@ -122,7 +122,7 @@ fn ec_3_strategy_invalid_rejected()
   let base = TempDir::new().unwrap();
 
   let out = common::clg_cmd()
-    .arg( ".session.ensure" )
+    .arg( ".session_dir.ensure" )
     .arg( format!( "path::{}", base.path().display() ) )
     .arg( "strategy::auto" )
     .output()
@@ -145,7 +145,7 @@ fn ec_3_strategy_invalid_rejected()
 /// Exit 0; line 2 is "resume" (normalized to lowercase).
 ///
 /// ## Validation Strategy
-/// Run `.session.ensure ``path::``... ``strategy::Resum``e`. Assert exit 0 and line 2 = "resume".
+/// Run `.session_dir.ensure ``path::``... ``strategy::Resum``e`. Assert exit 0 and line 2 = "resume".
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/20_strategy.md` — EC-4
@@ -157,7 +157,7 @@ fn ec_4_strategy_resume_case_insensitive()
 
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
-    .arg( ".session.ensure" )
+    .arg( ".session_dir.ensure" )
     .arg( format!( "path::{}", base.path().display() ) )
     .arg( "strategy::Resume" )
     .output()
@@ -179,7 +179,7 @@ fn ec_4_strategy_resume_case_insensitive()
 /// Exit 0; line 2 is "fresh".
 ///
 /// ## Validation Strategy
-/// Run `.session.ensure ``path::``... ``strategy::FRES``H`. Assert exit 0 and line 2 = "fresh".
+/// Run `.session_dir.ensure ``path::``... ``strategy::FRES``H`. Assert exit 0 and line 2 = "fresh".
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/20_strategy.md` — EC-5
@@ -191,7 +191,7 @@ fn ec_5_strategy_fresh_case_insensitive()
 
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
-    .arg( ".session.ensure" )
+    .arg( ".session_dir.ensure" )
     .arg( format!( "path::{}", base.path().display() ) )
     .arg( "strategy::FRESH" )
     .output()
@@ -213,7 +213,7 @@ fn ec_5_strategy_fresh_case_insensitive()
 /// Exit 0; line 2 is "fresh" (no history → auto-detect → fresh).
 ///
 /// ## Validation Strategy
-/// Run `.session.ensure ``path::``...` with empty HOME (no history).
+/// Run `.session_dir.ensure ``path::``...` with empty HOME (no history).
 /// Assert line 2 is "fresh".
 ///
 /// ## Related Requirements
@@ -226,7 +226,7 @@ fn ec_6_strategy_absent_fresh_when_no_history()
 
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
-    .arg( ".session.ensure" )
+    .arg( ".session_dir.ensure" )
     .arg( format!( "path::{}", base.path().display() ) )
     .output()
     .unwrap();
@@ -247,7 +247,7 @@ fn ec_6_strategy_absent_fresh_when_no_history()
 /// Exit 0; line 2 is "resume" (history found → auto-detect → resume).
 ///
 /// ## Validation Strategy
-/// Create storage history for the session dir. Run `.session.ensure ``path::``...` with no strategy.
+/// Create storage history for the session dir. Run `.session_dir.ensure ``path::``...` with no strategy.
 /// Assert line 2 is "resume".
 ///
 /// ## Related Requirements
@@ -263,7 +263,7 @@ fn ec_7_strategy_absent_resume_when_history_exists()
 
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
-    .arg( ".session.ensure" )
+    .arg( ".session_dir.ensure" )
     .arg( format!( "path::{}", base.path().display() ) )
     .output()
     .unwrap();
@@ -298,7 +298,7 @@ fn ec_8_strategy_resume_overrides_auto_fresh()
 
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
-    .arg( ".session.ensure" )
+    .arg( ".session_dir.ensure" )
     .arg( format!( "path::{}", base.path().display() ) )
     .arg( "strategy::resume" )
     .output()
@@ -320,7 +320,7 @@ fn ec_8_strategy_resume_overrides_auto_fresh()
 /// Exit 0; line 2 is "fresh" despite existing history.
 ///
 /// ## Validation Strategy
-/// Create history then run `.session.ensure` with `strategy::fresh`.
+/// Create history then run `.session_dir.ensure` with `strategy::fresh`.
 /// Assert line 2 is "fresh" (not "resume").
 ///
 /// ## Related Requirements
@@ -336,7 +336,7 @@ fn ec_9_strategy_fresh_overrides_auto_resume()
 
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
-    .arg( ".session.ensure" )
+    .arg( ".session_dir.ensure" )
     .arg( format!( "path::{}", base.path().display() ) )
     .arg( "strategy::fresh" )
     .output()

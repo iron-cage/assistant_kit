@@ -512,7 +512,7 @@ pub( crate ) fn print_topics_help() -> !
   println!();
   println!( "With --file, prints the fork-mode topic SESSION FILE and exits — equally" );
   println!( "pure: <storage of base>/<UUIDv5(canonical base, NAME)>.jsonl, byte-identical" );
-  println!( "to `claude_storage .session.path path::<base> topic::NAME`:" );
+  println!( "to `claude_storage .session.locate path::<base> topic::NAME`:" );
   println!();
   println!( "  jq '.message.usage' \"$(clr topics --file my-topic)\"" );
   println!();

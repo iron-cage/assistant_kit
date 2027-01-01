@@ -467,9 +467,9 @@ fn fork_f14_no_message_print_gating_suppresses_fork()
 
 /// F15: `topics --file NAME` == core `topic_session_file` (parity contract).
 ///
-/// The `claude_storage` side pins `.session.path path::<base> topic::NAME` to the
-/// same core value (SP-6 in `cli_cmd_session_path_test.rs`), so the two CLIs
-/// are byte-identical by transitivity.
+/// The `claude_storage` side pins `.session.locate path::<base> topic::NAME` to
+/// the same core value (SP-6 in `cli_cmd_session_locate_test.rs`), so the two
+/// CLIs are byte-identical by transitivity.
 #[ test ]
 fn fork_f15_topics_file_matches_core_rule()
 {

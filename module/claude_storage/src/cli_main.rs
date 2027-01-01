@@ -232,25 +232,26 @@ fn try_command_help( binary : &str, registry : &CommandRegistry, token : &str ) 
 /// `<command>` is registered, renders its detail via `print_command_help` —
 /// the same rendering `try_command_help` uses for the dot-suffix form.
 ///
-/// A sibling to `is_global_help_token()` and `try_command_help()` — a third
-/// hand-rolled interceptor of the same shape, mirroring the pattern
-/// established in commit `4230527e`, not a shared abstraction with them. If
-/// a 4th help-interception form is ever needed, consolidate the `try_*`/
-/// `is_global_help_token` predicates into an ordered (matcher, renderer)
-/// list rather than adding another hand-rolled `if` block.
+/// A sibling to `is_global_help_token()` and `try_command_help()`, mirroring
+/// the pattern established in commit `4230527e`. When namespace help became
+/// the 4th help-interception form, the per-command interceptors were put in
+/// one ordered chain, `try_help_forms()`, rather than repeating a
+/// hand-rolled `if` block at each call site. `is_global_help_token()` stays
+/// outside that chain because global help is checked before the shortcut
+/// rewrite, not after it.
 ///
 /// Returns `true` when `tokens` was handled; the caller should skip normal
 /// dispatch in that case.
 ///
 /// `help` is a reserved second token for every registered command,
-/// unconditionally — including a command like `.search` whose first
+/// unconditionally — including a command like `.session.search` whose first
 /// positional argument is an unconstrained string where "help" could
 /// otherwise be a literal value (AGG-01, resolved as an accepted trade-off
-/// matching npm/git/kubectl's own reserved-word convention: `.search help`
-/// renders help rather than searching; `.search query::help`, the
+/// matching npm/git/kubectl's own reserved-word convention: `.session.search help`
+/// renders help rather than searching; `.session.search query::help`, the
 /// named-parameter form, is unaffected and still searches). See
-/// `t09_search_help_one_shot_reserved_word_tradeoff` /
-/// `t10_search_query_help_named_param_unaffected`.
+/// `t09_session_search_help_one_shot_reserved_word_tradeoff` /
+/// `t10_session_search_query_help_named_param_unaffected`.
 ///
 /// Fix(BUG-005)
 /// Root cause: unilang binds a trailing bare token positionally when it
@@ -259,10 +260,10 @@ fn try_command_help( binary : &str, registry : &CommandRegistry, token : &str ) 
 /// ordinary argument parsing instead of being recognized as a help request.
 /// Pitfall: this match is intentionally exact two-token equality on trimmed
 /// content (`tokens.len() == 2 && tokens[ 1 ].trim() == "help"`) — do not
-/// loosen it to a prefix/contains check (would swallow `.list helpme`) or
-/// make it case-insensitive (would swallow `.list HELP`, currently a
+/// loosen it to a prefix/contains check (would swallow `.project.list helpme`) or
+/// make it case-insensitive (would swallow `.project.list HELP`, currently a
 /// distinct parse-error path); both are locked in as regression boundaries
-/// by `t06_list_help_uppercase_unchanged`/`t07_list_helpme_content_near_miss_unchanged`.
+/// by `t06_project_list_help_uppercase_unchanged`/`t07_project_list_helpme_content_near_miss_unchanged`.
 ///
 /// Fix(BUG-005 gap 2, MAAV Tier 5 Round 3 G1)
 /// Root cause: the `args.len() == 3` call site (two separate argv elements)
@@ -384,10 +385,7 @@ fn repl_dispatch( binary : &str, pipeline : &Pipeline, shortcuts : &HashMap< Str
   }
 
   let line = rewrite_shortcut( input, shortcuts );
-  let tokens : Vec< &str > = line.split_whitespace().collect();
-  if try_command_help( binary, pipeline.registry(), &line )
-    || try_command_help_space_form( binary, pipeline.registry(), &tokens )
-    || try_namespace_help( binary, pipeline.registry(), &tokens )
+  if try_help_forms( binary, pipeline.registry(), &line )
   {
     return;
   }
@@ -498,31 +496,38 @@ fn extract_user_message( error : &str ) -> String
   trimmed.to_string()
 }
 
-/// One-shot help interception after the shortcut rewrite, in
-/// `l2_imp_universal.rulebook.md § CI025` precedence: `<command>.help`, then
-/// `<command> help` (one joined argv element or two), then a lone Subject
-/// Token's namespace help.
+/// The per-command help interceptors, in `l2_imp_universal.rulebook.md § CI025`
+/// order, applied to one command line — a REPL line, or a single argv element —
+/// after the shortcut rewrite: `<command>.help`, then `<command> help`, then a
+/// lone Subject Token's namespace help.
+///
+/// Returns `true` when `line` was handled; the caller skips normal dispatch.
+fn try_help_forms( binary : &str, registry : &CommandRegistry, line : &str ) -> bool
+{
+  let tokens : Vec< &str > = line.split_whitespace().collect();
+  try_command_help( binary, registry, line )
+    || try_command_help_space_form( binary, registry, &tokens )
+    || try_namespace_help( binary, registry, &tokens )
+}
+
+/// One-shot help interception after the shortcut rewrite: a single argv
+/// element goes through `try_help_forms()`; two argv elements can only be the
+/// `<command> help` form.
 ///
 /// Returns `true` when `args` was handled; the caller exits 0.
 fn try_oneshot_help( binary : &str, registry : &CommandRegistry, args : &[ String ] ) -> bool
 {
   match args
   {
-    [ _, single ] =>
-    {
-      // Fix(BUG-005 gap 1, MAAV Tier 5 Round 1 G1)
-      // Root cause: a single quoted argv element (e.g. `clg ".list help"`,
-      // args.len() == 2) carries both tokens joined by whitespace inside
-      // args[ 1 ]; the dot-suffix check above doesn't match it, and the
-      // separate-argv branch below is never reached (args.len() == 2, not 3).
-      // Pitfall: tokenize the same way run_repl() tokenizes its input line
-      // (split_whitespace) — don't assume args.len() == 2 only ever means
-      // "one bare token".
-      let tokens : Vec< &str > = single.split_whitespace().collect();
-      try_command_help( binary, registry, single )
-        || try_command_help_space_form( binary, registry, &tokens )
-        || try_namespace_help( binary, registry, &tokens )
-    }
+    // Fix(BUG-005 gap 1, MAAV Tier 5 Round 1 G1)
+    // Root cause: a single quoted argv element (e.g. `clg ".list help"`,
+    // args.len() == 2) carries both tokens joined by whitespace inside
+    // args[ 1 ]; the dot-suffix check above doesn't match it, and the
+    // separate-argv branch below is never reached (args.len() == 2, not 3).
+    // Pitfall: tokenize the same way run_repl() tokenizes its input line
+    // (split_whitespace) — don't assume args.len() == 2 only ever means
+    // "one bare token".
+    [ _, single ] => try_help_forms( binary, registry, single ),
     [ _, command, second ] => try_command_help_space_form( binary, registry, &[ command.as_str(), second.as_str() ] ),
     _ => false,
   }

@@ -9,239 +9,206 @@
 //! - EC-1: Value 0 accepted (main sessions only)
 //! - EC-2: Value 1 accepted (agent sessions only)
 //! - EC-3: Value 2 rejected
-//! - EC-4: String "yes" rejected
+//! - EC-4: String "yes" accepted as truthy
 //! - EC-5: Unset returns all session types
-//! - EC-6: `agent::1` auto-enables sessions display in .list
-//! - EC-7: `agent::0` auto-enables sessions display in .list
-#![ cfg( unix ) ]
+//! - EC-6, EC-7: removed with `.list`'s auto-enabled session display (task 633); the IDs stay retired
+//! - EC-8: `agent::1` drops projects that hold no agent session
+//!
+//! Every case runs on `.project.list`, the filter's remaining listing command;
+//! `detail::sessions` is what puts session IDs in its output.
 
 mod common;
 
 use tempfile::TempDir;
 
+/// Isolated home holding one project at `cwd`: main session `session-main`
+/// plus flat agent session `agent-abc123` attached to it, 2 entries each.
+fn agent_fixture() -> ( TempDir, TempDir )
+{
+  let home = TempDir::new().unwrap();
+  let cwd  = TempDir::new().unwrap();
+  let storage_root = home.path().join( ".claude" );
+  let encoded = common::write_path_project_session( &storage_root, cwd.path(), "session-main", 2 );
+  common::write_flat_agent_session( &storage_root, &encoded, "abc123", "session-main", 2 );
+  ( home, cwd )
+}
 
-
+/// `.project.list detail::sessions scope::global [extra]` in the fixture.
+fn list_sessions( home : &TempDir, cwd : &TempDir, extra : &[ &str ] ) -> std::process::Output
+{
+  let mut args = vec![ ".project.list", "detail::sessions", "scope::global" ];
+  args.extend_from_slice( extra );
+  common::clg_in( home.path(), cwd.path(), &args )
+}
 
 /// EC-1: Value 0 accepted (main sessions only).
 ///
 /// ## Purpose
-/// Validates that `agent::0` filters to main sessions only, excluding
-/// agent-prefixed sessions.
+/// Validates that `agent::0` keeps main sessions and drops agent sessions,
+/// including the agent annotation on the main session's line.
 ///
 /// ## Coverage
-/// Exit 0; agent sessions absent from output; main session present.
+/// Exit 0; `session-main` listed; `agent-abc123` and the `[1 agent` annotation absent.
 ///
 /// ## Validation Strategy
-/// Create one main session and one flat agent session. Run `.list ``agent::``0`.
-/// Assert main session ID appears and agent session ID does not.
+/// One main session with an attached flat agent session. Run the listing with
+/// `agent::0`. Assert the main ID appears and no trace of the agent does.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/01_agent.md` — EC-1
 #[ test ]
 fn ec_1_agent_0_main_sessions_only()
 {
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-alpha", "main-session", 2 );
-  common::write_flat_agent_session( root.path(), "proj-alpha", "abc123", "main-session", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "agent::0" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = agent_fixture();
+  let out = list_sessions( &home, &cwd, &[ "agent::0" ] );
 
   common::assert_exit( &out, 0 );
   let output = common::stdout( &out );
-  assert!(
-    !output.contains( "agent-abc123" ),
-    "EC-1: agent session must not appear with agent::0; got: {output}"
-  );
+  assert!( output.contains( "session-main" ), "EC-1: main session must appear with agent::0; got: {output}" );
+  assert!( !output.contains( "agent-abc123" ), "EC-1: agent session must not appear with agent::0; got: {output}" );
+  assert!( !output.contains( "[1 agent" ), "EC-1: agent annotation must not appear with agent::0; got: {output}" );
 }
 
 /// EC-2: Value 1 accepted (agent sessions only).
 ///
 /// ## Purpose
-/// Validates that `agent::1` shows only agent sessions, not main sessions.
+/// Validates that `agent::1` lists agent sessions by ID and drops main sessions.
 ///
 /// ## Coverage
-/// Exit 0; agent session visible; no error about invalid value.
+/// Exit 0; `agent-abc123` listed; `session-main` absent.
 ///
 /// ## Validation Strategy
-/// Create one main session and one flat agent session. Run `.list ``agent::``1`.
-/// Assert exit 0 (valid value accepted).
+/// One main session with an attached flat agent session. Run the listing with
+/// `agent::1`. Assert the agent ID appears and the main ID does not.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/01_agent.md` — EC-2
 #[ test ]
 fn ec_2_agent_1_agent_sessions_only()
 {
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-beta", "main-session", 2 );
-  common::write_flat_agent_session( root.path(), "proj-beta", "def456", "main-session", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "agent::1" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = agent_fixture();
+  let out = list_sessions( &home, &cwd, &[ "agent::1" ] );
 
   common::assert_exit( &out, 0 );
   let output = common::stdout( &out );
-  assert!(
-    !output.contains( "main-session" ),
-    "EC-2: main session must not appear with agent::1; got: {output}"
-  );
+  assert!( output.contains( "agent-abc123" ), "EC-2: agent session must appear with agent::1; got: {output}" );
+  assert!( !output.contains( "session-main" ), "EC-2: main session must not appear with agent::1; got: {output}" );
 }
 
 /// EC-3: Value 2 rejected.
 ///
 /// ## Purpose
-/// Validates that `agent::2` is rejected as out-of-range boolean.
+/// Validates that `agent::2` is rejected as an invalid boolean.
 ///
 /// ## Coverage
-/// Exit 1; error message contains "agent must be 0 or 1".
+/// Exit 1; the error names the `agent` argument and its Boolean type.
 ///
 /// ## Validation Strategy
-/// Run `.list ``agent::``2` with no fixture. Assert exit 1 and error text.
+/// Run `.project.list agent::2`. Assert exit 1 and the coercion error on stderr.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/01_agent.md` — EC-3
 #[ test ]
 fn ec_3_agent_2_rejected()
 {
-  let out = common::clg_cmd()
-    .arg( ".list" )
-    .arg( "agent::2" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = agent_fixture();
+  let out = common::clg_in( home.path(), cwd.path(), &[ ".project.list", "agent::2" ] );
 
   common::assert_exit( &out, 1 );
   let err = common::stderr( &out );
   assert!(
-    !err.is_empty(),
-    "EC-3: expected non-empty error for agent::2 (out-of-range boolean); got empty stderr"
+    err.contains( "'agent'" ) && err.contains( "Boolean" ),
+    "EC-3: agent::2 must fail Boolean coercion naming the argument; got: {err}"
   );
 }
 
-/// EC-4: String "yes" accepted as truthy boolean.
+/// EC-4: String "yes" accepted as truthy.
 ///
 /// ## Purpose
-/// Validates that `agent::yes` is accepted by the unilang boolean parser
-/// as a truthy value (equivalent to `agent::1`).
+/// Validates that the Boolean parser accepts `yes` as a truthy spelling, so
+/// `agent::yes` filters exactly like `agent::1`.
 ///
 /// ## Coverage
-/// Exit 0; command runs without type validation error.
+/// Exit 0; output identical to `agent::1` once relative times are normalized.
 ///
 /// ## Validation Strategy
-/// Run `.list ``agent::ye``s` with no fixture. Assert exit 0 (accepted).
+/// One main session with an attached flat agent session. Run the listing with
+/// `agent::yes` and with `agent::1`. Assert both succeed and match.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/01_agent.md` — EC-4
 #[ test ]
 fn ec_4_agent_yes_accepted()
 {
-  // CLAUDE_STORAGE_ROOT isolation: the container bind-mounts the host's real
-  // ~/.claude, so without isolation list_projects() would read live, mutable
-  // host session data. Point to a non-existent path so list_projects() returns
-  // an empty list deterministically.
-  let out = common::clg_cmd()
-    .arg( ".list" )
-    .arg( "agent::yes" )
-    .env( "CLAUDE_STORAGE_ROOT", "/tmp/claude_tests_empty" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = agent_fixture();
+  let out_yes = list_sessions( &home, &cwd, &[ "agent::yes" ] );
+  let out_one = list_sessions( &home, &cwd, &[ "agent::1" ] );
 
-  common::assert_exit( &out, 0 );
+  common::assert_exit( &out_yes, 0 );
+  common::assert_exit( &out_one, 0 );
+  assert_eq!(
+    common::normalize_relative_time( &common::stdout( &out_yes ) ),
+    common::normalize_relative_time( &common::stdout( &out_one ) ),
+    "EC-4: agent::yes must filter exactly like agent::1"
+  );
 }
 
 /// EC-5: Unset returns all session types.
 ///
 /// ## Purpose
-/// Validates that omitting `agent::` returns both main and agent sessions.
+/// Validates that omitting `agent::` keeps both kinds: the main session is
+/// listed and its agent session is still counted on that line.
 ///
 /// ## Coverage
-/// Exit 0; result set is superset of both `agent::0` and `agent::1` result sets.
+/// Exit 0; `session-main` listed with its `[1 agent` annotation.
 ///
 /// ## Validation Strategy
-/// Create one main and one agent session. Run `.list` with no agent filter.
-/// Assert exit 0.
+/// One main session with an attached flat agent session. Run the listing with
+/// no `agent::`. Assert the main ID and the agent annotation both appear.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/01_agent.md` — EC-5
 #[ test ]
 fn ec_5_unset_returns_all_session_types()
 {
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-gamma", "main-session", 2 );
-  common::write_flat_agent_session( root.path(), "proj-gamma", "ghi789", "main-session", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = agent_fixture();
+  let out = list_sessions( &home, &cwd, &[] );
 
   common::assert_exit( &out, 0 );
+  let output = common::stdout( &out );
+  assert!( output.contains( "session-main" ), "EC-5: main session must appear without agent::; got: {output}" );
+  assert!( output.contains( "[1 agent" ), "EC-5: agent session must still be counted without agent::; got: {output}" );
 }
 
-/// EC-6: `agent::1` auto-enables sessions display in .list.
+/// EC-8: `agent::1` drops projects that hold no agent session.
 ///
 /// ## Purpose
-/// Validates that `agent::1` implicitly enables session-level display.
+/// Validates that the filter applies at project level too: a project left
+/// with no matching session disappears from the listing instead of showing
+/// as an empty entry.
 ///
 /// ## Coverage
-/// Exit 0; sessions section visible in output (auto-enabled by `agent::1`).
+/// Exit 0; the project with an agent session is listed, the agent-free project is not.
 ///
 /// ## Validation Strategy
-/// Create a project with an agent session. Run `.list ``agent::``1`.
-/// Assert exit 0 (auto-enable does not break output).
+/// Two projects: the fixture's (main + agent) and a second one holding only
+/// `solo-session`. Run the listing with `agent::1`. Assert the agent session
+/// appears and the second project's path and session do not.
 ///
 /// ## Related Requirements
-/// `tests/docs/cli/param/01_agent.md` — EC-6
+/// `tests/docs/cli/param/01_agent.md` — EC-8
 #[ test ]
-fn ec_6_agent_1_auto_enables_sessions_display()
+fn ec_8_agent_1_drops_projects_without_agents()
 {
-  let root = TempDir::new().unwrap();
-  common::write_flat_agent_session( root.path(), "proj-delta", "jkl012", "parent-sess", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "agent::1" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = agent_fixture();
+  let solo = TempDir::new().unwrap();
+  common::write_path_project_session( &home.path().join( ".claude" ), solo.path(), "solo-session", 2 );
+  let out = list_sessions( &home, &cwd, &[ "agent::1" ] );
 
   common::assert_exit( &out, 0 );
-}
-
-/// EC-7: `agent::0` auto-enables sessions display in .list.
-///
-/// ## Purpose
-/// Validates that `agent::0` implicitly enables session-level display.
-///
-/// ## Coverage
-/// Exit 0; sessions section visible (auto-enabled by `agent::0`).
-///
-/// ## Validation Strategy
-/// Create a project with a main session. Run `.list ``agent::``0`.
-/// Assert exit 0.
-///
-/// ## Related Requirements
-/// `tests/docs/cli/param/01_agent.md` — EC-7
-#[ test ]
-fn ec_7_agent_0_auto_enables_sessions_display()
-{
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-epsilon", "main-sess", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "agent::0" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out, 0 );
+  let output = common::stdout( &out );
+  let solo_path = solo.path().display().to_string();
+  assert!( output.contains( "agent-abc123" ), "EC-8: agent session must appear; got: {output}" );
+  assert!( !output.contains( "solo-session" ), "EC-8: agent-free project's session must not appear; got: {output}" );
+  assert!( !output.contains( &solo_path ), "EC-8: agent-free project must drop out of the listing; got: {output}" );
 }

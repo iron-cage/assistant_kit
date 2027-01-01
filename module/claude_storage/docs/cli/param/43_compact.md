@@ -19,11 +19,11 @@ Print one line per turn — ordinal, age, speaker, and an elided first line — 
 
 **Default:** unset (full turn bodies)
 
-**Commands:** `.tail`
+**Commands:** `.session.tail`
 
 **Alias:** none
 
-**Purpose:** Full bodies answer "what was said"; compact answers "what happened". One line per turn makes a long stretch of history scannable in a single screen, and the leading ordinal is exactly the `index::`-adjacent number needed to jump into any turn with `.show`.
+**Purpose:** Full bodies answer "what was said"; compact answers "what happened". One line per turn makes a long stretch of history scannable in a single screen, and the leading ordinal is exactly the `index::`-adjacent number needed to jump into any turn with `.session.show`.
 
 Each row is `ordinal · age · speaker · first line`, held to the same 76-column width as the default layout, with the body flattened to a single line and elided with `…` where it does not fit.
 
@@ -32,13 +32,13 @@ Each row is `ordinal · age · speaker · first line`, held to the same 76-colum
 **Examples:**
 ```bash
 # One line per turn for the last 4 turns
-.tail compact::1
+.session.tail compact::1
 
 # Scan the last 40 turns at a glance
-.tail compact::1 last::40
+.session.tail compact::1 last::40
 
 # The whole session, one line per turn
-.tail compact::1 last::0
+.session.tail compact::1 last::0
 ```
 
 ### Referenced Type
@@ -49,7 +49,7 @@ Each row is `ordinal · age · speaker · first line`, held to the same 76-colum
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 12 | [`.tail`](../command/12_tail.md) | unset | Switches to one-line-per-turn layout |
+| 12 | [`.session.tail`](../command/12_session_tail.md) | unset | Switches to one-line-per-turn layout |
 
 ### Referenced User Stories
 | # | User Story | Persona |

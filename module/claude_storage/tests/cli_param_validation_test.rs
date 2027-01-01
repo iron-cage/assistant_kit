@@ -15,7 +15,7 @@ use tempfile::TempDir;
 
 /// PF-1: Boolean param rejects values other than `"0"` and `"1"`.
 ///
-/// Invokes `.list agent::banana` — `agent::` is a boolean parameter. The command
+/// Invokes `.project.list agent::banana` — `agent::` is a boolean parameter. The command
 /// must return exit 1 with an argument error; no partial result is produced.
 ///
 /// ## Related Requirements
@@ -27,7 +27,7 @@ fn pf_1_boolean_param_rejects_non_zero_one_value()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
+    .arg( ".project.list" )
     .arg( "agent::banana" )
     .output()
     .unwrap();
@@ -59,7 +59,7 @@ fn pf_2_integer_param_rejects_non_integer_and_negative()
   // Non-integer string "abc"
   let out_abc = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
+    .arg( ".project.list" )
     .arg( "min_entries::abc" )
     .output()
     .unwrap();
@@ -74,7 +74,7 @@ fn pf_2_integer_param_rejects_non_integer_and_negative()
   // Negative value "-5"
   let out_neg = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
+    .arg( ".project.list" )
     .arg( "min_entries::-5" )
     .output()
     .unwrap();
@@ -89,7 +89,7 @@ fn pf_2_integer_param_rejects_non_integer_and_negative()
 
 /// PF-3: Enum param rejects unrecognized value with error; no silent default applied.
 ///
-/// Invokes `.list type::invalid_enum` — `type::` is an enum parameter. The command
+/// Invokes `.project.list type::invalid_enum` — `type::` is an enum parameter. The command
 /// must return exit 1; no default fallback behavior is applied silently.
 ///
 /// ## Related Requirements
@@ -101,7 +101,7 @@ fn pf_3_enum_param_rejects_unrecognized_value()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
+    .arg( ".project.list" )
     .arg( "type::invalid_enum" )
     .output()
     .unwrap();
@@ -116,7 +116,7 @@ fn pf_3_enum_param_rejects_unrecognized_value()
 
 /// PF-4: Non-empty string param trims and rejects whitespace-only value.
 ///
-/// Invokes `.search query::"   "` — `query::` is a non-empty string parameter.
+/// Invokes `.session.search query::"   "` — `query::` is a non-empty string parameter.
 /// The command must trim the value and return exit 1 when the effective query is
 /// empty after trimming; the search must not be executed with an empty query.
 ///
@@ -129,7 +129,7 @@ fn pf_4_string_param_trims_and_rejects_whitespace_only()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::   " )
     .output()
     .unwrap();

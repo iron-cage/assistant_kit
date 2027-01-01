@@ -1,10 +1,10 @@
 # Parameter :: `min_entries::`
 
-Edge case tests for the `min_entries::` parameter. Tests validate non-negative integer enforcement and auto-enable behavior.
+Edge case tests for the `min_entries::` parameter. Tests validate non-negative integer enforcement and threshold filtering.
 
 **Source:** [param/07_min_entries.md](../../../../docs/cli/param/07_min_entries.md) | [type/01_entry_count.md](../../../../docs/cli/type/01_entry_count.md)
 
-> **Note:** `.list` is deprecated (see [`command/02_list.md`](../command/02_list.md)), superseded by [`.projects`](../command/07_projects.md). `min_entries::`'s value semantics (EC-1–EC-6, EC-8) carry over unchanged — `.projects` also filters sessions by `min_entries::`. EC-7 tests `.list`'s auto-enable side effect; `.projects` has no equivalent side effect since it always shows session detail by default unconditionally.
+> **Note:** Every case runs on [`.project.list`](../command/07_project_list.md) with `detail::sessions scope::global`; `detail::sessions` is what puts session IDs in its output. EC-1–EC-6 and EC-8 were written against the removed `.list` and keep their meaning. EC-7 tested `.list`'s auto-enabled session display, which `.project.list` doesn't have; it was retired with `.list` and the ID isn't reused.
 
 ## Test Case Index
 
@@ -16,19 +16,17 @@ Edge case tests for the `min_entries::` parameter. Tests validate non-negative i
 | EC-4 | Negative value rejected | Boundary Values |
 | EC-5 | Float value rejected | Type Validation |
 | EC-6 | String "ten" rejected | Type Validation |
-| EC-7 | Auto-enables sessions display in .list | Auto-Enable |
 | EC-8 | Unset shows all sessions (no threshold) | Default |
 
 ## Test Coverage Summary
 
 - Boundary Values: 4 tests (EC-1, EC-2, EC-3, EC-4)
 - Type Validation: 2 tests (EC-5, EC-6)
-- Auto-Enable: 1 test (EC-7)
 - Default: 1 test (EC-8)
 
-**Total:** 8 edge cases
+**Total:** 7 edge cases
 
-**Behavioral Divergence Pair:** EC-1 (min_entries::0, all sessions) ↔ EC-2 (min_entries::1, filtered sessions)
+**Behavioral Divergence Pair:** EC-1 (min_entries::0, both sessions listed) ↔ EC-3 (min_entries::10000, none listed)
 
 ## Test Cases
 
@@ -36,10 +34,10 @@ Edge case tests for the `min_entries::` parameter. Tests validate non-negative i
 
 ### EC-1: Value 0 accepted (no minimum)
 
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list min_entries::0`
-- **Then:** All sessions listed regardless of entry count, including sessions with very few entries.; result set matches the unfiltered session count for the fixture
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with one project holding `session-short` (2 entries) and `session-long` (6 entries)
+- **When:** `clg .project.list detail::sessions scope::global min_entries::0`
+- **Then:** No threshold: both `session-short` and `session-long` listed.; + both sessions listed
 - **Exit:** 0
 - **Source:** [param/07_min_entries.md](../../../../docs/cli/param/07_min_entries.md)
 
@@ -47,10 +45,10 @@ Edge case tests for the `min_entries::` parameter. Tests validate non-negative i
 
 ### EC-2: Value 1 accepted
 
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list min_entries::1`
-- **Then:** Sessions with at least 1 entry listed; empty sessions excluded.; + only sessions with ≥ 1 entry appear in output
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with one project holding `session-short` (2 entries) and `session-long` (6 entries)
+- **When:** `clg .project.list detail::sessions scope::global min_entries::1`
+- **Then:** Both sessions listed — each has at least 1 entry.; + both sessions listed
 - **Exit:** 0
 - **Source:** [param/07_min_entries.md](../../../../docs/cli/param/07_min_entries.md)
 
@@ -58,10 +56,10 @@ Edge case tests for the `min_entries::` parameter. Tests validate non-negative i
 
 ### EC-3: Large value (e.g., 10000) accepted
 
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list min_entries::10000`
-- **Then:** Empty session list (no sessions in the fixture have 10000+ entries).; + empty result (large threshold accepted, no sessions match)
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with one project holding `session-short` (2 entries) and `session-long` (6 entries)
+- **When:** `clg .project.list detail::sessions scope::global min_entries::10000`
+- **Then:** Accepted rather than rejected as out of range; no session reaches the threshold, so none is listed.; + exit 0 with neither session listed
 - **Exit:** 0
 - **Source:** [param/07_min_entries.md](../../../../docs/cli/param/07_min_entries.md)
 
@@ -69,10 +67,10 @@ Edge case tests for the `min_entries::` parameter. Tests validate non-negative i
 
 ### EC-4: Negative value rejected
 
-- **Commands:** `.list`
+- **Commands:** `.project.list`
 - **Given:** clean environment
-- **When:** `clg .list min_entries::-1`
-- **Then:** `min_entries must be ≥ 0, got -1`; + error message `min_entries must be ≥ 0, got -1`
+- **When:** `clg .project.list min_entries::-1`
+- **Then:** `Invalid min_entries: -1. Must be non-negative`; + error names the rejected value
 - **Exit:** 1
 - **Source:** [param/07_min_entries.md](../../../../docs/cli/param/07_min_entries.md)
 
@@ -80,10 +78,10 @@ Edge case tests for the `min_entries::` parameter. Tests validate non-negative i
 
 ### EC-5: Float value rejected
 
-- **Commands:** `.list`
+- **Commands:** `.project.list`
 - **Given:** clean environment
-- **When:** `clg .list min_entries::2.5`
-- **Then:** `min_entries must be a non-negative integer, got 2.5`; + error message `min_entries must be a non-negative integer, got 2.5`
+- **When:** `clg .project.list min_entries::2.5`
+- **Then:** `Argument Error: Cannot coerce value for argument 'min_entries' to Integer. invalid digit found in string`; + Integer coercion error naming `min_entries`
 - **Exit:** 1
 - **Source:** [param/07_min_entries.md](../../../../docs/cli/param/07_min_entries.md)
 
@@ -91,31 +89,20 @@ Edge case tests for the `min_entries::` parameter. Tests validate non-negative i
 
 ### EC-6: String "ten" rejected
 
-- **Commands:** `.list`
+- **Commands:** `.project.list`
 - **Given:** clean environment
-- **When:** `clg .list min_entries::ten`
-- **Then:** `min_entries must be a non-negative integer, got ten`; + error message `min_entries must be a non-negative integer, got ten`
+- **When:** `clg .project.list min_entries::ten`
+- **Then:** `Argument Error: Cannot coerce value for argument 'min_entries' to Integer. invalid digit found in string`; + Integer coercion error naming `min_entries`
 - **Exit:** 1
-- **Source:** [param/07_min_entries.md](../../../../docs/cli/param/07_min_entries.md)
-
----
-
-### EC-7: Auto-enables sessions display in .list
-
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list min_entries::2`
-- **Then:** Project list with per-project session rows shown; only sessions with ≥ 2 entries appear.; + sessions section visible in output (auto-enabled by `min_entries::2`)
-- **Exit:** 0
 - **Source:** [param/07_min_entries.md](../../../../docs/cli/param/07_min_entries.md)
 
 ---
 
 ### EC-8: Unset shows all sessions (no threshold)
 
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list`
-- **Then:** All sessions listed without any entry-count filter applied.; + all sessions in fixture are included (no implicit threshold applied)
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with one project holding `session-short` (2 entries) and `session-long` (6 entries)
+- **When:** `clg .project.list detail::sessions scope::global`
+- **Then:** All sessions listed without any entry-count filter applied.; + both sessions listed (no implicit threshold)
 - **Exit:** 0
 - **Source:** [param/07_min_entries.md](../../../../docs/cli/param/07_min_entries.md)

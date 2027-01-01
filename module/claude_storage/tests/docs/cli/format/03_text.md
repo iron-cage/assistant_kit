@@ -30,7 +30,7 @@ Output format verification tests for plain-text export.
 
 **Command:**
 ```
-clg .export session_id::{id} format::text output::{file}.txt
+clg .session.export session_id::{id} format::text output::{file}.txt
 ```
 
 **Expected behavior:**
@@ -45,7 +45,7 @@ clg .export session_id::{id} format::text output::{file}.txt
 
 **Command:**
 ```
-clg .export session_id::{id} format::text output::{file}.txt
+clg .session.export session_id::{id} format::text output::{file}.txt
 ```
 
 **Expected behavior:**
@@ -60,7 +60,7 @@ clg .export session_id::{id} format::text output::{file}.txt
 
 **Command:**
 ```
-clg .export session_id::{id_with_thinking} format::text output::{file}.txt
+clg .session.export session_id::{id_with_thinking} format::text output::{file}.txt
 ```
 
 **Expected behavior:**
@@ -75,7 +75,7 @@ clg .export session_id::{id_with_thinking} format::text output::{file}.txt
 
 **Command:**
 ```
-clg .export session_id::{id_with_tools} format::text output::{file}.txt
+clg .session.export session_id::{id_with_tools} format::text output::{file}.txt
 ```
 
 **Expected behavior:**
@@ -90,7 +90,7 @@ clg .export session_id::{id_with_tools} format::text output::{file}.txt
 
 **Command:**
 ```
-clg .export session_id::{id} format::text output::{file}.txt
+clg .session.export session_id::{id} format::text output::{file}.txt
 ```
 
 **Expected behavior:**

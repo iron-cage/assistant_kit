@@ -16,8 +16,8 @@ propagation pattern — each required fixes in 3–5 command files after the ini
 
 ### Trigger
 
-Fixing a logic bug in (e.g.) `.count` without searching `.show`, `.projects`, `.search`,
-`.export`, and the session commands for the same flawed pattern.
+Fixing a logic bug in (e.g.) `.storage.count` without searching `.project.show`, `.session.show`, `.project.list`, `.session.search`,
+`.session.export`, and the session commands for the same flawed pattern.
 
 ### Required Pattern
 
@@ -40,7 +40,7 @@ run the grep.
 
 | # | Command | Notes |
 |---|---------|-------|
-| All 14 (13 active) | *(all commands)* | Any bug found in one command may exist in all others |
+| All 16 | *(all commands)* | Any bug found in one command may exist in all others |
 
 ### Sources
 

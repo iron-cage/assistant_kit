@@ -2,7 +2,7 @@
 //!
 //! ## Purpose
 //!
-//! Validates parameter validation for .search command per REQ-012 specification.
+//! Validates parameter validation for .session.search command per REQ-012 specification.
 //! Tests ensure proper error handling before command implementation.
 //!
 //! ## Coverage
@@ -26,17 +26,17 @@
 
 mod common;
 
-/// Test .search query parameter is required (V-012.1)
+/// Test .session.search query parameter is required (V-012.1)
 ///
 /// ## Purpose
-/// Validates that .search enforces required query parameter per REQ-012 V-012.1.
+/// Validates that .session.search enforces required query parameter per REQ-012 V-012.1.
 ///
 /// ## Coverage
 /// Tests missing parameter case. Verifies error message mentions "query"
 /// and "required" per spec error message standard.
 ///
 /// ## Validation Strategy
-/// Execute .search without query parameter. Assert:
+/// Execute .session.search without query parameter. Assert:
 /// - Command fails (non-zero exit)
 /// - Error contains "query"
 /// - Error contains "required"
@@ -47,7 +47,7 @@ mod common;
 fn test_search_query_required()
 {
   let output = common::clg_cmd()
-    .args( [ ".search" ] )
+    .args( [ ".session.search" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -68,17 +68,17 @@ fn test_search_query_required()
   );
 }
 
-/// Test .search query parameter cannot be empty (V-012.2)
+/// Test .session.search query parameter cannot be empty (V-012.2)
 ///
 /// ## Purpose
-/// Validates that .search rejects empty query string per REQ-012 V-012.2.
+/// Validates that .session.search rejects empty query string per REQ-012 V-012.2.
 ///
 /// ## Coverage
 /// Tests empty string edge case. Empty parameter values should be rejected
 /// with clear error message.
 ///
 /// ## Validation Strategy
-/// Execute .search with empty query (`query::`). Assert:
+/// Execute .session.search with empty query (`query::`). Assert:
 /// - Command fails (non-zero exit)
 /// - Error contains "query"
 /// - Error contains "empty" or "cannot be empty"
@@ -89,7 +89,7 @@ fn test_search_query_required()
 fn test_search_query_empty()
 {
   let output = common::clg_cmd()
-    .args( [ ".search", "query::" ] )
+    .args( [ ".session.search", "query::" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -111,7 +111,7 @@ fn test_search_query_empty()
   );
 }
 
-/// Test .search `case_sensitive` parameter validation (V-012.3)
+/// Test .session.search `case_sensitive` parameter validation (V-012.3)
 ///
 /// ## Purpose
 /// Validates that `case_sensitive` accepts only 0 or 1 per REQ-012 V-012.3.
@@ -121,7 +121,7 @@ fn test_search_query_empty()
 /// 0 (false) or 1 (true).
 ///
 /// ## Validation Strategy
-/// Execute .search with `case_sensitive::2` (invalid boolean). Assert:
+/// Execute .session.search with `case_sensitive::2` (invalid boolean). Assert:
 /// - Command fails (non-zero exit)
 /// - Error mentions "`case_sensitive`" or "invalid"
 ///
@@ -131,7 +131,7 @@ fn test_search_query_empty()
 fn test_search_case_sensitive_invalid()
 {
   let output = common::clg_cmd()
-    .args( [ ".search", "query::test", "case_sensitive::2" ] )
+    .args( [ ".session.search", "query::test", "case_sensitive::2" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -152,7 +152,7 @@ fn test_search_case_sensitive_invalid()
   );
 }
 
-/// Test .search `entry_type` parameter validation (V-012.4)
+/// Test .session.search `entry_type` parameter validation (V-012.4)
 ///
 /// ## Purpose
 /// Validates that `entry_type` accepts only user, assistant, or all per REQ-012 V-012.4.
@@ -162,7 +162,7 @@ fn test_search_case_sensitive_invalid()
 /// against allowed values and reject invalid ones with clear error message.
 ///
 /// ## Validation Strategy
-/// Execute .search with `entry_type::invalid`. Assert:
+/// Execute .session.search with `entry_type::invalid`. Assert:
 /// - Command fails (non-zero exit)
 /// - Error mentions "`entry_type`" or "invalid"
 ///
@@ -172,7 +172,7 @@ fn test_search_case_sensitive_invalid()
 fn test_search_entry_type_invalid()
 {
   let output = common::clg_cmd()
-    .args( [ ".search", "query::test", "entry_type::invalid" ] )
+    .args( [ ".session.search", "query::test", "entry_type::invalid" ] )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -194,7 +194,7 @@ fn test_search_entry_type_invalid()
   );
 }
 
-/// Test .search `entry_type` accepts valid values (V-012.4)
+/// Test .session.search `entry_type` accepts valid values (V-012.4)
 ///
 /// ## Purpose
 /// Validates that `entry_type` accepts all valid values (user, assistant, all) per REQ-012 V-012.4.
@@ -223,14 +223,14 @@ fn test_search_entry_type_valid()
   {
     let output = common::clg_cmd()
       .args( [
-        ".search",
+        ".session.search",
         "query::entry",
         &format!( "entry_type::{entry_type}" ),
         "project::search-proj-et",
       ] )
       .env( "CLAUDE_STORAGE_ROOT", storage.path() )
       .output()
-      .expect( "Failed to execute .search" );
+      .expect( "Failed to execute .session.search" );
 
     let stderr = String::from_utf8_lossy( &output.stderr );
 
@@ -251,7 +251,7 @@ fn test_search_entry_type_valid()
   }
 }
 
-/// Test .search `entry_type::all` is a valid value (`bug_reproducer` issue-021)
+/// Test .session.search `entry_type::all` is a valid value (`bug_reproducer` issue-021)
 ///
 /// ## Root Cause
 /// `search_routine` only handled "user" and "assistant" in the `entry_type` match,
@@ -287,10 +287,10 @@ fn test_search_entry_type_all_is_valid_bug_reproducer_issue_021()
   common::write_test_session( storage.path(), "search-proj-all", "sess-all-001", 2 );
 
   let output = common::clg_cmd()
-    .args( [ ".search", "query::entry", "entry_type::all", "project::search-proj-all" ] )
+    .args( [ ".session.search", "query::entry", "entry_type::all", "project::search-proj-all" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .search" );
+    .expect( "Failed to execute .session.search" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
   let stdout = String::from_utf8_lossy( &output.stdout );
@@ -307,16 +307,16 @@ fn test_search_entry_type_all_is_valid_bug_reproducer_issue_021()
   );
 }
 
-/// Test .search project existence validation (V-012.6)
+/// Test .session.search project existence validation (V-012.6)
 ///
 /// ## Purpose
-/// Validates that .search checks project exists when specified per REQ-012 V-012.6.
+/// Validates that .session.search checks project exists when specified per REQ-012 V-012.6.
 ///
 /// ## Coverage
 /// Tests project parameter with nonexistent project ID in isolated empty storage.
 ///
 /// ## Validation Strategy
-/// Set `CLAUDE_STORAGE_ROOT` to empty temp dir. Run `.search` with nonexistent project ID.
+/// Set `CLAUDE_STORAGE_ROOT` to empty temp dir. Run `.session.search` with nonexistent project ID.
 /// Assert exit 1 + error mentions "project" and "not found".
 ///
 /// ## Related Requirements
@@ -328,10 +328,10 @@ fn test_search_project_nonexistent()
   let storage = TempDir::new().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".search", "query::test", "project::nonexistent-uuid-12345" ] )
+    .args( [ ".session.search", "query::test", "project::nonexistent-uuid-12345" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .search" );
+    .expect( "Failed to execute .session.search" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
   let stdout = String::from_utf8_lossy( &output.stdout );
@@ -351,13 +351,13 @@ fn test_search_project_nonexistent()
   );
 }
 
-/// Test .search session existence validation (V-012.7)
+/// Test .session.search session existence validation (V-012.7)
 ///
 /// ## Purpose
-/// Validates that .search checks session exists when specified per REQ-012 V-012.7.
+/// Validates that .session.search checks session exists when specified per REQ-012 V-012.7.
 ///
 /// ## Coverage
-/// Creates a real project in isolated storage. Runs .search with nonexistent session ID.
+/// Creates a real project in isolated storage. Runs .session.search with nonexistent session ID.
 ///
 /// ## Validation Strategy
 /// Create real project + session. Search with a different, nonexistent session ID.
@@ -376,14 +376,14 @@ fn test_search_session_nonexistent()
 
   let output = common::clg_cmd()
     .args( [
-      ".search",
+      ".session.search",
       "query::test",
       "session::nonexistent-session-id-xyz",
       "project::search-proj-sne",
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .search" );
+    .expect( "Failed to execute .session.search" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
   let stdout = String::from_utf8_lossy( &output.stdout );
@@ -421,7 +421,7 @@ fn test_search_session_nonexistent()
 // Pitfall: "Found 0 matches:" stays plural — zero takes plural in English.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Test `.search` outputs singular "Found 1 match:" when exactly 1 match found.
+/// Test `.session.search` outputs singular "Found 1 match:" when exactly 1 match found.
 ///
 /// Uses `project::` to restrict search to the single test project (avoids
 /// `load_project_for_cwd()` which requires CWD to match a real storage project).
@@ -439,16 +439,16 @@ fn test_search_singular_noun_one_match()
   common::write_test_session( storage.path(), "search-proj-sing", "sess-sing-001", 2 );
 
   let output = common::clg_cmd()
-    .args( [ ".search", "query::entry 0", "project::search-proj-sing" ] )
+    .args( [ ".session.search", "query::entry 0", "project::search-proj-sing" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .search" );
+    .expect( "Failed to execute .session.search" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
   assert!(
     output.status.success(),
-    ".search must succeed; stderr: {stderr}"
+    ".session.search must succeed; stderr: {stderr}"
   );
   assert!(
     stdout.contains( "Found 1 match:" ),
@@ -460,7 +460,7 @@ fn test_search_singular_noun_one_match()
   );
 }
 
-/// Test `.search` outputs plural "Found N matches:" when multiple matches found.
+/// Test `.session.search` outputs plural "Found N matches:" when multiple matches found.
 ///
 /// bug_reproducer(issue-025)
 // test_kind: bug_reproducer(issue-025)
@@ -474,16 +474,16 @@ fn test_search_plural_noun_multiple_matches()
   common::write_test_session( storage.path(), "search-proj-plur", "sess-plur-001", 4 );
 
   let output = common::clg_cmd()
-    .args( [ ".search", "query::entry", "project::search-proj-plur" ] )
+    .args( [ ".session.search", "query::entry", "project::search-proj-plur" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .search" );
+    .expect( "Failed to execute .session.search" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
   assert!(
     output.status.success(),
-    ".search must succeed; stderr: {stderr}"
+    ".session.search must succeed; stderr: {stderr}"
   );
   // 4 entries all contain "entry" — must produce plural header
   assert!(
@@ -499,11 +499,11 @@ fn test_search_plural_noun_multiple_matches()
   }
 }
 
-/// Test `.search ``q::TEX``T` alias produces same result as `query::TEXT` (EC-5)
+/// Test `.session.search ``q::TEX``T` alias produces same result as `query::TEXT` (EC-5)
 ///
 /// ## Purpose
 ///
-/// Verifies that the short alias `q::` is accepted by `.search` and produces
+/// Verifies that the short alias `q::` is accepted by `.session.search` and produces
 /// identical output to the canonical `query::` form.
 ///
 /// ## Coverage
@@ -534,16 +534,16 @@ fn test_search_q_alias_same_as_query()
   common::write_test_session( storage.path(), "search-proj-alias", "sess-alias-001", 4 );
 
   let out_query = common::clg_cmd()
-    .args( [ ".search", "query::entry", "project::search-proj-alias" ] )
+    .args( [ ".session.search", "query::entry", "project::search-proj-alias" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .search with query::" );
+    .expect( "Failed to execute .session.search with query::" );
 
   let out_q = common::clg_cmd()
-    .args( [ ".search", "q::entry", "project::search-proj-alias" ] )
+    .args( [ ".session.search", "q::entry", "project::search-proj-alias" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "Failed to execute .search with q::" );
+    .expect( "Failed to execute .session.search with q::" );
 
   let stdout_query = String::from_utf8_lossy( &out_query.stdout );
   let stdout_q     = String::from_utf8_lossy( &out_q.stdout );
@@ -551,12 +551,12 @@ fn test_search_q_alias_same_as_query()
 
   assert!(
     out_query.status.success(),
-    ".search query:: must succeed. stderr: {}",
+    ".session.search query:: must succeed. stderr: {}",
     String::from_utf8_lossy( &out_query.stderr )
   );
   assert!(
     out_q.status.success(),
-    ".search q:: (alias) must succeed. stderr: {stderr_q}"
+    ".session.search q:: (alias) must succeed. stderr: {stderr_q}"
   );
 
   assert_eq!(

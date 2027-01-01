@@ -50,7 +50,7 @@ fn ec_1_entry_type_user_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::needle" )
     .arg( "entry_type::user" )
     .arg( "project::proj-et" )
@@ -81,7 +81,7 @@ fn ec_2_entry_type_assistant_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::entry" )
     .arg( "entry_type::assistant" )
     .arg( "project::proj-et2" )
@@ -112,7 +112,7 @@ fn ec_3_entry_type_all_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::entry" )
     .arg( "entry_type::all" )
     .arg( "project::proj-et3" )
@@ -145,7 +145,7 @@ fn ec_4_entry_type_uppercase_rejected()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::entry" )
     .arg( "entry_type::USER" )
     .arg( "project::proj-et4" )
@@ -169,7 +169,7 @@ fn ec_4_entry_type_uppercase_rejected()
 /// Exit 1; error message contains "`entry_type` must be user|assistant|all, got both".
 ///
 /// ## Validation Strategy
-/// Run `.search ``query::error`` ``entry_type::bot``h`. Assert exit 1 and error text.
+/// Run `.session.search ``query::error`` ``entry_type::bot``h`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/04_entry_type.md` — EC-5
@@ -177,7 +177,7 @@ fn ec_4_entry_type_uppercase_rejected()
 fn ec_5_entry_type_both_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::error" )
     .arg( "entry_type::both" )
     .output()
@@ -200,7 +200,7 @@ fn ec_5_entry_type_both_rejected()
 /// Exit 1; error message contains "`entry_type` must be user|assistant|all, got system".
 ///
 /// ## Validation Strategy
-/// Run `.search ``query::error`` ``entry_type::syste``m`. Assert exit 1 and error text.
+/// Run `.session.search ``query::error`` ``entry_type::syste``m`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/04_entry_type.md` — EC-6
@@ -208,7 +208,7 @@ fn ec_5_entry_type_both_rejected()
 fn ec_6_entry_type_system_rejected()
 {
   let out = common::clg_cmd()
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::error" )
     .arg( "entry_type::system" )
     .output()
@@ -243,7 +243,7 @@ fn ec_7_entry_type_omitted_defaults_to_all()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".search" )
+    .arg( ".session.search" )
     .arg( "query::entry" )
     .arg( "project::proj-et7" )
     .output()

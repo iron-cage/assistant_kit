@@ -11,125 +11,121 @@
 //! - EC-3: Case-insensitive match
 //! - EC-4: No match returns empty results
 //! - EC-5: Empty value rejected
-//! - EC-6: Auto-enables `show_sessions::1` in .list
-//! - EC-7: `session::` in .count restricts to matching session
+//! - EC-6: removed with `.list`'s auto-enabled session display (task 633); the ID stays retired
+//! - EC-7: `session::` in .storage.count restricts to matching session
+//!
+//! EC-1..EC-5 run on `.project.list`, the filter's remaining listing command;
+//! `detail::sessions` is what puts session IDs in its output.
 
 mod common;
 
 use tempfile::TempDir;
 
+/// Isolated home holding one project at `cwd` with two sessions:
+/// `-default_topic` and `other-session`, 2 entries each.
+fn two_session_fixture() -> ( TempDir, TempDir )
+{
+  let home = TempDir::new().unwrap();
+  let cwd  = TempDir::new().unwrap();
+  let storage_root = home.path().join( ".claude" );
+  common::write_path_project_session( &storage_root, cwd.path(), "-default_topic", 2 );
+  common::write_path_project_session( &storage_root, cwd.path(), "other-session", 2 );
+  ( home, cwd )
+}
 
-
+/// `.project.list detail::sessions scope::global session::{value}` in the fixture.
+fn list_sessions_matching( home : &TempDir, cwd : &TempDir, value : &str ) -> std::process::Output
+{
+  let filter = format!( "session::{value}" );
+  common::clg_in( home.path(), cwd.path(), &[ ".project.list", "detail::sessions", "scope::global", &filter ] )
+}
 
 /// EC-1: Partial match at start of session ID.
 ///
 /// ## Purpose
-/// Validates that `session::default` matches sessions whose ID starts with "default".
+/// Validates that `session::default` keeps sessions whose ID contains "default"
+/// at its start and drops the rest.
 ///
 /// ## Coverage
-/// Exit 0; sessions starting with "default" in their ID are returned.
+/// Exit 0; `-default_topic` listed, `other-session` filtered out.
 ///
 /// ## Validation Strategy
-/// Create session named "-`default_topic`". Run `.list ``session::defaul``t`.
-/// Assert exit 0 and session appears.
+/// Two sessions in one project. Run `.project.list detail::sessions
+/// scope::global session::default`. Assert the matching ID appears and the
+/// non-matching one does not.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/13_session.md` — EC-1
 #[ test ]
 fn ec_1_session_partial_match_at_start()
 {
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-sess", "-default_topic", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "session::default" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = two_session_fixture();
+  let out = list_sessions_matching( &home, &cwd, "default" );
 
   common::assert_exit( &out, 0 );
   let output = common::stdout( &out );
-  assert!(
-    output.contains( "default" ),
-    "EC-1: session with 'default' prefix must appear; got: {output}"
-  );
+  assert!( output.contains( "-default_topic" ), "EC-1: matching session must appear; got: {output}" );
+  assert!( !output.contains( "other-session" ), "EC-1: non-matching session must be filtered out; got: {output}" );
 }
 
 /// EC-2: Partial match in middle of session ID.
 ///
 /// ## Purpose
-/// Validates that `session::topic` matches sessions containing "topic" anywhere.
+/// Validates that `session::topic` matches a session containing "topic" past
+/// the start of its ID, so the filter is a substring match, not a prefix match.
 ///
 /// ## Coverage
-/// Exit 0; sessions containing "topic" in their ID returned.
+/// Exit 0; `-default_topic` listed, `other-session` filtered out.
 ///
 /// ## Validation Strategy
-/// Create session "-`default_topic`". Run `.list ``session::topi``c`.
-/// Assert exit 0 and session appears.
+/// Two sessions in one project. Run `.project.list detail::sessions
+/// scope::global session::topic`. Assert the matching ID appears and the
+/// non-matching one does not.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/13_session.md` — EC-2
 #[ test ]
 fn ec_2_session_partial_match_in_middle()
 {
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-sess2", "-default_topic", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "session::topic" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = two_session_fixture();
+  let out = list_sessions_matching( &home, &cwd, "topic" );
 
   common::assert_exit( &out, 0 );
   let output = common::stdout( &out );
-  assert!(
-    output.contains( "topic" ),
-    "EC-2: session containing 'topic' must appear; got: {output}"
-  );
+  assert!( output.contains( "-default_topic" ), "EC-2: session containing 'topic' must appear; got: {output}" );
+  assert!( !output.contains( "other-session" ), "EC-2: non-matching session must be filtered out; got: {output}" );
 }
 
 /// EC-3: Case-insensitive match.
 ///
 /// ## Purpose
-/// Validates that session filter is case-insensitive.
+/// Validates that the session filter ignores case.
 ///
 /// ## Coverage
-/// Exit 0; same sessions returned as lowercase equivalent filter.
+/// Exit 0 for both; `session::DEFAULT` lists exactly what `session::default` lists.
 ///
 /// ## Validation Strategy
-/// Create session "-`default_topic`". Run `.list ``session::DEFAUL``T` (uppercase).
-/// Assert same result as `session::default`.
+/// Two sessions in one project. Run the listing with `session::default` and
+/// with `session::DEFAULT`. Assert the uppercase run still finds
+/// `-default_topic`, and that both outputs match once relative times are
+/// normalized (two back-to-back runs can straddle a second boundary).
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/13_session.md` — EC-3
 #[ test ]
 fn ec_3_session_case_insensitive_match()
 {
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-sess3", "-default_topic", 2 );
-
-  let out_lower = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "session::default" )
-    .output()
-    .unwrap();
-
-  let out_upper = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "session::DEFAULT" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = two_session_fixture();
+  let out_lower = list_sessions_matching( &home, &cwd, "default" );
+  let out_upper = list_sessions_matching( &home, &cwd, "DEFAULT" );
 
   common::assert_exit( &out_lower, 0 );
   common::assert_exit( &out_upper, 0 );
+  let upper = common::stdout( &out_upper );
+  assert!( upper.contains( "-default_topic" ), "EC-3: uppercase filter must still match; got: {upper}" );
   assert_eq!(
-    common::stdout( &out_lower ),
-    common::stdout( &out_upper ),
+    common::normalize_relative_time( &common::stdout( &out_lower ) ),
+    common::normalize_relative_time( &upper ),
     "EC-3: case-insensitive session filter must return identical results"
   );
 }
@@ -137,116 +133,71 @@ fn ec_3_session_case_insensitive_match()
 /// EC-4: No match returns empty results.
 ///
 /// ## Purpose
-/// Validates that a non-matching session filter produces empty output without error.
+/// Validates that a non-matching session filter produces an empty listing
+/// without error.
 ///
 /// ## Coverage
-/// Exit 0; empty result set (no error for non-matching filter).
+/// Exit 0; neither session ID appears.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.list ``session::zzznomatch99``9`. Assert exit 0 and
-/// no sessions in output.
+/// Two sessions in one project. Run the listing with
+/// `session::zzznomatch999`. Assert exit 0 and no session IDs in output.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/13_session.md` — EC-4
 #[ test ]
 fn ec_4_session_no_match_returns_empty()
 {
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-sess4", "-default_topic", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "session::zzznomatch999" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = two_session_fixture();
+  let out = list_sessions_matching( &home, &cwd, "zzznomatch999" );
 
   common::assert_exit( &out, 0 );
   let output = common::stdout( &out );
   assert!(
-    !output.contains( "default" ),
-    "EC-4: non-matching session filter must return empty list; got: {output}"
+    !output.contains( "-default_topic" ) && !output.contains( "other-session" ),
+    "EC-4: non-matching session filter must return an empty listing; got: {output}"
   );
 }
 
 /// EC-5: Empty value rejected.
 ///
 /// ## Purpose
-/// Validates that `session::` with empty value is rejected.
+/// Validates that `session::` with an empty value is rejected rather than
+/// treated as "match everything".
 ///
 /// ## Coverage
-/// Exit 1; error about empty session filter value.
+/// Exit 1; the error names the `session` argument.
 ///
 /// ## Validation Strategy
-/// Run `.list session::`. Assert exit 1 and error mentions session.
+/// Run `.project.list session::`. Assert exit 1 and that the error mentions
+/// `session`.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/13_session.md` — EC-5
 #[ test ]
 fn ec_5_session_empty_rejected()
 {
-  let out = common::clg_cmd()
-    .arg( ".list" )
-    .arg( "session::" )
-    .output()
-    .unwrap();
+  let ( home, cwd ) = two_session_fixture();
+  let out = common::clg_in( home.path(), cwd.path(), &[ ".project.list", "session::" ] );
 
   common::assert_exit( &out, 1 );
   let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
-  assert!(
-    combined.contains( "session" ),
-    "EC-5: error must mention 'session'; got: {combined}"
-  );
+  assert!( combined.contains( "session" ), "EC-5: error must mention 'session'; got: {combined}" );
 }
 
-/// EC-6: Auto-enables `show_sessions::1` in .list.
+/// EC-7: `session::` in .storage.count restricts to matching session.
 ///
 /// ## Purpose
-/// Validates that `session::` implicitly enables session display in .list output.
-///
-/// ## Coverage
-/// Exit 0; session display auto-enabled and filtered by "default" substring.
-///
-/// ## Validation Strategy
-/// Create session. Run `.list ``session::defaul``t`. Assert exit 0 and session rows visible.
-///
-/// ## Related Requirements
-/// `tests/docs/cli/param/13_session.md` — EC-6
-#[ test ]
-fn ec_6_session_auto_enables_display()
-{
-  let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-sess6", "-default_topic", 2 );
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
-    .arg( "session::default" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out, 0 );
-  let output = common::stdout( &out );
-  // Session filter auto-enables display; the matching session should appear
-  assert!(
-    output.contains( "default" ),
-    "EC-6: session filter must auto-enable session display; got: {output}"
-  );
-}
-
-/// EC-7: `session::` in .count restricts to matching session.
-///
-/// ## Purpose
-/// Validates that `session::` in .count scopes the count to the specified session.
+/// Validates that `session::` in .storage.count scopes the count to the specified session.
 ///
 /// ## Coverage
 /// Exit 0; count scoped to the named session only (not all sessions in project).
 ///
 /// ## Validation Strategy
 /// Create one session with 4 entries and another with 10 entries.
-/// Run `.count ``target::entries`` ``session::``-default_topic ``project::proj``-sess7`.
+/// Run `.storage.count ``target::entries`` ``session::``-default_topic ``project::proj``-sess7`.
 /// Assert exit 0 and count is 4 (only the named session, not the 10-entry session).
-/// Note: `session::` in .count is an exact session ID lookup, not a substring filter.
+/// Note: `session::` in .storage.count is an exact session ID lookup, not a substring filter.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/13_session.md` — EC-7
@@ -259,7 +210,7 @@ fn ec_7_session_in_count_restricts_scope()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".count" )
+    .arg( ".storage.count" )
     .arg( "target::entries" )
     .arg( "session::-default_topic" )
     .arg( "project::proj-sess7" )

@@ -6,8 +6,8 @@
 //!
 //! ## Coverage
 //!
-//! - CC-1: Default output is non-empty in .status and .list
-//! - CC-2: `show_tokens::1` adds Tokens section in .status
+//! - CC-1: Default output is non-empty in .storage.show and .project.list
+//! - CC-2: `show_tokens::1` adds Tokens section in .storage.show
 
 mod common;
 
@@ -16,10 +16,10 @@ use tempfile::TempDir;
 
 
 
-/// CC-1: Default output is non-empty in .status and .list.
+/// CC-1: Default output is non-empty in .storage.show and .project.list.
 ///
 /// ## Purpose
-/// Verify that bare `.status` and `.list` produce styled, non-empty output.
+/// Verify that bare `.storage.show` and `.project.list` produce styled, non-empty output.
 ///
 /// ## Coverage
 /// Default output; both commands produce output; exit 0 for both.
@@ -35,13 +35,13 @@ fn cc_1_default_output_consistent_across_commands()
 
   let status_out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .output()
     .unwrap();
 
   let list_out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".list" )
+    .arg( ".project.list" )
     .output()
     .unwrap();
 
@@ -50,21 +50,21 @@ fn cc_1_default_output_consistent_across_commands()
 
   assert!(
     !common::stdout( &status_out ).is_empty(),
-    "CC-1: default .status must produce output; stderr: {}",
+    "CC-1: default .storage.show must produce output; stderr: {}",
     common::stderr( &status_out )
   );
   assert!(
     !common::stdout( &list_out ).is_empty(),
-    "CC-1: default .list must produce output; stderr: {}",
+    "CC-1: default .project.list must produce output; stderr: {}",
     common::stderr( &list_out )
   );
 }
 
-/// CC-2: `show_tokens::1` adds Tokens section in .status.
+/// CC-2: `show_tokens::1` adds Tokens section in .storage.show.
 ///
 /// ## Purpose
-/// Verify that `.status show_tokens::1` includes a "Tokens" section in its
-/// output that is absent from bare `.status`.
+/// Verify that `.storage.show show_tokens::1` includes a "Tokens" section in its
+/// output that is absent from bare `.storage.show`.
 ///
 /// ## Coverage
 /// Tokens section present with `show_tokens::1`; absent without it; exit 0.
@@ -83,13 +83,13 @@ fn cc_2_show_tokens_adds_tokens_section_in_status()
 
   let base_out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .output()
     .unwrap();
 
   let tokens_out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .arg( "show_tokens::1" )
     .output()
     .unwrap();
@@ -102,7 +102,7 @@ fn cc_2_show_tokens_adds_tokens_section_in_status()
 
   assert!(
     tokens.len() > base.len(),
-    "CC-2: show_tokens::1 must produce more output than bare .status;\n  base ({} bytes):\n{base}\n  tokens ({} bytes):\n{tokens}",
+    "CC-2: show_tokens::1 must produce more output than bare .storage.show;\n  base ({} bytes):\n{base}\n  tokens ({} bytes):\n{tokens}",
     base.len(),
     tokens.len()
   );

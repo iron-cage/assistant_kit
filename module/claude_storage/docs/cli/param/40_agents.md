@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`), session family contract (→ `../../invariant/002_session_family.md`).
 
-Agent fold-in toggle for [`.cost`](../command/15_cost.md): whether each conversation's row aggregates its family's agent sessions or the root session alone.
+Agent fold-in toggle for [`.usage.price`](../command/15_usage_price.md): whether each conversation's row aggregates its family's agent sessions or the root session alone.
 
 **Type:** Boolean
 
@@ -18,20 +18,20 @@ Agent fold-in toggle for [`.cost`](../command/15_cost.md): whether each conversa
 
 **Default:** `1` — agent sessions folded in. A conversation's true cost includes the agent work it spawned, so fold-in is the default and exclusion is the opt-out.
 
-**Commands:** [`.cost`](../command/15_cost.md) — the only command registering this parameter.
+**Commands:** [`.usage.price`](../command/15_usage_price.md) — the only command registering this parameter.
 
-**Purpose:** At `1`, the row aggregates the root plus every agent session in its family per the [Session Family invariant](../../invariant/002_session_family.md) (both storage layouts), and the `Agents` column counts the folded files. At `0`, the row is the root session alone and `Agents` shows `0`. Deliberately named `agents::`, NOT a reuse of [`agent::`](01_agent.md): that existing parameter is a session-type *filter* (main-vs-agent, with `0`/`1` selecting which kind to list) on `.list`/`.projects` — here `0`/`1` means exclude/include subordinate sessions in an aggregate, a different semantic that overloading one name would conflate. The plural form marks the aggregate-membership meaning.
+**Purpose:** At `1`, the row aggregates the root plus every agent session in its family per the [Session Family invariant](../../invariant/002_session_family.md) (both storage layouts), and the `Agents` column counts the folded files. At `0`, the row is the root session alone and `Agents` shows `0`. Deliberately named `agents::`, NOT a reuse of [`agent::`](01_agent.md): that existing parameter is a session-type *filter* (main-vs-agent, with `0`/`1` selecting which kind to list) on `.project.list` — here `0`/`1` means exclude/include subordinate sessions in an aggregate, a different semantic that overloading one name would conflate. The plural form marks the aggregate-membership meaning.
 
 **Examples:**
 ```bash
 # Default: conversation totals include agent sessions
-.cost
+.usage.price
 
 # Root session alone — how much was the main thread vs its agents?
-.cost agents::0
+.usage.price agents::0
 
 # Compose with session_ids:: for a roots-only comparison
-.cost session_ids::aaaa1111,bbbb2222 agents::0
+.usage.price session_ids::aaaa1111,bbbb2222 agents::0
 ```
 
 ### Referenced Type
@@ -42,7 +42,7 @@ Agent fold-in toggle for [`.cost`](../command/15_cost.md): whether each conversa
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 15 | [`.cost`](../command/15_cost.md) | `1` (fold in) | `Agents` column counts folded agent session files |
+| 15 | [`.usage.price`](../command/15_usage_price.md) | `1` (fold in) | `Agents` column counts folded agent session files |
 
 ### Referenced User Stories
 | # | User Story | Persona |

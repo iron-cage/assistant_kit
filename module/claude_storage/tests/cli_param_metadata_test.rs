@@ -29,7 +29,7 @@ use tempfile::TempDir;
 /// Exit 0; conversation content present in output.
 ///
 /// ## Validation Strategy
-/// Create session with known message text. Run `.show ```show_metadata::```0`.
+/// Create session with known message text. Run `.session.show ```show_metadata::```0`.
 /// Assert output contains message text.
 ///
 /// ## Related Requirements
@@ -48,7 +48,7 @@ fn ec_1_metadata_0_shows_content()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-meta" )
     .arg( "show_metadata::0" )
@@ -72,7 +72,7 @@ fn ec_1_metadata_0_shows_content()
 /// Exit 0; metadata fields present; conversation content absent.
 ///
 /// ## Validation Strategy
-/// Create session with unique message text. Run `.show ```show_metadata::```1`.
+/// Create session with unique message text. Run `.session.show ```show_metadata::```1`.
 /// Assert message text absent; metadata fields present.
 ///
 /// ## Related Requirements
@@ -91,7 +91,7 @@ fn ec_2_metadata_1_suppresses_content()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-meta2" )
     .arg( "show_metadata::1" )
@@ -116,7 +116,7 @@ fn ec_2_metadata_1_suppresses_content()
 /// Exit 0 or non-type-error exit; no type validation error emitted.
 ///
 /// ## Validation Strategy
-/// Run `.show ```show_metadata::tru```e`. Assert no type validation error (may exit 1
+/// Run `.session.show ```show_metadata::tru```e`. Assert no type validation error (may exit 1
 /// due to missing project, but not due to invalid metadata value).
 ///
 /// ## Related Requirements
@@ -131,7 +131,7 @@ fn ec_3_metadata_true_accepted()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( "show_metadata::true" )
     .output()
@@ -153,7 +153,7 @@ fn ec_3_metadata_true_accepted()
 /// Exit 0; conversation content shown identical to `show_metadata::0`.
 ///
 /// ## Validation Strategy
-/// Create session with known message. Run `.show` with no metadata param.
+/// Create session with known message. Run `.session.show` with no metadata param.
 /// Assert exit 0 and message content present.
 ///
 /// ## Related Requirements
@@ -172,7 +172,7 @@ fn ec_4_metadata_omitted_defaults_to_content()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-meta4" )
     .output()
@@ -195,7 +195,7 @@ fn ec_4_metadata_omitted_defaults_to_content()
 /// Exit 0; entry count field present in metadata output.
 ///
 /// ## Validation Strategy
-/// Create 4-entry session. Run `.show ```show_metadata::```1`. Assert output contains
+/// Create 4-entry session. Run `.session.show ```show_metadata::```1`. Assert output contains
 /// a numeric count or "entries" label.
 ///
 /// ## Related Requirements
@@ -208,7 +208,7 @@ fn ec_5_metadata_1_includes_entry_count()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-meta5" )
     .arg( "show_metadata::1" )
@@ -232,7 +232,7 @@ fn ec_5_metadata_1_includes_entry_count()
 /// Exit 0; timestamp fields present in output (ISO 8601 or similar).
 ///
 /// ## Validation Strategy
-/// Create session with synthetic timestamps. Run `.show ```show_metadata::```1`.
+/// Create session with synthetic timestamps. Run `.session.show ```show_metadata::```1`.
 /// Assert output contains year or timestamp markers.
 ///
 /// ## Related Requirements
@@ -245,7 +245,7 @@ fn ec_6_metadata_1_includes_timestamps()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::-default_topic" )
     .arg( "project::proj-meta6" )
     .arg( "show_metadata::1" )

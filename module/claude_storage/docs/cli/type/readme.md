@@ -39,7 +39,7 @@ See [param/readme.md](../param/readme.md) for which parameters use each type.
 | 1 | [`EntryCount`](01_entry_count.md) | Integer (≥0) | `min_entries::` |
 | 2 | [`EntryType`](02_entry_type.md) | String enum | `entry_type::` |
 | 3 | [`ExportFormat`](03_export_format.md) | String enum | `format::` |
-| 4 | [`PathSubstring`](04_path_substring.md) | String | `filter::` in `.projects` |
+| 4 | [`PathSubstring`](04_path_substring.md) | String | `filter::` in `.project.list` |
 | 5 | [`ProjectId`](05_project_id.md) | String (multi-format) | `project::` |
 | 6 | [`ProjectType`](06_project_type.md) | String enum | `type::` |
 | 7 | [`ScopeValue`](07_scope_value.md) | String enum | `scope::` |

@@ -18,7 +18,7 @@
 - Absolute path: `/home/alice/projects/my-app`
 - Path-encoded ID: `-home-alice-projects-my-app`
 - UUID: `feed0001-0000-4000-8000-000000000001`
-- `Path(...)` form from `.list` (deprecated): `Path("/home/alice/projects/my-app")`
+- Debug form, as the removed `.list` printed it: `Path("/home/alice/projects/my-app")`
 
 **Constraints:**
 - Non-empty string
@@ -40,21 +40,21 @@ Detect format and resolve to internal key:
 - `path_encoded() -> string` — Resolved path-encoded form
 - `is_uuid() -> boolean` — True when project uses UUID naming
 
-**Commands:** `.list` (deprecated), `.show`, `.count`, `.search`, `.export`, `.projects`
+**Commands:** `.project.show`, `.session.show`, `.storage.count`, `.session.search`, `.session.export`, `.project.list`
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
-| 2 | [`.list`](../command/02_list.md) (deprecated) | `project::` |
-| 3 | [`.show`](../command/03_show.md) | `project::` |
-| 4 | [`.count`](../command/04_count.md) | `project::` |
-| 5 | [`.search`](../command/05_search.md) | `project::` |
-| 6 | [`.export`](../command/06_export.md) | `project::` |
-| 7 | [`.projects`](../command/07_projects.md) | `project::` |
+| 3 | [`.project.show`](../command/03_project_show.md) | `project::` |
+| 4 | [`.storage.count`](../command/04_storage_count.md) | `project::` |
+| 5 | [`.session.search`](../command/05_session_search.md) | `project::` |
+| 6 | [`.session.export`](../command/06_session_export.md) | `project::` |
+| 7 | [`.project.list`](../command/07_project_list.md) | `project::` |
+| 17 | [`.session.show`](../command/17_session_show.md) | `project::` |
 
 ### Referenced Parameters
 
 | # | Parameter | Commands |
 |---|-----------|----------|
-| 10 | [`project::`](../param/10_project.md) | 5 |
+| 10 | [`project::`](../param/10_project.md) | 6 |

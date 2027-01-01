@@ -1,99 +1,99 @@
 # Parameter :: `count::`
 
-Edge case tests for the `count::` parameter. Tests validate boolean enforcement, count-only output, and empty-state behavior.
+Edge case tests for the `count::` parameter. Tests validate Boolean parsing, count-only output under `ids::1`, and the empty-project and no-`ids::` cases.
 
 **Source:** [param/21_count.md](../../../../docs/cli/param/21_count.md)
 
-> **Note:** `.list` is deprecated (see [`command/02_list.md`](../command/02_list.md)), superseded by [`.projects`](../command/07_projects.md). `.list`'s `count::1` (EC-1–EC-6) counted all listed projects standalone, as a bare integer — that general project-counting role is now served by the `.count` command (`target::projects`) instead. `.projects` does reuse the `count::` name, but with narrower scope: only meaningful paired with `ids::1` (see [`31_ids.md`](../../../../docs/cli/param/31_ids.md)), where it outputs the bare-integer count of one `project::`-selected project's conversation IDs rather than a total project count — EC-1–EC-6 below do not carry over as-is.
+> **Note:** Every case runs on [`.project.list`](../command/07_project_list.md), the parameter's only command. EC-1–EC-6 tested the removed `.list`, whose `count::1` counted every listed project — a role `.storage.count` (`target::projects`) serves now; they were retired with `.list` and the IDs aren't reused. `.project.list`'s `count::` is narrower: it only acts together with `ids::1` (see [`31_ids.md`](../../../../docs/cli/param/31_ids.md)), replacing one `project::`-selected project's conversation-ID listing with its bare-integer count; EC-7–EC-12 cover that. Known gap: EC-7's fixture holds no orphan agent session. With one, `count::1` currently prints one more than `ids::1` lists, because the count includes conversation groups without a root session, which the listing skips (`src/cli/projects.rs`, `ids::` branch). That case isn't specified either way yet.
 
 ## Test Case Index
 
 | ID | Test Name | Category |
 |----|-----------|----------|
-| EC-1 | `count::1` → integer count only, no list output | Count Mode |
-| EC-2 | `count::0` → full list output (count mode off) | Default |
-| EC-3 | `count::2` → rejected (must be 0 or 1) | Boundary Values |
-| EC-4 | `count::yes` → rejected (type validation) | Type Validation |
-| EC-5 | `count::1` with empty storage → outputs `0` | Empty State |
-| EC-6 | `count::1` exits 0 even with no results | Exit Code |
+| EC-7 | `ids::1 count::1` outputs the bare-integer count of the listed IDs | Count Mode |
+| EC-8 | `count::0` leaves the `ids::1` listing unchanged | Default |
+| EC-9 | `count::2` rejected | Boundary Values |
+| EC-10 | `count::true` accepted as truthy | Type Validation |
+| EC-11 | Empty project outputs `0` | Empty State |
+| EC-12 | `count::1` without `ids::1` has no effect | Scope |
 
 ## Test Coverage Summary
 
-- Count Mode: 1 test (EC-1)
-- Default: 1 test (EC-2)
-- Boundary Values: 1 test (EC-3)
-- Type Validation: 1 test (EC-4)
-- Empty State: 1 test (EC-5)
-- Exit Code: 1 test (EC-6)
+- Count Mode: 1 test (EC-7)
+- Default: 1 test (EC-8)
+- Boundary Values: 1 test (EC-9)
+- Type Validation: 1 test (EC-10)
+- Empty State: 1 test (EC-11)
+- Scope: 1 test (EC-12)
 
 **Total:** 6 edge cases
 
-**Behavioral Divergence Pair:** EC-1 (count::1, integer output only) ↔ EC-2 (count::0, full list)
+**Behavioral Divergence Pair:** EC-7 (count::1, bare integer) ↔ EC-8 (count::0, ID listing)
 
 ## Test Cases
 
 ---
 
-### EC-1: `count::1` → integer count only
+### EC-7: `ids::1 count::1` outputs the bare-integer count of the listed IDs
 
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list count::1`
-- **Then:** stdout is a single integer (the project count); no list items shown
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with one project at `{path}` holding three sessions (`session-a`, `session-b`, `session-c`) and no agent sessions
+- **When:** `clg .project.list project::{path} ids::1 count::1`
+- **Then:** `3` and nothing else — the number of IDs the same query lists without `count::`.; + stdout is the bare integer only
 - **Exit:** 0
 - **Source:** [param/21_count.md](../../../../docs/cli/param/21_count.md)
 
 ---
 
-### EC-2: `count::0` → full list (default behavior)
+### EC-8: `count::0` leaves the `ids::1` listing unchanged
 
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list count::0`
-- **Then:** Full list of projects shown (same as without `count::1`)
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with one project at `{path}` holding three sessions (`session-a`, `session-b`, `session-c`) and no agent sessions
+- **When:** `clg .project.list project::{path} ids::1 count::0`
+- **Then:** The three session IDs, one per line — byte-identical to omitting `count::`.; + output equals the plain `ids::1` listing
 - **Exit:** 0
 - **Source:** [param/21_count.md](../../../../docs/cli/param/21_count.md)
 
 ---
 
-### EC-3: `count::2` → rejected
+### EC-9: `count::2` rejected
 
-- **Commands:** `.list`
-- **Given:** clean environment
-- **When:** `clg .list count::2`
-- **Then:** `count must be 0 or 1`; exit 1
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with one project at `{path}` holding three sessions (`session-a`, `session-b`, `session-c`) and no agent sessions
+- **When:** `clg .project.list project::{path} ids::1 count::2`
+- **Then:** `Argument Error: Cannot coerce value for argument 'count' to Boolean. Invalid boolean value`; + error names `count` and its Boolean type
 - **Exit:** 1
 - **Source:** [param/21_count.md](../../../../docs/cli/param/21_count.md)
 
 ---
 
-### EC-4: `count::yes` → rejected
+### EC-10: `count::true` accepted as truthy
 
-- **Commands:** `.list`
-- **Given:** clean environment
-- **When:** `clg .list count::yes`
-- **Then:** `count must be 0 or 1`; exit 1
-- **Exit:** 1
-- **Source:** [param/21_count.md](../../../../docs/cli/param/21_count.md)
-
----
-
-### EC-5: `count::1` with empty storage → outputs `0`
-
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/empty-fixture`
-- **When:** `clg .list count::1`
-- **Then:** stdout is `0` (no projects); exit 0
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with one project at `{path}` holding three sessions (`session-a`, `session-b`, `session-c`) and no agent sessions
+- **When:** `clg .project.list project::{path} ids::1 count::true`
+- **Then:** `3` — the Boolean parser takes `true` (like `yes`) as a truthy spelling.; + same output as `count::1`
 - **Exit:** 0
 - **Source:** [param/21_count.md](../../../../docs/cli/param/21_count.md)
 
 ---
 
-### EC-6: `count::1` exit code is 0 regardless of result
+### EC-11: Empty project outputs `0`
 
-- **Commands:** `.list`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .list count::1`
-- **Then:** Exit code is 0 whether result is 0 or positive
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with an empty project directory `feed0002-0000-4000-8000-000000000002`
+- **When:** `clg .project.list project::feed0002-0000-4000-8000-000000000002 ids::1 count::1`
+- **Then:** `0`; + a bare zero, not empty output or an error
+- **Exit:** 0
+- **Source:** [param/21_count.md](../../../../docs/cli/param/21_count.md)
+
+---
+
+### EC-12: `count::1` without `ids::1` has no effect
+
+- **Commands:** `.project.list`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture` with one project at `{path}` holding three sessions (`session-a`, `session-b`, `session-c`) and no agent sessions
+- **When:** `clg .project.list scope::global count::1`
+- **Then:** The regular project listing, unchanged — `count::` only acts under `ids::1`.; + output identical to `clg .project.list scope::global`, not a bare integer
 - **Exit:** 0
 - **Source:** [param/21_count.md](../../../../docs/cli/param/21_count.md)

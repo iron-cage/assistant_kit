@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`).
 
-Specifies what `.count` should count.
+Specifies what `.storage.count` should count.
 
 **Type:** [`TargetType`](../type/11_target_type.md)
 
@@ -20,7 +20,7 @@ Specifies what `.count` should count.
 
 **Default:** `projects`
 
-**Commands:** `.count`
+**Commands:** `.storage.count`
 
 **Purpose:** Selects the granularity of counting. `projects` counts all projects in storage. `sessions` counts sessions within a project. `entries` counts individual conversation entries. `conversations` counts conversations within a project (requires `project::`; currently 1:1 with sessions).
 
@@ -44,7 +44,7 @@ target::files      # "Invalid target: files"
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 4 | [`.count`](../command/04_count.md) | `projects` | Selects counting granularity |
+| 4 | [`.storage.count`](../command/04_storage_count.md) | `projects` | Selects counting granularity |
 
 ### Referenced User Stories
 | # | User Story | Persona |

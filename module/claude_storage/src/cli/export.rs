@@ -1,4 +1,4 @@
-//! `.export` command — export a session to a file.
+//! `.session.export` command — export a session to a file.
 
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
 use super::storage::{ create_storage, load_project_for_param, find_session_mut };

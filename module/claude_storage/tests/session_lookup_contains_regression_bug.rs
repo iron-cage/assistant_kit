@@ -10,7 +10,7 @@
 //! `starts_with` to `contains` while performing unrelated refactor work in the
 //! same commit — the doc comment directly above `find_session_mut` still reads
 //! "Checks `s.id() == session_id || s.id().starts_with(session_id)`", and three
-//! separate CLI docs (`03_show.md`, `05_search.md`, `06_export.md`) still
+//! separate CLI docs (`17_session_show.md`, `05_session_search.md`, `06_session_export.md`) still
 //! describe "prefix matching" as the contract.
 //!
 //! ## Why Not Caught
@@ -47,7 +47,7 @@ mod common;
 
 use tempfile::TempDir;
 
-/// Test `.show` with a mid-string (non-prefix) substring must NOT match (BUG-490)
+/// Test `.session.show` with a mid-string (non-prefix) substring must NOT match (BUG-490)
 ///
 /// ## Root Cause
 ///
@@ -85,10 +85,10 @@ fn test_show_mid_string_substring_must_not_match()
   common::write_test_session( storage.path(), "contains-regression-proj", session_uuid, 1 );
 
   let output = common::clg_cmd()
-    .args( [ ".show", &format!( "session_id::{mid_substring}" ), "project::contains-regression-proj" ] )
+    .args( [ ".session.show", &format!( "session_id::{mid_substring}" ), "project::contains-regression-proj" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .show" );
+    .expect( "failed to execute .session.show" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
@@ -113,7 +113,7 @@ fn test_show_mid_string_substring_must_not_match()
 ///
 /// ## Coverage
 ///
-/// `.show` with the session's own leading 8 characters.
+/// `.session.show` with the session's own leading 8 characters.
 ///
 /// ## Validation Strategy
 ///
@@ -121,7 +121,7 @@ fn test_show_mid_string_substring_must_not_match()
 ///
 /// ## Related Requirements
 ///
-/// `03_show.md` Algorithm step 3: "prefix matching for partial UUIDs
+/// `17_session_show.md` Algorithm step 3: "prefix matching for partial UUIDs
 /// (Git-style 8-char prefix)".
 #[ test ]
 fn test_show_leading_prefix_still_matches()
@@ -133,10 +133,10 @@ fn test_show_leading_prefix_still_matches()
   common::write_test_session( storage.path(), "contains-regression-prefix-proj", session_uuid, 1 );
 
   let output = common::clg_cmd()
-    .args( [ ".show", &format!( "session_id::{leading_prefix}" ), "project::contains-regression-prefix-proj" ] )
+    .args( [ ".session.show", &format!( "session_id::{leading_prefix}" ), "project::contains-regression-prefix-proj" ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .show" );
+    .expect( "failed to execute .session.show" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
@@ -152,7 +152,7 @@ fn test_show_leading_prefix_still_matches()
   );
 }
 
-/// Test `.count target::entries` with a mid-string substring must NOT match (BUG-490)
+/// Test `.storage.count target::entries` with a mid-string substring must NOT match (BUG-490)
 ///
 /// ## Root Cause
 ///
@@ -190,14 +190,14 @@ fn test_count_entries_mid_string_substring_must_not_match()
 
   let output = common::clg_cmd()
     .args( [
-      ".count",
+      ".storage.count",
       "target::entries",
       "project::contains-regression-count-proj",
       &format!( "session::{mid_substring}" ),
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .count" );
+    .expect( "failed to execute .storage.count" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );

@@ -1,7 +1,7 @@
 # Output Format Documentation Operations
 
 - **Actor:** Developer
-- **Trigger:** A new export format is added to the `.export` command.
+- **Trigger:** A new export format is added to the `.session.export` command.
 - **Emits:** —
 
 ## Add Format Documentation

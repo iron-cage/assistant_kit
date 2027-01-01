@@ -7,11 +7,11 @@
 //! ## Coverage
 //!
 //! - EC-1: `show_tokens::0` → no token section (default)
-//! - EC-2: `show_tokens::1` in `.show` → token usage appended
+//! - EC-2: `show_tokens::1` in `.session.show` → token usage appended
 //! - EC-3: Non-boolean value rejected
 //! - EC-4: Omitted uses default of 0
-//! - EC-5: `show_tokens::1` in `.status` → triggers full JSONL parse
-//! - EC-6: `show_tokens::1` in `.show` → appends token usage to output
+//! - EC-5: `show_tokens::1` in `.storage.show` → triggers full JSONL parse
+//! - EC-6: `show_tokens::1` in `.session.show` → appends token usage to output
 
 mod common;
 
@@ -29,7 +29,7 @@ use tempfile::TempDir;
 /// Exit 0; output does not contain token usage breakdown.
 ///
 /// ## Validation Strategy
-/// Create storage. Run `.status show_tokens::0`. Assert exit 0.
+/// Create storage. Run `.storage.show show_tokens::0`. Assert exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/23_show_tokens.md` — EC-1
@@ -48,7 +48,7 @@ fn ec_1_show_tokens_0_no_token_section()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .arg( "show_tokens::0" )
     .output()
     .unwrap();
@@ -61,16 +61,16 @@ fn ec_1_show_tokens_0_no_token_section()
   );
 }
 
-/// EC-2: `show_tokens::1` in `.show` → token usage appended.
+/// EC-2: `show_tokens::1` in `.session.show` → token usage appended.
 ///
 /// ## Purpose
-/// Validates that `show_tokens::1` includes token usage in `.show` output.
+/// Validates that `show_tokens::1` includes token usage in `.session.show` output.
 ///
 /// ## Coverage
 /// Exit 0; output includes token-related content.
 ///
 /// ## Validation Strategy
-/// Create project with session. Run `.show session_id::session-test show_tokens::1`.
+/// Create project with session. Run `.session.show session_id::session-test show_tokens::1`.
 /// Assert exit 0 and output contains "Token Usage:" section.
 ///
 /// ## Related Requirements
@@ -91,7 +91,7 @@ fn ec_2_show_tokens_1_in_show()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .current_dir( project_cwd.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::session-test" )
     .arg( "show_tokens::1" )
     .output()
@@ -101,7 +101,7 @@ fn ec_2_show_tokens_1_in_show()
   let output = common::stdout( &out );
   assert!(
     output.contains( "Token Usage:" ),
-    "EC-2: show_tokens::1 in .show should include token usage section; got: {output}"
+    "EC-2: show_tokens::1 in .session.show should include token usage section; got: {output}"
   );
 }
 
@@ -114,7 +114,7 @@ fn ec_2_show_tokens_1_in_show()
 /// Exit non-zero; error message about boolean expected.
 ///
 /// ## Validation Strategy
-/// Run `.status show_tokens::abc`. Assert exit non-zero and error in stderr.
+/// Run `.storage.show show_tokens::abc`. Assert exit non-zero and error in stderr.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/23_show_tokens.md` — EC-3
@@ -125,7 +125,7 @@ fn ec_3_show_tokens_non_boolean_rejected()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .arg( "show_tokens::abc" )
     .output()
     .unwrap();
@@ -144,10 +144,10 @@ fn ec_3_show_tokens_non_boolean_rejected()
 /// Validates that omitting `show_tokens::` uses default (no token section).
 ///
 /// ## Coverage
-/// Exit 0; fast path used in `.status`.
+/// Exit 0; fast path used in `.storage.show`.
 ///
 /// ## Validation Strategy
-/// Create storage. Run `.status` without `show_tokens`. Assert exit 0
+/// Create storage. Run `.storage.show` without `show_tokens`. Assert exit 0
 /// and output does not contain token breakdown.
 ///
 /// ## Related Requirements
@@ -167,23 +167,23 @@ fn ec_4_show_tokens_omitted_default_0()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .output()
     .unwrap();
 
   common::assert_exit( &out, 0 );
 }
 
-/// EC-5: `show_tokens::1` in `.status` triggers full JSONL parse.
+/// EC-5: `show_tokens::1` in `.storage.show` triggers full JSONL parse.
 ///
 /// ## Purpose
-/// Validates that `show_tokens::1` in `.status` produces token totals.
+/// Validates that `show_tokens::1` in `.storage.show` produces token totals.
 ///
 /// ## Coverage
 /// Exit 0; output includes token-related content from full JSONL parsing.
 ///
 /// ## Validation Strategy
-/// Create storage. Run `.status show_tokens::1`. Assert exit 0 and output
+/// Create storage. Run `.storage.show show_tokens::1`. Assert exit 0 and output
 /// contains token information.
 ///
 /// ## Related Requirements
@@ -203,7 +203,7 @@ fn ec_5_show_tokens_1_in_status_full_parse()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .arg( "show_tokens::1" )
     .output()
     .unwrap();
@@ -212,20 +212,20 @@ fn ec_5_show_tokens_1_in_status_full_parse()
   let output = common::stdout( &out );
   assert!(
     output.contains( "Tokens:" ) || output.contains( "Input:" ),
-    "EC-5: show_tokens::1 in .status should include token information; got: {output}"
+    "EC-5: show_tokens::1 in .storage.show should include token information; got: {output}"
   );
 }
 
-/// EC-6: `show_tokens::1` in `.show` appends token usage.
+/// EC-6: `show_tokens::1` in `.session.show` appends token usage.
 ///
 /// ## Purpose
-/// Validates that `show_tokens::1` appends token usage to `.show` session output.
+/// Validates that `show_tokens::1` appends token usage to `.session.show` session output.
 ///
 /// ## Coverage
 /// Exit 0; session content or metadata output includes token usage section.
 ///
 /// ## Validation Strategy
-/// Create project with session. Run `.show session_id::session-test show_tokens::1`.
+/// Create project with session. Run `.session.show session_id::session-test show_tokens::1`.
 /// Assert exit 0 and output contains "Token Usage:" section.
 ///
 /// ## Related Requirements
@@ -246,7 +246,7 @@ fn ec_6_show_tokens_1_appends_to_show()
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .current_dir( project_cwd.path() )
-    .arg( ".show" )
+    .arg( ".session.show" )
     .arg( "session_id::session-test" )
     .arg( "show_tokens::1" )
     .output()
@@ -256,6 +256,6 @@ fn ec_6_show_tokens_1_appends_to_show()
   let output = common::stdout( &out );
   assert!(
     output.contains( "Token Usage:" ),
-    "EC-6: show_tokens::1 should append token usage to .show output; got: {output}"
+    "EC-6: show_tokens::1 should append token usage to .session.show output; got: {output}"
   );
 }

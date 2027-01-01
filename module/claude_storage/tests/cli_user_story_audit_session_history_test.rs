@@ -22,7 +22,7 @@ use tempfile::TempDir;
 /// RWS-1: Basic status shows project and session totals.
 ///
 /// ## Purpose
-/// End-to-end acceptance test: developer runs `.status` to get an at-a-glance
+/// End-to-end acceptance test: developer runs `.storage.show` to get an at-a-glance
 /// overview with project count and session count visible in the output.
 ///
 /// ## Coverage
@@ -41,7 +41,7 @@ fn rws_1_basic_status_shows_project_and_session_totals()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .output()
     .unwrap();
 
@@ -49,7 +49,7 @@ fn rws_1_basic_status_shows_project_and_session_totals()
   let s = common::stdout( &out );
   assert!(
     !s.is_empty(),
-    "RWS-1: .status must produce summary output; stderr: {}",
+    "RWS-1: .storage.show must produce summary output; stderr: {}",
     common::stderr( &out )
   );
   assert!(
@@ -62,7 +62,7 @@ fn rws_1_basic_status_shows_project_and_session_totals()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: developer audits token usage by running
-/// `.status show_tokens::1`, getting token counts in addition to the default summary.
+/// `.storage.show show_tokens::1`, getting token counts in addition to the default summary.
 ///
 /// ## Coverage
 /// Token section present with `show_tokens::1`; more detail than default; exit 0.
@@ -80,13 +80,13 @@ fn rws_2_show_tokens_reveals_token_consumption()
 
   let default_out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .output()
     .unwrap();
 
   let tokens_out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .arg( "show_tokens::1" )
     .output()
     .unwrap();
@@ -108,7 +108,7 @@ fn rws_2_show_tokens_reveals_token_consumption()
 /// RWS-3: Status outputs machine-readable format.
 ///
 /// ## Purpose
-/// End-to-end acceptance test: developer pipes `.status` to a
+/// End-to-end acceptance test: developer pipes `.storage.show` to a
 /// script and gets `Projects: N` parseable output.
 ///
 /// ## Coverage
@@ -125,7 +125,7 @@ fn rws_3_status_outputs_machine_readable_format()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .output()
     .unwrap();
 
@@ -135,16 +135,16 @@ fn rws_3_status_outputs_machine_readable_format()
   let s_lower = s.to_lowercase();
   assert!(
     s_lower.contains( "projects:" ),
-    "RWS-3: .status must output 'projects:' key (case-insensitive); got:\n{s}"
+    "RWS-3: .storage.show must output 'projects:' key (case-insensitive); got:\n{s}"
   );
   assert!(
     s_lower.contains( "sessions:" ),
-    "RWS-3: .status must output 'sessions:' key (case-insensitive); got:\n{s}"
+    "RWS-3: .storage.show must output 'sessions:' key (case-insensitive); got:\n{s}"
   );
   // Must not contain decorative elements
   assert!(
     !s.contains( "===" ) && !s.contains( "│" ) && !s.contains( "┌" ),
-    "RWS-3: .status must not contain table borders or decorations; got:\n{s}"
+    "RWS-3: .storage.show must not contain table borders or decorations; got:\n{s}"
   );
 }
 
@@ -152,7 +152,7 @@ fn rws_3_status_outputs_machine_readable_format()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: developer checks exact session count for
-/// threshold scripting; `.count ```target::session```s` returns a bare integer.
+/// threshold scripting; `.storage.count ```target::session```s` returns a bare integer.
 ///
 /// ## Coverage
 /// Bare integer output; no labels; usable in shell arithmetic; exit 0.
@@ -172,7 +172,7 @@ fn rws_4_count_target_sessions_returns_bare_integer()
 
   let out = common::clg_cmd()
     .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".count" )
+    .arg( ".storage.count" )
     .arg( "target::sessions" )
     .output()
     .unwrap();
@@ -182,7 +182,7 @@ fn rws_4_count_target_sessions_returns_bare_integer()
   let trimmed = s.trim();
   assert!(
     trimmed.parse::< u64 >().is_ok(),
-    "RWS-4: .count target::sessions must output a bare integer; got:\n{s}"
+    "RWS-4: .storage.count target::sessions must output a bare integer; got:\n{s}"
   );
   assert_eq!(
     trimmed,
@@ -195,7 +195,7 @@ fn rws_4_count_target_sessions_returns_bare_integer()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: developer inspects a backup or alternate storage
-/// location by passing `path::` to `.status`, seeing counts from that root only.
+/// location by passing `path::` to `.storage.show`, seeing counts from that root only.
 ///
 /// ## Coverage
 /// Alternate storage root via `path::`; counts from alternate fixture; exit 0.
@@ -211,7 +211,7 @@ fn rws_5_path_override_inspects_alternate_storage_root()
   common::write_path_project_session( alt_root.path(), &proj, "s002", 2 );
 
   let out = common::clg_cmd()
-    .arg( ".status" )
+    .arg( ".storage.show" )
     .arg( format!( "path::{}", alt_root.path().display() ) )
     .output()
     .unwrap();
@@ -220,7 +220,7 @@ fn rws_5_path_override_inspects_alternate_storage_root()
   let s = common::stdout( &out );
   assert!(
     !s.is_empty(),
-    "RWS-5: .status path:: must produce output for the alternate root; stderr: {}",
+    "RWS-5: .storage.show path:: must produce output for the alternate root; stderr: {}",
     common::stderr( &out )
   );
   // Must reflect the alternate fixture (1 project, 2 sessions)

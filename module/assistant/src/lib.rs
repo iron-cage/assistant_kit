@@ -76,11 +76,13 @@ mod cli
     Ok( OutputData::new( "For Claude Code execution, use clr directly.\n".to_string(), "text" ) )
   }
 
-  /// Register static YAML-sourced commands (runner + storage) into the registry.
+  /// Register static YAML-sourced commands (runner, storage, journal) into the registry.
   ///
-  /// Skips duplicates silently — e.g., `.status` from storage is already
-  /// registered by `claude_version::register_commands()` and the manager
-  /// version takes precedence.
+  /// Skips duplicates silently — a name an earlier `register_commands()` call
+  /// already claimed keeps that first registration (see `build_registry()`).
+  /// Storage's YAML commands are routed only when keyed here: `.session.tail`,
+  /// `.session.locate` and `.usage.*` stay out of `ast`, and so do `clg`'s
+  /// one-word shortcuts, which only `clg`'s own argv rewrite resolves.
   fn register_static_commands( registry : &mut CommandRegistry )
   {
     type RoutineFn = fn( VerifiedCommand, ExecutionContext ) -> Result< OutputData, ErrorData >;
@@ -89,13 +91,13 @@ mod cli
     {
       ".claude"              => claude_stub_routine,
       ".claude.help"         => claude_stub_routine,
-      ".status"              => claude_storage::cli::status_routine,
-      ".list"                => claude_storage::cli::list_routine,
-      ".show"                => claude_storage::cli::show_routine,
-      ".projects"            => claude_storage::cli::projects_routine,
-      ".count"               => claude_storage::cli::count_routine,
-      ".search"              => claude_storage::cli::search_routine,
-      ".export"              => claude_storage::cli::export_routine,
+      ".storage.show"        => claude_storage::cli::status_routine,
+      ".storage.count"       => claude_storage::cli::count_routine,
+      ".project.list"        => claude_storage::cli::projects_routine,
+      ".project.show"        => claude_storage::cli::project_show_routine,
+      ".session.show"        => claude_storage::cli::session_show_routine,
+      ".session.search"      => claude_storage::cli::search_routine,
+      ".session.export"      => claude_storage::cli::export_routine,
       // Fix(BUG-001): keys must match the YAML command names exactly — the loop
       // below looks up AGGREGATED_COMMANDS' YAML-sourced names in this map.
       // Root cause: keys were ".path"/".exists" while claude_storage's YAML names
@@ -104,10 +106,10 @@ mod cli
       // Pitfall: claude_storage::register_commands() is a no-op — YAML aggregation
       // + this map is the ONLY path storage commands reach the registry through;
       // a key/name mismatch here silently drops the command with no error.
-      ".project.path"        => claude_storage::cli::project_path_routine,
+      ".project.locate"      => claude_storage::cli::project_path_routine,
       ".project.exists"      => claude_storage::cli::project_exists_routine,
-      ".session.dir"         => claude_storage::cli::session_dir_routine,
-      ".session.ensure"      => claude_storage::cli::session_ensure_routine,
+      ".session_dir.locate"  => claude_storage::cli::session_dir_routine,
+      ".session_dir.ensure"  => claude_storage::cli::session_ensure_routine,
       ".journal.list"        => claude_journal_viewer::routines::list_routine,
       ".journal.tail"        => claude_journal_viewer::routines::tail_routine,
       ".journal.stats"       => claude_journal_viewer::routines::stats_routine,
@@ -123,7 +125,7 @@ mod cli
       if let Some( &routine ) = routines.get( *name )
       {
         let cmd : CommandDefinition = ( *static_cmd ).into();
-        // Silently skip duplicates (e.g., .status already registered by claude_version)
+        // Silently skip duplicates — the earlier registration wins
         let _ = registry.register_with_routine( &cmd, Box::new( routine ) );
       }
     }
@@ -230,15 +232,17 @@ mod cli
           name    : "Storage Query".to_string(),
           entries : vec!
           [
-            CommandEntry { name : ".show".to_string(),           desc : "Display entries from a specific session".to_string() },
-            CommandEntry { name : ".count".to_string(),          desc : "Count sessions or entries matching criteria".to_string() },
-            CommandEntry { name : ".search".to_string(),         desc : "Search conversation content across sessions".to_string() },
-            CommandEntry { name : ".export".to_string(),         desc : "Export session data in various formats".to_string() },
-            CommandEntry { name : ".projects".to_string(),       desc : "List all known projects with session counts".to_string() },
-            CommandEntry { name : ".project.path".to_string(),   desc : "Print filesystem path of a project directory".to_string() },
-            CommandEntry { name : ".project.exists".to_string(), desc : "Check whether a project has any sessions".to_string() },
-            CommandEntry { name : ".session.dir".to_string(),    desc : "Print the filesystem path of a session directory".to_string() },
-            CommandEntry { name : ".session.ensure".to_string(), desc : "Ensure a session directory exists (create if missing)".to_string() },
+            CommandEntry { name : ".storage.show".to_string(),       desc : "Show storage status and statistics".to_string() },
+            CommandEntry { name : ".storage.count".to_string(),      desc : "Count sessions or entries matching criteria".to_string() },
+            CommandEntry { name : ".project.list".to_string(),       desc : "List all known projects with session counts".to_string() },
+            CommandEntry { name : ".project.show".to_string(),       desc : "Show a project overview with its latest session's tail".to_string() },
+            CommandEntry { name : ".project.locate".to_string(),     desc : "Print filesystem path of a project directory".to_string() },
+            CommandEntry { name : ".project.exists".to_string(),     desc : "Check whether a project has any sessions".to_string() },
+            CommandEntry { name : ".session.show".to_string(),       desc : "Display entries from a specific session".to_string() },
+            CommandEntry { name : ".session.search".to_string(),     desc : "Search conversation content across sessions".to_string() },
+            CommandEntry { name : ".session.export".to_string(),     desc : "Export session data in various formats".to_string() },
+            CommandEntry { name : ".session_dir.locate".to_string(), desc : "Print the filesystem path of a session directory".to_string() },
+            CommandEntry { name : ".session_dir.ensure".to_string(), desc : "Ensure a session directory exists (create if missing)".to_string() },
           ],
         },
         CommandGroup
@@ -278,11 +282,11 @@ mod cli
       ];
     data.examples = vec!
       [
-        ExampleEntry { invocation : format!( "{binary} .status" ),                            desc : None },
-        ExampleEntry { invocation : format!( "{binary} .version.show" ),                      desc : None },
-        ExampleEntry { invocation : format!( "{binary} .accounts" ),                          desc : None },
-        ExampleEntry { invocation : format!( "{binary} .list kind::rule" ),                   desc : None },
-        ExampleEntry { invocation : format!( "{binary} .search query::\"error handling\"" ),  desc : None },
+        ExampleEntry { invocation : format!( "{binary} .status" ),                                    desc : None },
+        ExampleEntry { invocation : format!( "{binary} .version.show" ),                              desc : None },
+        ExampleEntry { invocation : format!( "{binary} .accounts" ),                                  desc : None },
+        ExampleEntry { invocation : format!( "{binary} .list kind::rule" ),                           desc : None },
+        ExampleEntry { invocation : format!( "{binary} .session.search query::\"error handling\"" ),  desc : None },
       ];
     print!( "{}", CliHelpTemplate::new( CliHelpStyle::default(), data ).render() );
   }

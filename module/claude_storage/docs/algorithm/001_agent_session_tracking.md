@@ -5,7 +5,7 @@
 - **Purpose**: Discover and enumerate agent sessions spawned from a root session, across both flat and hierarchical storage layouts.
 - **Responsibility**: Agent session naming/entry markers and the discovery procedure for both storage formats.
 - **In Scope**: Filename/entry detection, flat and hierarchical discovery procedures, agent metadata sidecars.
-- **Out of Scope**: Session Family membership contract (→ `../invariant/002_session_family.md`), CLI display of session families (→ `../cli/command/07_projects.md`).
+- **Out of Scope**: Session Family membership contract (→ `../invariant/002_session_family.md`), CLI display of session families (→ `../cli/command/07_project_list.md`).
 
 ### Abstract
 
@@ -121,7 +121,7 @@ Schema:
 
 | # | Command | Context |
 |---|---------|---------|
-| 7 | [`.projects`](../cli/command/07_projects.md) | CLI display of session families |
+| 7 | [`.project.list`](../cli/command/07_project_list.md) | CLI display of session families |
 
 ### Features
 

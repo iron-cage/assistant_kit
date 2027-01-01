@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions, the unavailable-detection response.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`), how liveness is inferred (→ `../../algorithm/002_session_liveness.md`).
 
-Attached-process filter for [`.projects`](../command/07_projects.md): narrows the listing to projects that do — or do not — have a Claude Code process running against them right now.
+Attached-process filter for [`.project.list`](../command/07_project_list.md): narrows the listing to projects that do — or do not — have a Claude Code process running against them right now.
 
 **Type:** Boolean
 
@@ -19,7 +19,7 @@ Attached-process filter for [`.projects`](../command/07_projects.md): narrows th
 
 **Default:** unset — every scoped project is listed, live or not.
 
-**Commands:** [`.projects`](../command/07_projects.md) — the only command registering this parameter.
+**Commands:** [`.project.list`](../command/07_project_list.md) — the only command registering this parameter.
 
 **Purpose:** A global store reaches hundreds of projects (914 measured, of which 38 were live) while the answer to "what am I actually running" is a couple of dozen rows. `live::1` is the narrowing that makes `scope::global` usable for that question.
 
@@ -32,16 +32,16 @@ Attached-process filter for [`.projects`](../command/07_projects.md): narrows th
 **Examples:**
 ```bash
 # What is running right now, anywhere in the store
-.projects scope::global live::1
+.project.list scope::global live::1
 
 # …and which conversation each one is driving
-.projects scope::global live::1 detail::sessions
+.project.list scope::global live::1 detail::sessions
 
 # The inverse: everything with nothing attached
-.projects live::0
+.project.list live::0
 
 # Compose with any other filter
-.projects scope::global live::1 filter::assistant
+.project.list scope::global live::1 filter::assistant
 ```
 
 ### Referenced Type
@@ -52,7 +52,7 @@ Attached-process filter for [`.projects`](../command/07_projects.md): narrows th
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 7 | [`.projects`](../command/07_projects.md) | unset (no filter) | Project-scoped; pairs with the `STATUS` column and `detail::sessions` tags |
+| 7 | [`.project.list`](../command/07_project_list.md) | unset (no filter) | Project-scoped; pairs with the `STATUS` column and `detail::sessions` tags |
 
 ### Referenced Algorithm
 | # | Algorithm | Relationship |

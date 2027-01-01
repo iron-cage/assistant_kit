@@ -3,14 +3,14 @@
 Acceptance criteria tests for the developer persona querying storage from a script.
 Source: [004_query_storage_programmatically.md](../../../../docs/cli/user_story/004_query_storage_programmatically.md)
 
-> **Note:** `.list` is deprecated (see [`command/02_list.md`](../command/02_list.md)), superseded by [`.projects`](../command/07_projects.md). RWS-1's `.list type::conversation count::1 project::{project-id}` has no equivalent on `.projects` yet — `.projects` has neither a `type::` nor a `count::` parameter currently.
+> **Note:** RWS-1 was written against the removed `.list` (`.list type::conversation count::1 project::{project-id}`). Its [`.project.list`](../command/07_project_list.md) equivalent is `clg .project.list project::{project-id} ids::1 count::1`: `ids::1` took over the conversation-ID listing, and `count::1` reduces it to a bare integer (see [`param/21_count.md`](../param/21_count.md)).
 
 ## Test Case Index
 
 | ID | Test Name | Criteria |
 |----|-----------|---------|
 | RWS-1 | list conversation count outputs bare integer | AC: count::1 outputs parseable integer |
-| RWS-2 | count outputs bare integer | AC: .count outputs bare integer with no decorations |
+| RWS-2 | count outputs bare integer | AC: .storage.count outputs bare integer with no decorations |
 | RWS-3 | count target:: specifies what to count | AC: can query count for specific target |
 | RWS-4 | path:: scopes query to alternate storage root | AC: scope via path:: or CLAUDE_STORAGE_ROOT |
 | RWS-5 | Non-existent storage root exits non-zero | AC: all commands exit 0 on success and non-zero on error |
@@ -25,13 +25,13 @@ Source: [004_query_storage_programmatically.md](../../../../docs/cli/user_story/
 
 **Command:**
 ```bash
-clg .list type::conversation count::1 project::{project-id}
+clg .project.list project::{project-id} ids::1 count::1
 ```
 
 **Expected:**
 - Stdout is a single bare integer (e.g., `3`)
 - No headers, labels, or decorative characters
-- Parseable by shell arithmetic: `[ $(clg .list type::conversation count::1 project::P) -gt 2 ]`
+- Parseable by shell arithmetic: `[ $(clg .project.list project::P ids::1 count::1) -gt 2 ]`
 
 **Exit:** `0`
 
@@ -45,13 +45,13 @@ clg .list type::conversation count::1 project::{project-id}
 
 **Command:**
 ```bash
-clg .count
+clg .storage.count
 ```
 
 **Expected:**
 - Stdout is a single integer (e.g., `3`)
 - No labels or decorators
-- Usable directly in shell arithmetic: `[ $(clg .count) -gt 2 ]`
+- Usable directly in shell arithmetic: `[ $(clg .storage.count) -gt 2 ]`
 
 **Exit:** `0`
 
@@ -65,7 +65,7 @@ clg .count
 
 **Command:**
 ```bash
-clg .count target::sessions
+clg .storage.count target::sessions
 ```
 
 **Expected:**
@@ -83,7 +83,7 @@ clg .count target::sessions
 
 **Command:**
 ```bash
-clg .count path::/tmp/clg-alt-{ts}
+clg .storage.count path::/tmp/clg-alt-{ts}
 ```
 
 **Expected:**
@@ -101,7 +101,7 @@ clg .count path::/tmp/clg-alt-{ts}
 
 **Command:**
 ```bash
-clg .status path::/tmp/does-not-exist-clg-test
+clg .storage.show path::/tmp/does-not-exist-clg-test
 ```
 
 **Expected:**

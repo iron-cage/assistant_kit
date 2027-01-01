@@ -23,7 +23,7 @@ Source: [003_export_session_for_review.md](../../../../docs/cli/user_story/003_e
 
 **Command:**
 ```bash
-clg .export session_id::-default_topic output::/tmp/session-test.md
+clg .session.export session_id::-default_topic output::/tmp/session-test.md
 ```
 
 **Expected:**
@@ -43,7 +43,7 @@ clg .export session_id::-default_topic output::/tmp/session-test.md
 
 **Command:**
 ```bash
-clg .export session_id::-default_topic format::json output::/tmp/session-test.json
+clg .session.export session_id::-default_topic format::json output::/tmp/session-test.json
 ```
 
 **Expected:**
@@ -63,7 +63,7 @@ clg .export session_id::-default_topic format::json output::/tmp/session-test.js
 
 **Command:**
 ```bash
-clg .export session_id::-default_topic format::text output::/tmp/session-test.txt
+clg .session.export session_id::-default_topic format::text output::/tmp/session-test.txt
 ```
 
 **Expected:**
@@ -83,7 +83,7 @@ clg .export session_id::-default_topic format::text output::/tmp/session-test.tx
 
 **Command:**
 ```bash
-clg .export output::/tmp/out.md
+clg .session.export output::/tmp/out.md
 ```
 
 **Expected:**
@@ -102,7 +102,7 @@ clg .export output::/tmp/out.md
 
 **Command:**
 ```bash
-clg .export session_id::-default_topic
+clg .session.export session_id::-default_topic
 ```
 
 **Expected:**

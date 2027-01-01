@@ -12,8 +12,8 @@ Edge case tests for the `show_tokens::` parameter. Tests validate boolean accept
 | EC-2 | Value 1 accepted (token usage shown) | Valid Input |
 | EC-3 | Non-boolean value rejected | Type Validation |
 | EC-4 | Omitted uses default of 0 | Default |
-| EC-5 | In .status triggers full JSONL parse | Performance |
-| EC-6 | In .show appends token usage to output | Command Interaction |
+| EC-5 | In .storage.show triggers full JSONL parse | Performance |
+| EC-6 | In .session.show appends token usage to output | Command Interaction |
 
 ## Test Coverage Summary
 
@@ -25,7 +25,7 @@ Edge case tests for the `show_tokens::` parameter. Tests validate boolean accept
 
 **Total:** 6 edge cases
 
-**Behavioral Divergence Pair:** EC-1 (show_tokens::0, fast path) ↔ EC-5 (show_tokens::1 in .status, slow JSONL parse)
+**Behavioral Divergence Pair:** EC-1 (show_tokens::0, fast path) ↔ EC-5 (show_tokens::1 in .storage.show, slow JSONL parse)
 
 ## Test Cases
 
@@ -33,9 +33,9 @@ Edge case tests for the `show_tokens::` parameter. Tests validate boolean accept
 
 ### EC-1: Value 0 accepted (default, no token section)
 
-- **Commands:** `.show`, `.status`
+- **Commands:** `.session.show`, `.storage.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .status show_tokens::0`
+- **When:** `clg .storage.show show_tokens::0`
 - **Then:** Output without token usage section; fast filesystem-only stats
 - **Exit:** 0
 - **Source:** [param/23_show_tokens.md](../../../../docs/cli/param/23_show_tokens.md)
@@ -44,9 +44,9 @@ Edge case tests for the `show_tokens::` parameter. Tests validate boolean accept
 
 ### EC-2: Value 1 accepted (token usage shown)
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .show show_tokens::1`
+- **When:** `clg .session.show session_id::session-test show_tokens::1`
 - **Then:** Output includes token usage breakdown (input, output, cache read, cache creation tokens)
 - **Exit:** 0
 - **Source:** [param/23_show_tokens.md](../../../../docs/cli/param/23_show_tokens.md)
@@ -55,9 +55,9 @@ Edge case tests for the `show_tokens::` parameter. Tests validate boolean accept
 
 ### EC-3: Non-boolean value rejected
 
-- **Commands:** `.status`
+- **Commands:** `.storage.show`
 - **Given:** clean environment
-- **When:** `clg .status show_tokens::yes`
+- **When:** `clg .storage.show show_tokens::yes`
 - **Then:** Error message indicating boolean expected (0 or 1)
 - **Exit:** 1
 - **Source:** [param/23_show_tokens.md](../../../../docs/cli/param/23_show_tokens.md)
@@ -66,31 +66,31 @@ Edge case tests for the `show_tokens::` parameter. Tests validate boolean accept
 
 ### EC-4: Omitted uses default of 0
 
-- **Commands:** `.status`
+- **Commands:** `.storage.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .status`
+- **When:** `clg .storage.show`
 - **Then:** Output without token usage section (same as show_tokens::0)
 - **Exit:** 0
 - **Source:** [param/23_show_tokens.md](../../../../docs/cli/param/23_show_tokens.md)
 
 ---
 
-### EC-5: In .status triggers full JSONL parse
+### EC-5: In .storage.show triggers full JSONL parse
 
-- **Commands:** `.status`
+- **Commands:** `.storage.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .status show_tokens::1`
+- **When:** `clg .storage.show show_tokens::1`
 - **Then:** Output includes token totals; command completes (may be slower than default)
 - **Exit:** 0
 - **Source:** [param/23_show_tokens.md](../../../../docs/cli/param/23_show_tokens.md)
 
 ---
 
-### EC-6: In .show appends token usage to output
+### EC-6: In .session.show appends token usage to output
 
-- **Commands:** `.show`
+- **Commands:** `.session.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .show show_tokens::1`
+- **When:** `clg .session.show session_id::session-test show_tokens::1`
 - **Then:** Session content or metadata output includes token usage section
 - **Exit:** 0
 - **Source:** [param/23_show_tokens.md](../../../../docs/cli/param/23_show_tokens.md)

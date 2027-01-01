@@ -6,8 +6,8 @@
 **Priority:** Medium
 
 ### Acceptance Criteria
-- [ ] `.status` outputs parseable plain-text storage summary
-- [ ] `.count` outputs a bare integer with no decorations
+- [ ] `.storage.show` outputs parseable plain-text storage summary
+- [ ] `.storage.count` outputs a bare integer with no decorations
 - [ ] Can query count for a specific target (projects, sessions, entries)
 - [ ] Can scope queries to a specific storage root via `path::` or `CLAUDE_STORAGE_ROOT`
 - [ ] All commands exit 0 on success and non-zero on error
@@ -15,11 +15,10 @@
 ### Referenced Commands
 | # | Command | Role |
 |---|---------|------|
-| 1 | [`.status`](../command/01_status.md) | Plain-text storage summary (parseable) |
-| 2 | [`.list`](../command/02_list.md) (deprecated) | Historical; superseded by `.projects` |
-| 7 | [`.projects`](../command/07_projects.md) | Enumerate projects for scripted iteration; `ids::`+`project::` for raw conversation-ID output |
-| 4 | [`.count`](../command/04_count.md) | Bare integer count output for comparison and thresholds |
-| 16 | [`.session.path`](../command/16_session_path.md) | Resolve a session transcript file path for direct tool consumption (`jq`, `tail`) |
+| 1 | [`.storage.show`](../command/01_storage_show.md) | Plain-text storage summary (parseable) |
+| 7 | [`.project.list`](../command/07_project_list.md) | Enumerate projects for scripted iteration; `ids::`+`project::` for raw conversation-ID output |
+| 4 | [`.storage.count`](../command/04_storage_count.md) | Bare integer count output for comparison and thresholds |
+| 16 | [`.session.locate`](../command/16_session_locate.md) | Resolve a session transcript file path for direct tool consumption (`jq`, `tail`) |
 
 ### Referenced Formats
 | # | Format | Role |
@@ -39,7 +38,7 @@
 | 16 | [`target::`](../param/16_target.md) | Specify what to count (projects, sessions, entries) |
 | 21 | [`count::`](../param/21_count.md) | Output count only as bare integer for scripting |
 | 31 | [`ids::`](../param/31_ids.md) | Raw conversation-ID output for scripted iteration over a project's conversations |
-| 41 | [`latest::`](../param/41_latest.md) | Explicit most-recent-session selector for `.session.path` in scripts |
+| 41 | [`latest::`](../param/41_latest.md) | Explicit most-recent-session selector for `.session.locate` in scripts |
 
 ### Related User Stories
 | # | User Story | Relationship |
@@ -50,7 +49,7 @@
 
 **Step 1: Get storage summary**
 ```bash
-cls .status
+cls .storage.show
 # Storage: ~/.claude/
 # Projects: 42 (UUID: 10, Path: 32)
 # Sessions: 187 (Main: 164, Agent: 23)
@@ -58,18 +57,18 @@ cls .status
 
 **Step 2: Count sessions for a threshold check**
 ```bash
-session_count=$(cls .count target::sessions)
+session_count=$(cls .storage.count target::sessions)
 if [ "$session_count" -gt 100 ]; then
   echo "Warning: large session count"
 fi
 # Warning: large session count
 ```
 
-**Note:** `.count` is optimized for performance and avoids loading full session content — prefer it over `.projects` when a script only needs a number.
+**Note:** `.storage.count` is optimized for performance and avoids loading full session content — prefer it over `.project.list` when a script only needs a number.
 
 **Step 3: Iterate over projects in a script**
 ```bash
-cls .projects detail::projects | grep '^/' | while read -r project_line; do
+cls .project.list detail::projects | grep '^/' | while read -r project_line; do
   echo "Processing: $project_line"
 done
 # Processing: /home/user/projects/my_app (14)
@@ -81,7 +80,7 @@ done
 
 **Non-zero exit on error:**
 ```bash
-if ! cls .status path::/custom; then
+if ! cls .storage.show path::/custom; then
   echo "Storage read failed (exit $?)"
   exit 1
 fi
@@ -92,12 +91,12 @@ fi
 **Use environment variable instead of path:: flag:**
 ```bash
 export CLAUDE_STORAGE_ROOT=/custom/.claude
-cls .status
-cls .count target::sessions
+cls .storage.show
+cls .storage.count target::sessions
 ```
 
 **Export sessions as JSON for pipeline:**
 ```bash
-cls .export session_id::abc123 format::json output::/tmp/session.json
+cls .session.export session_id::abc123 format::json output::/tmp/session.json
 jq '.messages | length' /tmp/session.json
 ```

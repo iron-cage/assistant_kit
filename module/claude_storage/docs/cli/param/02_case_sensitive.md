@@ -20,7 +20,7 @@ Enable case-sensitive matching in search operations.
 
 **Default:** `0` (case-insensitive)
 
-**Commands:** `.search`
+**Commands:** `.session.search`
 
 **Purpose:** Controls whether search matches are case-sensitive. Default case-insensitive mode is practical for most searches; enable case-sensitive when searching for identifiers, variable names, or other case-significant strings.
 
@@ -42,7 +42,7 @@ case_sensitive::true  # Not a boolean: "case_sensitive must be 0 or 1"
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 5 | [`.search`](../command/05_search.md) | `0` | Enables case-sensitive matching |
+| 5 | [`.session.search`](../command/05_session_search.md) | `0` | Enables case-sensitive matching |
 
 ### Referenced User Stories
 | # | User Story | Persona |

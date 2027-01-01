@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`).
 
-Boolean mode flag for `.projects` that suppresses the full listing and outputs only the count as a bare integer. Absorbed from `.list` (see [`../command/02_list.md`](../command/02_list.md)); now pairs with `ids::` instead of `type::conversation`.
+Boolean mode flag for `.project.list` that suppresses the full listing and outputs only the count as a bare integer. Absorbed from the removed `.list`; now pairs with `ids::` instead of `type::conversation`.
 
 **Type:** Boolean
 
@@ -20,9 +20,9 @@ Boolean mode flag for `.projects` that suppresses the full listing and outputs o
 
 **Default:** `0` (full listing)
 
-**Commands:** [`.projects`](../command/07_projects.md)
+**Commands:** [`.project.list`](../command/07_project_list.md)
 
-**Purpose:** Enables scripting use cases where only the count is needed. For example, `clg .projects project::abc123 ids::1 count::1` outputs `3` and nothing else.
+**Purpose:** Enables scripting use cases where only the count is needed. For example, `clg .project.list project::abc123 ids::1 count::1` outputs `3` and nothing else.
 
 **Examples:**
 ```bash
@@ -33,7 +33,7 @@ count::1    # Output bare integer only
 count::0    # Output full listing
 
 # Combined with ids:: and project::
-.projects project::abc123 ids::1 count::1   # e.g., outputs "3"
+.project.list project::abc123 ids::1 count::1   # e.g., outputs "3"
 ```
 
 ### Referenced Type
@@ -44,7 +44,7 @@ count::0    # Output full listing
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 7 | [`.projects`](../command/07_projects.md) | `0` | Only meaningful with `ids::1`; absorbed from `.list` |
+| 7 | [`.project.list`](../command/07_project_list.md) | `0` | Only meaningful with `ids::1`; absorbed from the removed `.list` |
 
 ### Referenced User Stories
 | # | User Story | Persona |

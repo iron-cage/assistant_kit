@@ -33,9 +33,9 @@
 //! ## Prevention
 //!
 //! Add comprehensive test coverage for all commands that accept project parameter:
-//! - `.count` with path projects
-//! - `.search` with path projects
-//! - `.export` with path projects
+//! - `.storage.count` with path projects
+//! - `.session.search` with path projects
+//! - `.session.export` with path projects
 //!
 //! ## Pitfall
 //!
@@ -63,25 +63,25 @@ fn test_count_with_path_project()
 
   let output = common::clg_cmd()
     .args( [
-      ".count",
+      ".storage.count",
       "target::sessions",
       &format!( "project::{}", project_path.path().display() ),
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .count" );
+    .expect( "failed to execute .storage.count" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
 
   assert!(
     !stderr.contains( "Project not found" ),
-    "Bug: .count treats path project as UUID. stderr: {stderr}"
+    "Bug: .storage.count treats path project as UUID. stderr: {stderr}"
   );
 
   assert!(
     output.status.success(),
-    ".count should succeed with path project. stderr: {stderr}"
+    ".storage.count should succeed with path project. stderr: {stderr}"
   );
 
   assert!(
@@ -106,26 +106,26 @@ fn test_count_entries_with_path_project()
 
   let output = common::clg_cmd()
     .args( [
-      ".count",
+      ".storage.count",
       "target::entries",
       &format!( "session::{session_id}" ),
       &format!( "project::{}", project_path.path().display() ),
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .count" );
+    .expect( "failed to execute .storage.count" );
 
   let stdout = String::from_utf8_lossy( &output.stdout );
   let stderr = String::from_utf8_lossy( &output.stderr );
 
   assert!(
     !stderr.contains( "Project not found" ),
-    "Bug: .count entries treats path project as UUID. stderr: {stderr}"
+    "Bug: .storage.count entries treats path project as UUID. stderr: {stderr}"
   );
 
   assert!(
     output.status.success(),
-    ".count entries should succeed with path project. stderr: {stderr}"
+    ".storage.count entries should succeed with path project. stderr: {stderr}"
   );
 
   assert!(
@@ -150,24 +150,24 @@ fn test_search_with_path_project()
 
   let output = common::clg_cmd()
     .args( [
-      ".search",
+      ".session.search",
       "query::entry",
       &format!( "project::{}", project_path.path().display() ),
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .search" );
+    .expect( "failed to execute .session.search" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
 
   assert!(
     !stderr.contains( "Project not found" ),
-    "Bug: .search treats path project as UUID. stderr: {stderr}"
+    "Bug: .session.search treats path project as UUID. stderr: {stderr}"
   );
 
   assert!(
     output.status.success(),
-    ".search should succeed with path project. stderr: {stderr}"
+    ".session.search should succeed with path project. stderr: {stderr}"
   );
 }
 
@@ -190,24 +190,24 @@ fn test_export_with_path_project()
 
   let output = common::clg_cmd()
     .args( [
-      ".export",
+      ".session.export",
       &format!( "session_id::{session_id}" ),
       &format!( "output::{}", out_file.display() ),
       &format!( "project::{}", project_path.path().display() ),
     ] )
     .env( "CLAUDE_STORAGE_ROOT", storage.path() )
     .output()
-    .expect( "failed to execute .export" );
+    .expect( "failed to execute .session.export" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
 
   assert!(
     !stderr.contains( "Project not found" ),
-    "Bug: .export treats path project as UUID. stderr: {stderr}"
+    "Bug: .session.export treats path project as UUID. stderr: {stderr}"
   );
 
   assert!(
     output.status.success(),
-    ".export should succeed with path project. stderr: {stderr}"
+    ".session.export should succeed with path project. stderr: {stderr}"
   );
 }

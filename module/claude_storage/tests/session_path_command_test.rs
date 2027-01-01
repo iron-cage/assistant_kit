@@ -1,6 +1,6 @@
 //! Session path lifecycle command tests
 //!
-//! Integration tests for `.project.path`, `.project.exists`, `.session.dir`, and `.session.ensure`.
+//! Integration tests for `.project.locate`, `.project.exists`, `.session_dir.locate`, and `.session_dir.ensure`.
 //!
 //! ## Design Notes
 //!
@@ -11,13 +11,13 @@
 //! `session_ensure_routine` — trailing `\n` was removed from all `OutputData::new()` calls.
 //!
 //! **`strategy::` is label-only**: `strategy::fresh`/`strategy::resume` forces which label
-//! line 2 of `.session.ensure` output shows. It does NOT wipe or recreate the directory.
+//! line 2 of `.session_dir.ensure` output shows. It does NOT wipe or recreate the directory.
 //! The directory is always created idempotently via `create_dir_all`. The spec deliberately
 //! omits wipe behavior; the plan's Algorithm A4 was aspirational and was not implemented.
 //!
 //! ## Coverage
 //!
-//! ### `.project.path`
+//! ### `.project.locate`
 //! - Default (cwd) computes correct storage path
 //! - `path::` override computes path for given directory
 //! - `topic::` appends encoded suffix
@@ -32,7 +32,7 @@
 //! - `topic::` scopes to topic storage
 //! - Empty topic rejected
 //!
-//! ### `.session.dir`
+//! ### `.session_dir.locate`
 //! - Default topic produces `{base}/-default_topic`
 //! - Custom topic produces `{base}/-{topic}`
 //! - Missing `path::` defaults to cwd (issue-037)
@@ -40,7 +40,7 @@
 //! - Empty topic rejected
 //! - Slash in topic rejected
 //!
-//! ### `.session.ensure`
+//! ### `.session_dir.ensure`
 //! - Creates directory when absent
 //! - Reports `fresh` when no history
 //! - Reports `resume` when history exists
@@ -72,9 +72,9 @@ fn setup_history( home : &std::path::Path, project_path : &std::path::Path )
   fs::write( storage_dir.join( "session.jsonl" ), b"fake content\n" ).unwrap();
 }
 
-// ─── .project.path tests ──────────────────────────────────────────────────────
+// ─── .project.locate tests ──────────────────────────────────────────────────────
 
-/// `.project.path` with no arguments returns storage path for cwd
+/// `.project.locate` with no arguments returns storage path for cwd
 #[ test ]
 fn it_path_default_cwd()
 {
@@ -82,7 +82,7 @@ fn it_path_default_cwd()
   let project = tempfile::TempDir::new().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".project.path" ] )
+    .args( [ ".project.locate" ] )
     .current_dir( project.path() )
     .env( "HOME", home.path() )
     .output()
@@ -105,7 +105,7 @@ fn it_path_default_cwd()
   );
 }
 
-/// `.project.path ``path::PAT``H` returns storage path for given directory
+/// `.project.locate ``path::PAT``H` returns storage path for given directory
 #[ test ]
 fn it_path_explicit_path()
 {
@@ -114,7 +114,7 @@ fn it_path_explicit_path()
   let project_path = project.path().to_str().unwrap().to_string();
 
   let output = common::clg_cmd()
-    .args( [ ".project.path", &format!( "path::{project_path}" ) ] )
+    .args( [ ".project.locate", &format!( "path::{project_path}" ) ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -132,7 +132,7 @@ fn it_path_explicit_path()
   );
 }
 
-/// `.project.path ``topic::NAM``E` appends topic suffix to storage path
+/// `.project.locate ``topic::NAM``E` appends topic suffix to storage path
 #[ test ]
 fn it_path_with_topic()
 {
@@ -141,7 +141,7 @@ fn it_path_with_topic()
   let project_path = project.path().to_str().unwrap().to_string();
 
   let output = common::clg_cmd()
-    .args( [ ".project.path", &format!( "path::{project_path}" ), "topic::work" ] )
+    .args( [ ".project.locate", &format!( "path::{project_path}" ), "topic::work" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -159,14 +159,14 @@ fn it_path_with_topic()
   );
 }
 
-/// `.project.path` exits 0 for nonexistent path
+/// `.project.locate` exits 0 for nonexistent path
 #[ test ]
 fn it_path_nonexistent_exits_0()
 {
   let home = tempfile::TempDir::new().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".project.path", "path::/tmp/nonexistent-path-for-test-xyz-abc" ] )
+    .args( [ ".project.locate", "path::/tmp/nonexistent-path-for-test-xyz-abc" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -180,14 +180,14 @@ fn it_path_nonexistent_exits_0()
   );
 }
 
-/// `.project.path topic::` (empty) rejected
+/// `.project.locate topic::` (empty) rejected
 #[ test ]
 fn it_path_empty_topic_rejected()
 {
   let home = tempfile::TempDir::new().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".project.path", "topic::" ] )
+    .args( [ ".project.locate", "topic::" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -202,14 +202,14 @@ fn it_path_empty_topic_rejected()
   );
 }
 
-/// `.project.path ``topic::sub``/dir` (slash in topic) rejected
+/// `.project.locate ``topic::sub``/dir` (slash in topic) rejected
 #[ test ]
 fn it_path_slash_in_topic_rejected()
 {
   let home = tempfile::TempDir::new().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".project.path", "topic::sub/dir" ] )
+    .args( [ ".project.locate", "topic::sub/dir" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -432,9 +432,9 @@ fn it_exists_empty_topic_rejected()
   );
 }
 
-// ─── .session.dir tests ───────────────────────────────────────────────────────
+// ─── .session_dir.locate tests ───────────────────────────────────────────────────────
 
-/// `.session.dir ``path::PAT``H` returns `{path}/-default_topic`
+/// `.session_dir.locate ``path::PAT``H` returns `{path}/-default_topic`
 #[ test ]
 fn it_session_dir_default_topic()
 {
@@ -443,7 +443,7 @@ fn it_session_dir_default_topic()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.dir", &format!( "path::{base}" ) ] )
+    .args( [ ".session_dir.locate", &format!( "path::{base}" ) ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -464,7 +464,7 @@ fn it_session_dir_default_topic()
   );
 }
 
-/// `.session.dir ``path::PATH`` ``topic::TOPI``C` returns `{path}/-{topic}`
+/// `.session_dir.locate ``path::PATH`` ``topic::TOPI``C` returns `{path}/-{topic}`
 #[ test ]
 fn it_session_dir_custom_topic()
 {
@@ -473,7 +473,7 @@ fn it_session_dir_custom_topic()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.dir", &format!( "path::{base}" ), "topic::work" ] )
+    .args( [ ".session_dir.locate", &format!( "path::{base}" ), "topic::work" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -494,7 +494,7 @@ fn it_session_dir_custom_topic()
   );
 }
 
-// .session.dir without path:: defaults to cwd
+// .session_dir.locate without path:: defaults to cwd
 //
 // Root Cause: resolve_required_session_dir called ok_or_else to reject absent path::,
 // but the YAML spec declares path:: optional with "default: current directory".
@@ -519,7 +519,7 @@ fn it_session_dir_cwd_default()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.dir" ] )
+    .args( [ ".session_dir.locate" ] )
     .current_dir( project.path() )
     .env( "HOME", home.path() )
     .output()
@@ -541,7 +541,7 @@ fn it_session_dir_cwd_default()
   );
 }
 
-/// `.session.dir` does NOT create the directory
+/// `.session_dir.locate` does NOT create the directory
 #[ test ]
 fn it_session_dir_does_not_create_directory()
 {
@@ -550,7 +550,7 @@ fn it_session_dir_does_not_create_directory()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.dir", &format!( "path::{base}" ) ] )
+    .args( [ ".session_dir.locate", &format!( "path::{base}" ) ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -564,11 +564,11 @@ fn it_session_dir_does_not_create_directory()
   let session_dir = project.path().join( "-default_topic" );
   assert!(
     !session_dir.exists(),
-    ".session.dir must not create the directory. Found: {session_dir:?}"
+    ".session_dir.locate must not create the directory. Found: {session_dir:?}"
   );
 }
 
-/// `.session.dir` empty topic rejected
+/// `.session_dir.locate` empty topic rejected
 #[ test ]
 fn it_session_dir_empty_topic_rejected()
 {
@@ -577,7 +577,7 @@ fn it_session_dir_empty_topic_rejected()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.dir", &format!( "path::{base}" ), "topic::" ] )
+    .args( [ ".session_dir.locate", &format!( "path::{base}" ), "topic::" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -594,7 +594,7 @@ fn it_session_dir_empty_topic_rejected()
   );
 }
 
-/// `.session.dir` slash in topic rejected
+/// `.session_dir.locate` slash in topic rejected
 #[ test ]
 fn it_session_dir_slash_in_topic_rejected()
 {
@@ -603,7 +603,7 @@ fn it_session_dir_slash_in_topic_rejected()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.dir", &format!( "path::{base}" ), "topic::sub/dir" ] )
+    .args( [ ".session_dir.locate", &format!( "path::{base}" ), "topic::sub/dir" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -620,9 +620,9 @@ fn it_session_dir_slash_in_topic_rejected()
   );
 }
 
-// ─── .session.ensure tests ────────────────────────────────────────────────────
+// ─── .session_dir.ensure tests ────────────────────────────────────────────────────
 
-/// `.session.ensure` creates directory when absent
+/// `.session_dir.ensure` creates directory when absent
 #[ test ]
 fn it_session_ensure_creates_directory()
 {
@@ -631,7 +631,7 @@ fn it_session_ensure_creates_directory()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.ensure", &format!( "path::{base}" ) ] )
+    .args( [ ".session_dir.ensure", &format!( "path::{base}" ) ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -648,11 +648,11 @@ fn it_session_ensure_creates_directory()
   let session_dir = project.path().join( "-default_topic" );
   assert!(
     session_dir.exists(),
-    ".session.ensure should create the session directory. Path: {session_dir:?}"
+    ".session_dir.ensure should create the session directory. Path: {session_dir:?}"
   );
 }
 
-/// `.session.ensure` reports `fresh` when no history exists
+/// `.session_dir.ensure` reports `fresh` when no history exists
 #[ test ]
 fn it_session_ensure_strategy_fresh_when_no_history()
 {
@@ -661,7 +661,7 @@ fn it_session_ensure_strategy_fresh_when_no_history()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.ensure", &format!( "path::{base}" ) ] )
+    .args( [ ".session_dir.ensure", &format!( "path::{base}" ) ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -683,7 +683,7 @@ fn it_session_ensure_strategy_fresh_when_no_history()
   );
 }
 
-/// `.session.ensure` reports `resume` when history exists
+/// `.session_dir.ensure` reports `resume` when history exists
 #[ test ]
 fn it_session_ensure_strategy_resume_when_history_exists()
 {
@@ -697,7 +697,7 @@ fn it_session_ensure_strategy_resume_when_history_exists()
   setup_history( home.path(), &session_dir );
 
   let output = common::clg_cmd()
-    .args( [ ".session.ensure", &format!( "path::{base}" ) ] )
+    .args( [ ".session_dir.ensure", &format!( "path::{base}" ) ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -719,7 +719,7 @@ fn it_session_ensure_strategy_resume_when_history_exists()
   );
 }
 
-/// `.session.ensure` line 1 is the absolute session directory path
+/// `.session_dir.ensure` line 1 is the absolute session directory path
 #[ test ]
 fn it_session_ensure_line1_is_session_dir_path()
 {
@@ -728,7 +728,7 @@ fn it_session_ensure_line1_is_session_dir_path()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.ensure", &format!( "path::{base}" ), "topic::work" ] )
+    .args( [ ".session_dir.ensure", &format!( "path::{base}" ), "topic::work" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -748,7 +748,7 @@ fn it_session_ensure_line1_is_session_dir_path()
   );
 }
 
-/// `.session.ensure ``strategy::resum``e` forces resume even when no history
+/// `.session_dir.ensure ``strategy::resum``e` forces resume even when no history
 #[ test ]
 fn it_session_ensure_force_resume_overrides_fresh()
 {
@@ -758,7 +758,7 @@ fn it_session_ensure_force_resume_overrides_fresh()
 
   // No history — auto-detect would give "fresh"
   let output = common::clg_cmd()
-    .args( [ ".session.ensure", &format!( "path::{base}" ), "strategy::resume" ] )
+    .args( [ ".session_dir.ensure", &format!( "path::{base}" ), "strategy::resume" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -780,7 +780,7 @@ fn it_session_ensure_force_resume_overrides_fresh()
   );
 }
 
-/// `.session.ensure ``strategy::fres``h` forces fresh even when history exists
+/// `.session_dir.ensure ``strategy::fres``h` forces fresh even when history exists
 #[ test ]
 fn it_session_ensure_force_fresh_overrides_resume()
 {
@@ -794,7 +794,7 @@ fn it_session_ensure_force_fresh_overrides_resume()
   setup_history( home.path(), &session_dir );
 
   let output = common::clg_cmd()
-    .args( [ ".session.ensure", &format!( "path::{base}" ), "strategy::fresh" ] )
+    .args( [ ".session_dir.ensure", &format!( "path::{base}" ), "strategy::fresh" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -816,7 +816,7 @@ fn it_session_ensure_force_fresh_overrides_resume()
   );
 }
 
-/// `.session.ensure` is idempotent (second call does not fail)
+/// `.session_dir.ensure` is idempotent (second call does not fail)
 #[ test ]
 fn it_session_ensure_idempotent()
 {
@@ -826,7 +826,7 @@ fn it_session_ensure_idempotent()
 
   // First call
   let out1 = common::clg_cmd()
-    .args( [ ".session.ensure", &format!( "path::{base}" ) ] )
+    .args( [ ".session_dir.ensure", &format!( "path::{base}" ) ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute (first call)" );
@@ -834,7 +834,7 @@ fn it_session_ensure_idempotent()
 
   // Second call (directory already exists)
   let out2 = common::clg_cmd()
-    .args( [ ".session.ensure", &format!( "path::{base}" ) ] )
+    .args( [ ".session_dir.ensure", &format!( "path::{base}" ) ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute (second call)" );
@@ -848,7 +848,7 @@ fn it_session_ensure_idempotent()
   );
 }
 
-// .session.ensure without path:: defaults to cwd
+// .session_dir.ensure without path:: defaults to cwd
 //
 // Root Cause: Same as issue-037 for .session.dir: ok_or_else guard rejected absent
 // path:: even though YAML spec declares it optional with cwd default.
@@ -873,7 +873,7 @@ fn it_session_ensure_cwd_default()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.ensure" ] )
+    .args( [ ".session_dir.ensure" ] )
     .current_dir( project.path() )
     .env( "HOME", home.path() )
     .output()
@@ -905,11 +905,11 @@ fn it_session_ensure_cwd_default()
   let session_dir = project.path().join( "-default_topic" );
   assert!(
     session_dir.exists(),
-    ".session.ensure must create {{cwd}}/-default_topic. Path: {session_dir:?}"
+    ".session_dir.ensure must create {{cwd}}/-default_topic. Path: {session_dir:?}"
   );
 }
 
-/// `.session.ensure ``strategy::invali``d` rejected
+/// `.session_dir.ensure ``strategy::invali``d` rejected
 #[ test ]
 fn it_session_ensure_invalid_strategy_rejected()
 {
@@ -918,7 +918,7 @@ fn it_session_ensure_invalid_strategy_rejected()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.ensure", &format!( "path::{base}" ), "strategy::auto" ] )
+    .args( [ ".session_dir.ensure", &format!( "path::{base}" ), "strategy::auto" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -937,7 +937,7 @@ fn it_session_ensure_invalid_strategy_rejected()
   );
 }
 
-/// `.session.ensure` empty topic rejected
+/// `.session_dir.ensure` empty topic rejected
 #[ test ]
 fn it_session_ensure_empty_topic_rejected()
 {
@@ -946,7 +946,7 @@ fn it_session_ensure_empty_topic_rejected()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.ensure", &format!( "path::{base}" ), "topic::" ] )
+    .args( [ ".session_dir.ensure", &format!( "path::{base}" ), "topic::" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -963,16 +963,16 @@ fn it_session_ensure_empty_topic_rejected()
   );
 }
 
-// ─── .project.path additional coverage ───────────────────────────────────────
+// ─── .project.locate additional coverage ───────────────────────────────────────
 
-/// `.project.path` output is a single line ending with `/` (IT-5)
+/// `.project.locate` output is a single line ending with `/` (IT-5)
 #[ test ]
 fn it_path_output_single_line_ending_slash()
 {
   let home = tempfile::TempDir::new().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".project.path", "path::/tmp/test-dir-path-format-check" ] )
+    .args( [ ".project.locate", "path::/tmp/test-dir-path-format-check" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -1005,7 +1005,7 @@ fn it_path_tilde_expansion()
   let home_str = home.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".project.path", "path::~/myproject" ] )
+    .args( [ ".project.locate", "path::~/myproject" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -1035,14 +1035,14 @@ fn it_path_dot_resolves_to_cwd()
   let project = tempfile::TempDir::new().unwrap();
 
   let out_no_args = common::clg_cmd()
-    .args( [ ".project.path" ] )
+    .args( [ ".project.locate" ] )
     .current_dir( project.path() )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute (no args)" );
 
   let out_dot = common::clg_cmd()
-    .args( [ ".project.path", "path::." ] )
+    .args( [ ".project.locate", "path::." ] )
     .current_dir( project.path() )
     .env( "HOME", home.path() )
     .output()
@@ -1058,9 +1058,9 @@ fn it_path_dot_resolves_to_cwd()
   );
 }
 
-// ─── .session.dir additional coverage ────────────────────────────────────────
+// ─── .session_dir.locate additional coverage ────────────────────────────────────────
 
-/// `.session.dir ``path::``~` expands tilde in `path::` (IT-5)
+/// `.session_dir.locate ``path::``~` expands tilde in `path::` (IT-5)
 #[ test ]
 fn it_session_dir_tilde_expansion()
 {
@@ -1068,7 +1068,7 @@ fn it_session_dir_tilde_expansion()
   let home_str = home.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.dir", "path::~/myproject" ] )
+    .args( [ ".session_dir.locate", "path::~/myproject" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -1090,7 +1090,7 @@ fn it_session_dir_tilde_expansion()
   );
 }
 
-/// `.session.dir ``path::``.` resolves to cwd (IT-6)
+/// `.session_dir.locate ``path::``.` resolves to cwd (IT-6)
 #[ test ]
 fn it_session_dir_dot_resolves_to_cwd()
 {
@@ -1099,14 +1099,14 @@ fn it_session_dir_dot_resolves_to_cwd()
   let base = project.path().to_str().unwrap();
 
   let out_dot = common::clg_cmd()
-    .args( [ ".session.dir", "path::." ] )
+    .args( [ ".session_dir.locate", "path::." ] )
     .current_dir( project.path() )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute (path::.)" );
 
   let out_explicit = common::clg_cmd()
-    .args( [ ".session.dir", &format!( "path::{base}" ) ] )
+    .args( [ ".session_dir.locate", &format!( "path::{base}" ) ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute (explicit path)" );
@@ -1121,14 +1121,14 @@ fn it_session_dir_dot_resolves_to_cwd()
   );
 }
 
-/// `.session.dir` exits 0 even when given path does not exist on disk (IT-10)
+/// `.session_dir.locate` exits 0 even when given path does not exist on disk (IT-10)
 #[ test ]
 fn it_session_dir_exits_0_nonexistent_path()
 {
   let home = tempfile::TempDir::new().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.dir", "path::/tmp/nonexistent-project-session-dir-xyz-abc" ] )
+    .args( [ ".session_dir.locate", "path::/tmp/nonexistent-project-session-dir-xyz-abc" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -1138,11 +1138,11 @@ fn it_session_dir_exits_0_nonexistent_path()
 
   assert!(
     output.status.success(),
-    ".session.dir must exit 0 even for nonexistent path (path is computed, not accessed). stderr: {stderr}, stdout: {stdout}"
+    ".session_dir.locate must exit 0 even for nonexistent path (path is computed, not accessed). stderr: {stderr}, stdout: {stdout}"
   );
 }
 
-/// `.session.ensure` custom topic used in output path
+/// `.session_dir.ensure` custom topic used in output path
 #[ test ]
 fn it_session_ensure_custom_topic_in_output()
 {
@@ -1151,7 +1151,7 @@ fn it_session_ensure_custom_topic_in_output()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session.ensure", &format!( "path::{base}" ), "topic::my_session" ] )
+    .args( [ ".session_dir.ensure", &format!( "path::{base}" ), "topic::my_session" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );

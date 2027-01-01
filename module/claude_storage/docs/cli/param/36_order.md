@@ -7,7 +7,7 @@
 - **In Scope**: Value constraints, default behavior, command interactions.
 - **Out of Scope**: Type definitions (→ `type/`), command behavior (→ `command/`).
 
-Sort direction applied to [`.rollup`](../command/14_rollup.md)'s [`sort::`](35_sort.md) column.
+Sort direction applied to [`.usage.aggregate`](../command/14_usage_aggregate.md)'s [`sort::`](35_sort.md) column.
 
 **Type:** String enum
 
@@ -20,23 +20,23 @@ Sort direction applied to [`.rollup`](../command/14_rollup.md)'s [`sort::`](35_s
 
 **Default:** `desc`
 
-**Commands:** [`.rollup`](../command/14_rollup.md) — the only command registering this parameter.
+**Commands:** [`.usage.aggregate`](../command/14_usage_aggregate.md) — the only command registering this parameter.
 
-**Purpose:** Flips the direction [`sort::`](35_sort.md)'s chosen column is ranked in. `desc` (default) shows the largest/most-recent value first — the natural "what cost the most" reading. `asc` reverses it — smallest first, useful for finding the cheapest rows or, combined with `sort::group`, an alphabetically-ascending listing. Independent of which `sort::` key is chosen; every key supports both directions identically. Introduced for [`.rollup`](../command/14_rollup.md) specifically, alongside [`sort::`](35_sort.md) — no other command in this crate exposes a configurable sort direction. Single-command, constrained-value parameter — no dedicated type doc, matching [`depth::`](26_depth.md)'s and [`limit::`](22_limit.md)'s own precedent.
+**Purpose:** Flips the direction [`sort::`](35_sort.md)'s chosen column is ranked in. `desc` (default) shows the largest/most-recent value first — the natural "what cost the most" reading. `asc` reverses it — smallest first, useful for finding the cheapest rows or, combined with `sort::group`, an alphabetically-ascending listing. Independent of which `sort::` key is chosen; every key supports both directions identically. Introduced for [`.usage.aggregate`](../command/14_usage_aggregate.md) specifically, alongside [`sort::`](35_sort.md) — no other command in this crate exposes a configurable sort direction. Single-command, constrained-value parameter — no dedicated type doc, matching [`depth::`](26_depth.md)'s and [`limit::`](22_limit.md)'s own precedent.
 
 **Examples:**
 ```bash
 # Default: largest total first
-.rollup
+.usage.aggregate
 
 # Smallest total first
-.rollup order::asc
+.usage.aggregate order::asc
 
 # Fewest calls first
-.rollup sort::calls order::asc
+.usage.aggregate sort::calls order::asc
 
 # Invalid value
-.rollup order::descending   # "order must be asc|desc, got descending"
+.usage.aggregate order::descending   # "order must be asc|desc, got descending"
 ```
 
 ### Referenced Type
@@ -47,7 +47,7 @@ Sort direction applied to [`.rollup`](../command/14_rollup.md)'s [`sort::`](35_s
 ### Referenced Commands
 | # | Command | Default | Notes |
 |---|---------|---------|-------|
-| 14 | [`.rollup`](../command/14_rollup.md) | `desc` | Applies to whichever column [`sort::`](35_sort.md) names |
+| 14 | [`.usage.aggregate`](../command/14_usage_aggregate.md) | `desc` | Applies to whichever column [`sort::`](35_sort.md) names |
 
 ### Referenced User Stories
 | # | User Story | Persona |

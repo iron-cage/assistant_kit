@@ -7,7 +7,7 @@
 - **In Scope**: Parsing rules, valid/invalid values, error messages.
 - **Out of Scope**: Parameter usage (→ `param/`), command context (→ `command/`).
 
-**Purpose:** Controls the discovery boundary for session/project listing across the Scope Configuration group's specified commands (`.list` (deprecated), `.show`, `.count`, `.search`, `.export`, `.projects`, `.usage` — see Commands below for which actually implement it today). Defines how broadly to search for matching projects relative to a filesystem anchor path.
+**Purpose:** Controls the discovery boundary for session/project listing across the Scope Configuration group's specified commands (`.storage.count`, `.session.search`, `.session.show`, `.session.export`, `.project.list`, `.usage.list`, `.usage.aggregate` — see Commands below). Defines how broadly to search for matching projects relative to a filesystem anchor path.
 
 **Fundamental Type:** Wrapper around string enum
 
@@ -53,22 +53,22 @@ Parse string to enum variant (case-insensitive):
 
 **`around` semantics:** Union of `relevant` and `under` with deduplication. Ancestor results listed first (CWD → `/`), then descendant results below CWD. Projects appearing in both (including CWD itself) appear once. Models the "project neighborhood" — what governs this work and what lives under it.
 
-**Commands:** Specified for `.list` (deprecated), `.show`, `.count`, `.search`, `.export`, `.projects`, `.usage` in the parameter and command docs; all seven implemented — see Referenced Commands below for per-command status.
+**Commands:** `.storage.count`, `.session.search`, `.session.show`, `.session.export`, `.project.list`, `.usage.list`, `.usage.aggregate`; all seven implemented — see Referenced Commands below for per-command status.
 
 ### Referenced Commands
 
 | # | Command | Via Parameter | Status |
 |---|---------|---------------|--------|
-| 2 | [`.list`](../command/02_list.md) (deprecated) | `scope::` | Implemented |
-| 3 | [`.show`](../command/03_show.md) | `scope::` | Implemented |
-| 4 | [`.count`](../command/04_count.md) | `scope::` | Implemented |
-| 5 | [`.search`](../command/05_search.md) | `scope::` | Implemented |
-| 6 | [`.export`](../command/06_export.md) | `scope::` | Implemented |
-| 7 | [`.projects`](../command/07_projects.md) | `scope::` | Implemented |
-| 13 | [`.usage`](../command/13_usage.md) | `scope::` | Implemented |
+| 4 | [`.storage.count`](../command/04_storage_count.md) | `scope::` | Implemented |
+| 5 | [`.session.search`](../command/05_session_search.md) | `scope::` | Implemented |
+| 6 | [`.session.export`](../command/06_session_export.md) | `scope::` | Implemented |
+| 7 | [`.project.list`](../command/07_project_list.md) | `scope::` | Implemented |
+| 13 | [`.usage.list`](../command/13_usage_list.md) | `scope::` | Implemented |
+| 14 | [`.usage.aggregate`](../command/14_usage_aggregate.md) | `scope::` | Implemented |
+| 17 | [`.session.show`](../command/17_session_show.md) | `scope::` | Implemented |
 
 ### Referenced Parameters
 
 | # | Parameter | Commands |
 |---|-----------|----------|
-| 12 | [`scope::`](../param/12_scope.md) | 7 specified, 7 implemented (1 deprecated) |
+| 12 | [`scope::`](../param/12_scope.md) | 7 |

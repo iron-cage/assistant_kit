@@ -47,7 +47,7 @@ use std::path::PathBuf;
 #[ test ]
 fn test_dot_resolves_to_current_dir()
 {
-  // This test verifies that calling .list path::. will resolve to the current directory
+  // This test verifies that calling .project.list path::. will resolve to the current directory
   // Integration test will verify end-to-end behavior
   let current = env::current_dir().unwrap();
   let current_str = current.to_string_lossy().to_string();

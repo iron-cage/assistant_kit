@@ -1,4 +1,4 @@
-//! Tests for `scope::around` in `.projects` — bidirectional neighborhood semantics.
+//! Tests for `scope::around` in `.project.list` — bidirectional neighborhood semantics.
 //!
 //! ## Purpose
 //!
@@ -6,7 +6,7 @@
 //! includes ancestor projects, the cwd project itself, and descendant projects,
 //! while excluding sibling projects at the same depth.
 //!
-//! Also verifies that the default scope for `.projects` is now `around`, not
+//! Also verifies that the default scope for `.project.list` is now `around`, not
 //! `under` — tested by omitting `scope::` but providing `path::` (which
 //! disables `is_default` routing, putting the command in list mode with the
 //! default scope).
@@ -80,7 +80,7 @@ fn it57_scope_around_includes_ancestor_self_descendant_excludes_sibling()
   let out = common::clg_cmd()
     .env( "HOME",                root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::around" )
     .arg( format!( "path::{}", cwd.display() ) )
@@ -156,7 +156,7 @@ fn it58_default_scope_equals_around_when_path_is_explicit()
   let out = common::clg_cmd()
     .env( "HOME",                root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     // No scope:: arg — exercises unwrap_or default
     .arg( format!( "path::{}", cwd.display() ) )
@@ -217,7 +217,7 @@ fn it59_scope_around_degenerate_shows_only_self_when_no_relatives()
   let out = common::clg_cmd()
     .env( "HOME",                root.path().to_str().unwrap() )
     .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
-    .arg( ".projects" )
+    .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "scope::around" )
     .arg( format!( "path::{}", standalone.display() ) )

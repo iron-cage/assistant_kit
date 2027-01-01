@@ -12,7 +12,7 @@
 **Fundamental Type:** Wrapper around string
 
 **Constants:**
-- DEFAULT_TOPIC = `"default_topic"` (used by `.session.dir` and `.session.ensure` when `topic::` is absent)
+- DEFAULT_TOPIC = `"default_topic"` (used by `.session_dir.locate` and `.session_dir.ensure` when `topic::` is absent)
 
 **Constraints:**
 - Non-empty string when provided
@@ -33,16 +33,16 @@ Validate non-empty, no slashes:
 - `get() -> string` — Raw topic name (without leading `-`)
 - `as_dir_suffix() -> string` — Returns `-{name}` for appending to base path
 
-**Commands:** `.project.path`, `.project.exists`, `.session.dir`, `.session.ensure`
+**Commands:** `.project.locate`, `.project.exists`, `.session_dir.locate`, `.session_dir.ensure`
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
-| 8 | [`.project.path`](../command/08_project_path.md) | `topic::` |
+| 8 | [`.project.locate`](../command/08_project_locate.md) | `topic::` |
 | 9 | [`.project.exists`](../command/09_project_exists.md) | `topic::` |
-| 10 | [`.session.dir`](../command/10_session_dir.md) | `topic::` |
-| 11 | [`.session.ensure`](../command/11_session_ensure.md) | `topic::` |
+| 10 | [`.session_dir.locate`](../command/10_session_dir_locate.md) | `topic::` |
+| 11 | [`.session_dir.ensure`](../command/11_session_dir_ensure.md) | `topic::` |
 
 ### Referenced Parameters
 

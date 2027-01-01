@@ -3,7 +3,7 @@
 Acceptance criteria tests for the developer persona auditing Claude Code session storage.
 Source: [001_audit_session_history.md](../../../../docs/cli/user_story/001_audit_session_history.md)
 
-> **Note:** `.list` is deprecated (see [`command/02_list.md`](../command/02_list.md)). RWS-3 exercises `.list show_sessions::1`; the equivalent workflow now uses plain `clg .projects` — no `show_sessions::1` needed, since `.projects` shows session detail by default unconditionally.
+> **Note:** RWS-3 was written against the removed `.list` (`.list show_sessions::1`). Its `.project.list` equivalent is `clg .project.list detail::sessions`: `.project.list` shows one line per project unless `detail::sessions` is passed.
 
 ## Test Case Index
 
@@ -19,13 +19,13 @@ Source: [001_audit_session_history.md](../../../../docs/cli/user_story/001_audit
 
 ### RWS-1: Basic status shows project and session totals
 
-**Scenario:** Developer runs `.status` to get an at-a-glance overview of storage.
+**Scenario:** Developer runs `.storage.show` to get an at-a-glance overview of storage.
 
 **Fixture:** At least 2 projects with 1 session each in `CLAUDE_STORAGE_ROOT`.
 
 **Command:**
 ```bash
-clg .status
+clg .storage.show
 ```
 
 **Expected:**
@@ -44,7 +44,7 @@ clg .status
 
 **Command:**
 ```bash
-clg .status show_tokens::1
+clg .storage.show show_tokens::1
 ```
 
 **Expected:**
@@ -63,7 +63,7 @@ clg .status show_tokens::1
 
 **Command:**
 ```bash
-clg .list show_sessions::1
+clg .project.list detail::sessions
 ```
 
 **Expected:**
@@ -82,7 +82,7 @@ clg .list show_sessions::1
 
 **Command:**
 ```bash
-clg .count target::sessions
+clg .storage.count target::sessions
 ```
 
 **Expected:**
@@ -101,7 +101,7 @@ clg .count target::sessions
 
 **Command:**
 ```bash
-clg .status path::/tmp/clg-alt-{ts}
+clg .storage.show path::/tmp/clg-alt-{ts}
 ```
 
 **Expected:**

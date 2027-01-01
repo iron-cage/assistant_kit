@@ -29,13 +29,13 @@ Validate non-empty string:
 - `get() -> string` — Raw substring value
 - `matches(path: string) -> boolean` — True if path contains substring (case-insensitive)
 
-**Commands:** [`.projects`](../command/07_projects.md) (via `filter::`; absorbed from `.list`'s former `path::` role, see [`../command/02_list.md`](../command/02_list.md))
+**Commands:** [`.project.list`](../command/07_project_list.md) (via `filter::`; absorbed from the removed `.list`'s `path::` role)
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
-| 7 | [`.projects`](../command/07_projects.md) | `filter::` |
+| 7 | [`.project.list`](../command/07_project_list.md) | `filter::` |
 
 ### Referenced Parameters
 

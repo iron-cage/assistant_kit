@@ -31,7 +31,7 @@ Output format verification tests for JSON export.
 
 **Command:**
 ```
-clg .export session_id::{id} format::json output::{file}.json
+clg .session.export session_id::{id} format::json output::{file}.json
 ```
 
 **Expected behavior:**
@@ -46,7 +46,7 @@ clg .export session_id::{id} format::json output::{file}.json
 
 **Command:**
 ```
-clg .export session_id::{id} format::json output::{file}.json
+clg .session.export session_id::{id} format::json output::{file}.json
 ```
 
 **Expected behavior:**
@@ -60,7 +60,7 @@ clg .export session_id::{id} format::json output::{file}.json
 
 **Command:**
 ```
-clg .export session_id::{id} format::json output::{file}.json
+clg .session.export session_id::{id} format::json output::{file}.json
 ```
 
 **Expected behavior:**
@@ -74,7 +74,7 @@ clg .export session_id::{id} format::json output::{file}.json
 
 **Command:**
 ```
-clg .export session_id::{id} format::json output::{file}.json
+clg .session.export session_id::{id} format::json output::{file}.json
 ```
 
 **Expected behavior:**
@@ -88,7 +88,7 @@ clg .export session_id::{id} format::json output::{file}.json
 
 **Command:**
 ```
-clg .export session_id::{id} format::json output::{file}.json
+clg .session.export session_id::{id} format::json output::{file}.json
 ```
 
 **Expected behavior:**

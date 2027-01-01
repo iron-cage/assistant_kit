@@ -44,13 +44,13 @@ Pseudocode:
 - `is_all() -> boolean` — True when no filter applied
 - `matches(entry: &Entry) -> boolean` — True when entry type matches this filter
 
-**Commands:** `.search`
+**Commands:** `.session.search`
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
-| 5 | [`.search`](../command/05_search.md) | `entry_type::` |
+| 5 | [`.session.search`](../command/05_session_search.md) | `entry_type::` |
 
 ### Referenced Parameters
 
