@@ -37,6 +37,9 @@ pub( crate ) use types::{
   OPUS_MODEL_ID, SONNET_MODEL_ID, HAIKU_MODEL_ID,
 };
 pub( crate ) use fetch_cache::read_cached_quota;
+// Fix(unify-accounts-usage-mutation): shared with `.accounts` (commands/accounts.rs),
+//   which now calls this directly instead of carrying its own duplicated copy.
+pub( crate ) use api_dispatch::handle_mutation_dispatch;
 // Fix(audit-accounts-no-color): shared with `.accounts` (commands/accounts.rs), which
 // registers no_color:: but previously never applied it — sole emoji→plain mapping.
 // BUG-582 — `shared_session_warning` is shared the same way, so both views warn alike.

@@ -9,7 +9,12 @@
 //! | ft07 | `ft07_accounts_unclaim_batch` | `unclaim::1` no name → clears all owned accounts | P |
 //! | ft13 | `ft13_accounts_legacy_toggles_rejected` | removed toggle param → exit 1 + migration message | N |
 //! | ft14 | `ft14_accounts_cols_modifier` | `cols::+display_name` → Display: line present | P |
-//! | ft15 | `ft15_accounts_refresh_touch_inert` | `refresh::1 touch::1` inert — no fetch/touch trace | N |
+//! | ft15 | `ft15_accounts_refresh_touch_rejected` | `refresh::1 touch::1` rejected — live-only, use .usage | N |
+//! | ft16 | `ft16_accounts_only_active_filters_to_active` | `only_active::1` filters to `is_active` accounts | P |
+//! | ft17 | `ft17_accounts_desc_reverses_name_order` | `desc::1` reverses the name-ascending listing | P |
+//! | ft18 | `ft18_accounts_count_offset_windows_listing` | `count::1 offset::1` windows a 3-account listing | P |
+//! | ft25 | `ft25_accounts_min_5h_threshold_rejected` | `min_5h::50` rejected — threshold-shaped, use .usage | N |
+//! | ft26 | `ft26_accounts_set_model_writes_to_settings` | `set_model::sonnet` writes settings.json | P |
 //! | ft19 | `ft19_owner_column_default_visible` | Owner: line visible by default | P |
 //! | ft19 | `ft19_usage_owner_cells_match_accounts` | `.usage` Owner matches `.accounts` | P |
 //! | ft20 | `ft20_accounts_unclaim_force_bypasses_g8` | `unclaim::1 force::1` → clears regardless | P |
@@ -258,22 +263,26 @@ fn ft14_accounts_cols_modifier()
 }
 
 #[ test ]
-/// FT-15 (AC-15): `.accounts refresh::1 touch::1` is inert — accepted, but no fetch/touch runs.
+/// FT-15 (AC-15): `.accounts refresh::1 touch::1` is rejected — live-fetch-only params are
+/// not silently accepted on the local-only identity view.
 ///
-/// Fix(audit-ac15-vacuous-test): the former `lim_it_ft15_accounts_refresh_live` asserted only
-/// exit 0 + account name — both trivially true because `accounts_routine()` never reads
-/// `refresh::`/`touch::` (no fetch pipeline exists on `.accounts`), so the live test passed
-/// while verifying nothing and AC-15's "same algorithm as `.usage`" claim stayed unimplemented.
-/// Root cause: Feature 037 unified param REGISTRATION but the `.accounts` branch never gained
-/// the fetch/touch calls; the test pinned the vacuous subset of the claim.
-/// Fix applied: AC-15 rewritten to the truthful contract (params accepted, inert, local-only);
-/// this offline test pins that contract — exit 0, account listed, and NO ` · fetch`/` · touch`
-/// trace lines even with both params explicitly enabled.
-/// Prevention: assert the distinguishing observable (trace lines), not just exit codes.
-/// Pitfall: a live-gated test whose assertions also hold offline verifies nothing live.
+/// Fix(unify-accounts-usage-mutation): supersedes the former `ft15_accounts_refresh_touch_inert`,
+/// which pinned "accepted but silently discarded" as the intended contract — AC-15's own
+/// doc comment at the time admitted the "same algorithm as .usage" claim had never been
+/// implemented. The unified dispatcher now rejects any live-fetch-only param explicitly
+/// turned on against `.accounts`, with a migration-style error pointing at `.usage`, instead
+/// of accepting it and discarding the request.
+/// Root cause: Feature 037 unified param REGISTRATION but `accounts_routine()` never read
+/// `refresh::`/`touch::` — the params were accepted as flags but never applied as behavior,
+/// silently misleading any caller who did not specifically check stderr for an absent trace
+/// line.
+/// Prevention: a param registered on two commands must either behave identically (shared
+/// behavior) or fail loudly (rejected) on whichever command can't honor it — never a silent
+/// no-op that looks indistinguishable from success.
+/// Pitfall: this inverts the former FT-15 PASS case — assert the rejection, not inertness.
 ///
-/// Spec: [`tests/docs/feature/37_accounts_usage_param_unification.md` FT-15]
-fn ft15_accounts_refresh_touch_inert()
+/// Spec: [`docs/feature/037_accounts_usage_param_unification.md` FT-15]
+fn ft15_accounts_refresh_touch_rejected()
 {
   let dir  = TempDir::new().unwrap();
   let home = dir.path().to_str().unwrap();
@@ -283,17 +292,139 @@ fn ft15_accounts_refresh_touch_inert()
     &[ ".accounts", "refresh::1", "touch::1", "trace::1" ],
     &[ ( "HOME", home ) ],
   );
+  assert_exit( &out, 1 );
+
+  let err = stderr( &out );
+  assert!(
+    err.contains( "refresh::" ) && err.contains( ".usage" ),
+    "FT-15: refresh::1 must be rejected with a live-quota/.usage migration message; got stderr:\n{err}",
+  );
+}
+
+#[ test ]
+/// FT-16 (AC-26): `.accounts only_active::1` filters to the per-machine active account only.
+///
+/// Fix(unify-accounts-usage-mutation): `only_active::` was registered on `.accounts` for
+/// `command_group` parity but never read — ft01 pinned `only_active::0` as a structurally
+/// accepted no-op without ever exercising `only_active::1`. This test promotes it to real,
+/// local-only behavior using the same `Account.is_active` field `.usage`'s own `only_active::1`
+/// reads.
+///
+/// Spec: [`docs/feature/037_accounts_usage_param_unification.md` AC-26]
+fn ft16_accounts_only_active_filters_to_active()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  write_account( dir.path(), "alice@acme.com", "pro", "standard", FAR_FUTURE_MS, true  );
+  write_account( dir.path(), "bob@acme.com",   "pro", "standard", FAR_FUTURE_MS, false );
+
+  let out = run_cs_with_env(
+    &[ ".accounts", "only_active::1", "format::json" ],
+    &[ ( "HOME", home ) ],
+  );
   assert_exit( &out, 0 );
 
   let text = stdout( &out );
+  assert!( text.contains( "alice@acme.com" ), "FT-16: active account must remain; got:\n{text}" );
+  assert!( !text.contains( "bob@acme.com" ), "FT-16: inactive account must be filtered out; got:\n{text}" );
+}
+
+#[ test ]
+/// FT-17 (AC-26): `.accounts desc::1` reverses the (already name-ascending) listing order.
+///
+/// Spec: [`docs/feature/037_accounts_usage_param_unification.md` AC-26]
+fn ft17_accounts_desc_reverses_name_order()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  write_account( dir.path(), "alice@acme.com", "pro", "standard", FAR_FUTURE_MS, false );
+  write_account( dir.path(), "zoe@acme.com",   "pro", "standard", FAR_FUTURE_MS, false );
+
+  let ascending = stdout( &run_cs_with_env( &[ ".accounts" ], &[ ( "HOME", home ) ] ) );
+  let alice_first = ascending.find( "alice@acme.com" ).expect( "alice must appear" );
+  let zoe_first_asc = ascending.find( "zoe@acme.com" ).expect( "zoe must appear" );
+  assert!( alice_first < zoe_first_asc, "FT-17 precondition: default order must be name-ascending; got:\n{ascending}" );
+
+  let descending = stdout( &run_cs_with_env( &[ ".accounts", "desc::1" ], &[ ( "HOME", home ) ] ) );
+  let alice_desc = descending.find( "alice@acme.com" ).expect( "alice must appear" );
+  let zoe_desc   = descending.find( "zoe@acme.com" ).expect( "zoe must appear" );
   assert!(
-    text.contains( "alice@acme.com" ),
-    "FT-15: account must still be listed; got stdout:\n{text}",
+    zoe_desc < alice_desc,
+    "FT-17: desc::1 must reverse name order (zoe before alice); got:\n{descending}",
   );
+}
+
+#[ test ]
+/// FT-18 (AC-26): `.accounts count::1 offset::1` windows the listing identically to `.usage`'s
+/// own row-filter pipeline — skip 1, take 1, out of 3 name-ascending accounts.
+///
+/// Spec: [`docs/feature/037_accounts_usage_param_unification.md` AC-26]
+fn ft18_accounts_count_offset_windows_listing()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  write_account( dir.path(), "alice@acme.com", "pro", "standard", FAR_FUTURE_MS, false );
+  write_account( dir.path(), "bob@acme.com",   "pro", "standard", FAR_FUTURE_MS, false );
+  write_account( dir.path(), "carol@acme.com", "pro", "standard", FAR_FUTURE_MS, false );
+
+  let out = run_cs_with_env(
+    &[ ".accounts", "count::1", "offset::1", "format::json" ],
+    &[ ( "HOME", home ) ],
+  );
+  assert_exit( &out, 0 );
+
+  let text = stdout( &out );
+  assert!( !text.contains( "alice@acme.com" ), "FT-18: offset::1 must skip alice; got:\n{text}" );
+  assert!( text.contains( "bob@acme.com" ), "FT-18: row 2 (bob) must be the sole result; got:\n{text}" );
+  assert!( !text.contains( "carol@acme.com" ), "FT-18: count::1 must exclude carol; got:\n{text}" );
+}
+
+#[ test ]
+/// FT-25 (AC-25): `.accounts min_5h::50` is rejected — threshold-shaped Bucket-A params use a
+/// separate "nonzero, not just {0,1}" check from the boolean-shaped ones FT-15 covers.
+///
+/// Spec: [`docs/feature/037_accounts_usage_param_unification.md` AC-25]
+fn ft25_accounts_min_5h_threshold_rejected()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  write_account( dir.path(), "alice@acme.com", "pro", "standard", FAR_FUTURE_MS, false );
+
+  let out = run_cs_with_env( &[ ".accounts", "min_5h::50" ], &[ ( "HOME", home ) ] );
+  assert_exit( &out, 1 );
+
   let err = stderr( &out );
   assert!(
-    !err.contains( " · fetch" ) && !err.contains( " · touch" ),
-    "FT-15: refresh::1/touch::1 are inert on .accounts — no fetch/touch trace lines expected; got stderr:\n{err}",
+    err.contains( "min_5h::" ) && err.contains( ".usage" ),
+    "FT-25: min_5h::50 must be rejected with a live-quota/.usage migration message; got stderr:\n{err}",
+  );
+}
+
+#[ test ]
+/// FT-26 (AC-26): `.accounts set_model::sonnet` writes the session-model override — the same
+/// `validate_set_model` + `set_session_model` calls `.usage`'s own explicit `set_model::`
+/// branch uses (mirrors `set_model_test.rs`'s `ec7_usage_set_model_writes_to_settings`).
+///
+/// Spec: [`docs/feature/037_accounts_usage_param_unification.md` AC-26]
+fn ft26_accounts_set_model_writes_to_settings()
+{
+  let dir  = TempDir::new().unwrap();
+  let home = dir.path().to_str().unwrap();
+  write_account( dir.path(), "alice@acme.com", "pro", "standard", FAR_FUTURE_MS, false );
+
+  let out = run_cs_with_env(
+    &[ ".accounts", "set_model::sonnet" ],
+    &[ ( "HOME", home ) ],
+  );
+  assert_exit( &out, 0 );
+
+  let content = std::fs::read_to_string( dir.path().join( ".claude" ).join( "settings.json" ) )
+    .expect( "FT-26: settings.json must be written" );
+  let val : serde_json::Value = serde_json::from_str( &content ).expect( "FT-26: settings.json must be valid JSON" );
+  assert_eq!(
+    val.get( "model" ).and_then( serde_json::Value::as_str ),
+    Some( "claude-sonnet-5" ),
+    "FT-26: .accounts set_model::sonnet must write claude-sonnet-5; got: {content}",
   );
 }
 

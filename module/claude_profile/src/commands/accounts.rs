@@ -110,7 +110,9 @@ pub( crate ) fn accounts_routine( cmd : VerifiedCommand, _ctx : ExecutionContext
   let all_accounts = crate::account::list( &credential_store )
     .map_err( |e| io_err_to_error_data( &e, "accounts" ) )?;
 
-  let accounts : Vec< _ > = if name_arg.is_empty() || name_arg.contains( ',' ) || cmd.arguments.contains_key( "assignee" )
+  // Fix(unify-accounts-usage-mutation): `mut` — Bucket-B promotions below (only_active::,
+  //   desc::, count::, offset::) filter/reorder/paginate this list in place.
+  let mut accounts : Vec< _ > = if name_arg.is_empty() || name_arg.contains( ',' ) || cmd.arguments.contains_key( "assignee" )
   {
     // Comma-list and assignee:: dispatch handle their own account filtering/validation.
     all_accounts.iter().collect()
@@ -129,37 +131,21 @@ pub( crate ) fn accounts_routine( cmd : VerifiedCommand, _ctx : ExecutionContext
   };
 
   // ── Mutation dispatch ──────────────────────────────────────────────────────
-  use super::cmd_args::is_dry;
-
-  // REMOVED_TOGGLE checks: assign, unclaim, for, active → migration messages (Feature 064/065).
-  if cmd.arguments.contains_key( "assign" )
-  {
-    return Err( ErrorData::new(
-      ErrorCode::ArgumentTypeMismatch,
-      "assign:: REMOVED — use assignee::USER@MACHINE name::X (or assignee::0 name::X for current machine)".to_string(),
-    ) );
-  }
-  if cmd.arguments.contains_key( "unclaim" )
-  {
-    return Err( ErrorData::new(
-      ErrorCode::ArgumentTypeMismatch,
-      "unclaim:: REMOVED — use owner::0 name::X instead (or owner::0 alone to batch-clear)".to_string(),
-    ) );
-  }
-  if cmd.arguments.contains_key( "for" )
-  {
-    return Err( ErrorData::new(
-      ErrorCode::ArgumentTypeMismatch,
-      "for:: REMOVED — use assignee::USER@MACHINE name::X (or assignee::0 name::X for current machine)".to_string(),
-    ) );
-  }
-  if cmd.arguments.contains_key( "active" )
-  {
-    return Err( ErrorData::new(
-      ErrorCode::ArgumentTypeMismatch,
-      "active:: REMOVED — use assignee::USER@MACHINE name::X (or assignee::0 name::X for current machine)".to_string(),
-    ) );
-  }
+  // Fix(unify-accounts-usage-mutation): assign::/unclaim::/for::/active:: REMOVED-param
+  //   rejections, assignee::, owner::, lock::, and reserve:: used to be hand-duplicated
+  //   here and in usage::handle_mutation_dispatch() — same logic, same owner_dispatch::*
+  //   calls, differing only in the literal "accounts"/"usage" string passed through.
+  // Root cause: the two view commands were given independent mutation blocks from the
+  //   start instead of one shared function, so a fix to this logic (e.g. BUG-630) had
+  //   to be applied twice to land on both commands — exactly the risk that produced the
+  //   `next::` parity bug below, which lived in only one of the two copies.
+  // Pitfall: do not reintroduce a second copy of this dispatch under any name — call the
+  //   shared function so a future fix here lands on both commands at once.
+  //
+  // `next::` is checked separately (not inside the shared function) and must run BEFORE
+  // it: a mutation request combined with the REMOVED `next::` param must still be
+  // rejected, never silently completed just because `next::`'s own check never got a
+  // turn to run.
   // Fix(audit-next-removed): .accounts silently accepted next:: while .usage exits 1 with
   // a migration message — the registry description promises "kept for migration error" on both.
   // Root cause: the next:: check lived only in usage params parsing (src/usage/params.rs:134);
@@ -173,78 +159,10 @@ pub( crate ) fn accounts_routine( cmd : VerifiedCommand, _ctx : ExecutionContext
       "next:: parameter has been removed; use sort:: instead (valid values: `name`, `renew`, `renews`)".to_string(),
     ) );
   }
-
-  // ── assignee:: dispatch (Feature 065) ──────────────────────────────────────
-  // Fix(BUG-630): delegate to the shared `owner_dispatch::assignee_dispatch`, used
-  //   identically by `.usage` — see that function's own Fix(BUG-630) doc comment.
-  if let Some( Value::String( av ) ) = cmd.arguments.get( "assignee" )
+  let force = crate::output::parse_int_flag( &cmd, "force", 0 )? != 0;
+  if let Some( output ) = crate::usage::handle_mutation_dispatch( &cmd, trace, force, &credential_store )?
   {
-    let av = if av == "0"
-    {
-      // Sentinel "0" expands to current machine identity ($USER@$HOSTNAME).
-      claude_profile_core::account::current_identity()
-    }
-    else
-    {
-      av.clone()
-    };
-    let force = crate::output::parse_int_flag( &cmd, "force", 0 )? != 0;
-    return crate::owner_dispatch::assignee_dispatch(
-      trace, force, is_dry( &cmd ), &av, &raw_name, &credential_store, "accounts",
-    );
-  }
-
-  // owner:: param — explicit ownership assignment (Feature 063 + 064).
-  let owner_value = match cmd.arguments.get( "owner" )
-  {
-    Some( unilang::types::Value::String( s ) ) if !s.is_empty() => Some( s.clone() ),
-    Some( unilang::types::Value::String( _ ) ) =>
-      return Err( ErrorData::new( ErrorCode::ArgumentTypeMismatch,
-        "owner:: value must be non-empty — use owner::0 to clear ownership".into() ) ),
-    _ => None,
-  };
-
-  // ── owner:: explicit ownership assignment/release (Feature 063 + 064) ────────
-  if let Some( ref ov ) = owner_value
-  {
-    let is_sentinel = ov.as_str() == "0";
-    let force       = crate::output::parse_int_flag( &cmd, "force", 0 )? != 0;
-    let is_dry_run  = is_dry( &cmd );
-
-    if raw_name.is_empty()
-    {
-      // No name:: → batch-clear (owner::0 only; owner::VALUE requires name::).
-      if !is_sentinel
-      {
-        return Err( ErrorData::new(
-          ErrorCode::ArgumentTypeMismatch,
-          "owner::USER@MACHINE requires name:: to specify the target account".to_string(),
-        ) );
-      }
-      return crate::owner_dispatch::owner_batch_clear( trace, force, is_dry_run, &all_accounts, &credential_store, "accounts" );
-    }
-
-    return crate::owner_dispatch::owner_named_dispatch( trace, force, is_dry_run, is_sentinel, ov, &raw_name, &name_arg, &credential_store, "accounts" );
-  }
-
-  // ── lock:: / reserve:: boolean field dispatch (Feature 070) ───────────────────
-  // Ungated (AC-02) — unlike owner::, both batch directions are valid (Test Matrix T04).
-  for ( param_name, writer ) in
-  [
-    ( "lock",    crate::account::write_claim_lock as fn( &str, &std::path::Path, bool ) -> Result< (), std::io::Error > ),
-    ( "reserve", crate::account::write_reserve    as fn( &str, &std::path::Path, bool ) -> Result< (), std::io::Error > ),
-  ]
-  {
-    if let Some( Value::String( v ) ) = cmd.arguments.get( param_name )
-    {
-      let value      = v == "1";
-      let is_dry_run = is_dry( &cmd );
-      if raw_name.is_empty()
-      {
-        return crate::owner_dispatch::bool_field_batch_set( trace, is_dry_run, value, &all_accounts, &credential_store, "accounts", param_name, writer );
-      }
-      return crate::owner_dispatch::bool_field_named_dispatch( trace, is_dry_run, value, &raw_name, &name_arg, &credential_store, "accounts", param_name, writer );
-    }
+    return Ok( output );
   }
 
   // ── Legacy field-toggle rejection (Feature 037 — removed; use cols:: instead) ─
@@ -274,6 +192,112 @@ pub( crate ) fn accounts_routine( cmd : VerifiedCommand, _ctx : ExecutionContext
         ErrorCode::ArgumentTypeMismatch,
         format!( "parameter '{param}' removed — use 'cols::{suggestion}' instead" ),
       ) );
+    }
+  }
+
+  // ── Live-fetch-only params: explicit "on" value rejected (Fix(unify-accounts-usage-mutation)) ─
+  // These params are registered on `.accounts` for command_group parity (identical param SET
+  // across both commands, per docs/cli/command_group/readme.md's Representation Absorption
+  // Test) but describe behavior only a live quota fetch can provide. Absent or explicit "0"/off
+  // is accepted as a no-op — it asks for exactly the behavior `.accounts` already has, so
+  // there is nothing to reject; ft01_accounts_accepts_32_params pins every one of these at
+  // `::0` and must keep passing. An explicit "on" value used to be silently discarded, which
+  // looked like a working flag to any caller who didn't check stderr for an absent trace line.
+  // Root cause: Feature 037 registered the full param SET on both commands for the
+  //   command_group identity bar, but never decided what `.accounts` should do when one of
+  //   the quota-only params is actually turned on — it fell through to a silent no-op.
+  // Pitfall: do not add `only_active` to this list — it is promoted to real behavior below
+  //   using only local `Account.is_active` data, not gated.
+  const LIVE_ONLY_BOOL_PARAMS : &[ &str ] = &[
+    "refresh", "touch", "live", "solo", "rotate", "who", "only_valid", "exclude_exhausted", "only_next",
+  ];
+  for param in LIVE_ONLY_BOOL_PARAMS
+  {
+    if crate::output::parse_int_flag( &cmd, param, 0 )? != 0
+    {
+      return Err( ErrorData::new(
+        ErrorCode::ArgumentTypeMismatch,
+        format!( "{param}:: requires a live quota fetch — not available on .accounts; use .usage instead" ),
+      ) );
+    }
+  }
+  // Threshold-shaped (not boolean) live-only params — reject only when actually set to a
+  // nonzero threshold; `min_5h::0`/`min_7d::0` mean "no filter" and must stay accepted.
+  const LIVE_ONLY_THRESHOLD_PARAMS : &[ &str ] = &[ "min_5h", "min_7d", "alert" ];
+  for param in LIVE_ONLY_THRESHOLD_PARAMS
+  {
+    if let Some( Value::Integer( n ) ) = cmd.arguments.get( *param )
+    {
+      if *n != 0
+      {
+        return Err( ErrorData::new(
+          ErrorCode::ArgumentTypeMismatch,
+          format!( "{param}:: requires a live quota fetch — not available on .accounts; use .usage instead" ),
+        ) );
+      }
+    }
+  }
+  // sort::renew / sort::renews need quota-reset data this view never fetches — reject rather
+  // than silently falling back to the existing name order (which would look like the request
+  // was honored). sort::name (the default, and account::list()'s own guaranteed order) and
+  // any other value are accepted as today — see desc:: reversal below.
+  if let Some( Value::String( sort_val ) ) = cmd.arguments.get( "sort" )
+  {
+    if sort_val == "renew" || sort_val == "renews"
+    {
+      return Err( ErrorData::new(
+        ErrorCode::ArgumentTypeMismatch,
+        format!( "sort::{sort_val} requires live quota data — not available on .accounts; use .usage instead (or sort::name, the only strategy .accounts can serve locally)" ),
+      ) );
+    }
+  }
+
+  // ── Bucket-B promotions (Fix(unify-accounts-usage-mutation)) ──────────────────
+  // Params needing only local data now produce real behavior instead of being silently
+  // ignored — applied in filter → order → window sequence, same shape as .usage's own
+  // row-filter pipeline (src/usage/api.rs's "Row filter pipeline" comment).
+  if crate::output::parse_int_flag( &cmd, "only_active", 0 )? != 0
+  {
+    accounts.retain( |a| a.is_active );
+  }
+  if crate::output::parse_int_flag( &cmd, "desc", 0 )? != 0
+  {
+    // account::list() already returns name-ascending order (its own sort_by guarantee) —
+    // reverse that existing order rather than re-deriving it.
+    accounts.reverse();
+  }
+  // `usize::try_from` (not `as usize`) — the `*n > 0` guard already rules out negative/zero,
+  // but clippy's cast_sign_loss/cast_possible_truncation can't see that from the match arm
+  // alone; `.ok()`/`.unwrap_or(0)` fall back to "no limit"/"no skip" on the unreachable-in-
+  // practice overflow case (`i64::MAX` exceeding `usize::MAX` on a 32-bit target) rather than
+  // panicking.
+  let count = match cmd.arguments.get( "count" )
+  {
+    Some( Value::Integer( n ) ) if *n > 0 => usize::try_from( *n ).ok(),
+    _ => None,
+  };
+  let offset = match cmd.arguments.get( "offset" )
+  {
+    Some( Value::Integer( n ) ) if *n > 0 => usize::try_from( *n ).unwrap_or( 0 ),
+    _ => 0,
+  };
+  if offset > 0 || count.is_some()
+  {
+    accounts = accounts.into_iter().skip( offset ).take( count.unwrap_or( usize::MAX ) ).collect();
+  }
+  // set_model:: explicit write — mirrors usage::api's own `Some(sm)` branch exactly (same
+  // validate_set_model + set_session_model calls) but never its implicit "derive from the
+  // current quota row" else-branch, which needs a fetched, is_current-flagged quota row that
+  // .accounts never has.
+  if let Some( Value::String( sm ) ) = cmd.arguments.get( "set_model" )
+  {
+    if !sm.is_empty()
+    {
+      if let Some( claude_paths ) = crate::ClaudePaths::new()
+      {
+        let model_id = crate::usage::validate_set_model( sm ).ok().flatten();
+        claude_profile_core::account::set_session_model( &claude_paths, model_id );
+      }
     }
   }
 

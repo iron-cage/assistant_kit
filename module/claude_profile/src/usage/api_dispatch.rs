@@ -1,15 +1,40 @@
-//! Mutation-dispatch helper for the `.usage` command.
+//! Mutation-dispatch helper shared by `.accounts` and `.usage`.
 //!
 //! Extracted from `api.rs` to keep `usage_routine` under the 500-line ceiling.
 //! All mutation-only params (`assignee::`, `owner::`, and their `REMOVED_TOGGLE`
 //! predecessors) are handled here; the caller falls through on `Ok(None)`.
-
+//!
+//! Fix(unify-accounts-usage-mutation): this module was `.usage`-only, hardcoding
+//!   the literal `"usage"` view-name string passed to every `owner_dispatch::*`
+//!   call. `commands/accounts.rs`'s `accounts_routine()` carried a hand-duplicated
+//!   copy of this exact logic (`REMOVED_TOGGLE` checks, `assignee::` sentinel
+//!   expansion, `owner::` batch/named dispatch, `lock::`/`reserve::` dispatch) with
+//!   only the literal `"accounts"` string differing.
+// Root cause: the two view commands were given independent, hand-written mutation
+//   blocks instead of one shared function from the start — any future fix to this
+//   logic (e.g. BUG-630) had to be applied twice to land on both commands.
+// Pitfall: do not reintroduce a second copy of this dispatch table under any
+//   name — `view_name()` below is what makes one copy correct for both commands;
+//   a caller-supplied name defeats that by letting the two call sites drift again.
 use unilang::data::{ ErrorCode, ErrorData, OutputData };
 use unilang::semantic::VerifiedCommand;
 use unilang::types::Value;
 use crate::commands::cmd_args::{ is_dry, resolve_account_name };
 
 // ── Private helpers ────────────────────────────────────────────────────────────
+
+/// The view-command name used in dispatch messages, derived from the actual
+/// command that was invoked rather than hardcoded by the caller.
+///
+/// `.accounts` and `.usage` are the only two registered commands whose routine
+/// ever reaches this module (`src/commands/accounts.rs`'s `accounts_view_routine`
+/// branches to each); any other name falls back to `"usage"` rather than
+/// panicking, since a wrong label in a message is recoverable and a panic is not.
+#[ inline ]
+fn view_name( cmd : &VerifiedCommand ) -> &'static str
+{
+  if cmd.definition.name().to_string() == ".accounts" { "accounts" } else { "usage" }
+}
 
 /// Inner body of the `assignee::` dispatch — sentinel expansion done by caller.
 ///
@@ -30,13 +55,13 @@ fn dispatch_assignee_param(
   };
   let force = crate::output::parse_int_flag( cmd, "force", 0 )? != 0;
   crate::owner_dispatch::assignee_dispatch(
-    trace, force, is_dry( cmd ), &av, &raw_name, credential_store, "usage",
+    trace, force, is_dry( cmd ), &av, &raw_name, credential_store, view_name( cmd ),
   ).map( Some )
 }
 
 // ── Public interface ───────────────────────────────────────────────────────────
 
-/// Handle all mutation-only params in `.usage`.
+/// Handle all mutation-only params shared by `.accounts` and `.usage`.
 ///
 /// Returns:
 /// - `Ok( Some( output ) )` — mutation completed; caller must return immediately.
@@ -177,10 +202,10 @@ fn dispatch_owner(
         ErrorCode::InternalError,
         format!( "cannot read credential store: {e}" ),
       ) )?;
-    return crate::owner_dispatch::owner_batch_clear( trace, force, is_dry_run, &all_accounts, credential_store, "usage" ).map( Some );
+    return crate::owner_dispatch::owner_batch_clear( trace, force, is_dry_run, &all_accounts, credential_store, view_name( cmd ) ).map( Some );
   }
 
-  crate::owner_dispatch::owner_named_dispatch( trace, force, is_dry_run, is_sentinel, ov, &raw_name, &name_arg, credential_store, "usage" ).map( Some )
+  crate::owner_dispatch::owner_named_dispatch( trace, force, is_dry_run, is_sentinel, ov, &raw_name, &name_arg, credential_store, view_name( cmd ) ).map( Some )
 }
 
 // ── lock:: / reserve:: dispatch (Feature 070) ─────────────────────────────────
@@ -217,8 +242,8 @@ fn dispatch_bool_field(
         ErrorCode::InternalError,
         format!( "cannot read credential store: {e}" ),
       ) )?;
-    return crate::owner_dispatch::bool_field_batch_set( trace, is_dry_run, value, &all_accounts, credential_store, "usage", field_name, writer );
+    return crate::owner_dispatch::bool_field_batch_set( trace, is_dry_run, value, &all_accounts, credential_store, view_name( cmd ), field_name, writer );
   }
 
-  crate::owner_dispatch::bool_field_named_dispatch( trace, is_dry_run, value, &raw_name, &name_arg, credential_store, "usage", field_name, writer )
+  crate::owner_dispatch::bool_field_named_dispatch( trace, is_dry_run, value, &raw_name, &name_arg, credential_store, view_name( cmd ), field_name, writer )
 }
