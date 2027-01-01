@@ -179,7 +179,7 @@ pub fn most_recent_session_in_dir( storage_path : &Path ) -> Option< SessionId >
   // content. A stable sort preserves read_dir()'s own enumeration order within an
   // exact mtime tie, matching the strict-`>` tie-breaking the previous single-pass
   // `best` tracking used (first-encountered-on-tie wins either way).
-  candidates.sort_by( | a, b | b.0.cmp( &a.0 ) );
+  candidates.sort_by_key( | a | core::cmp::Reverse( a.0 ) );
 
   candidates
     .into_iter()
