@@ -22,6 +22,7 @@
 //! name cannot be recovered from the session file alone. The same name can appear once
 //! per mode.
 
+use super::env::env_global;
 use super::help::print_topics_help;
 use claude_topic_core::{ topic_base, topic_dir };
 
@@ -112,7 +113,8 @@ fn parse_topics_args( tokens : &[ String ] ) -> TopicsArgs
     }
   }
 
-  TopicsArgs { dir : dir_arg, path : path_arg, file : file_arg, global }
+  // BUG-639 — `CLR_GLOBAL` turns `global` on here too; `--dir` still outranks it in `topic_base()`
+  TopicsArgs { dir : dir_arg, path : path_arg, file : file_arg, global : global || env_global() }
 }
 
 /// Parse, validate, and execute the `topics` subcommand. Never returns.

@@ -12,11 +12,11 @@
 //! content-block multiplicity. Confirmed on real production storage: a manual audit of
 //! live session data found 2505 raw assistant lines collapsing to 1201 unique message
 //! ids — a ~2.1x over-count that was silently baked into every consumer of `stats()`
-//! (`.usage`, `.status` verbosity 2+, and the new `.rollup` command's token totals).
+//! (`.usage`, now `.usage.list`; `.status` verbosity 2+; and the new `.rollup` command's token totals).
 //!
 //! ## Why Not Caught
 //!
-//! Every existing test fixture (including `cli_cmd_usage_test.rs`'s own
+//! Every existing test fixture (including `cli_cmd_usage_list_test.rs`'s own
 //! `write_usage_session()` helper) assigns a distinct `message.id` per turn by
 //! construction — none ever wrote two JSONL lines sharing one `message.id`, so no test
 //! exercised the actual multi-content-block shape real Claude Code transcripts produce.

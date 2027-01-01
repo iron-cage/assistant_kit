@@ -41,6 +41,7 @@
 //! [`super::forward`]'s module docs). This costs one real turn per topic created —
 //! `--dry-run` shows the whole plan for free.
 
+use super::env::env_global;
 use super::forward::{ child_command, claim_locks, describe_child, self_exe, value_after, DEFAULT_CONCURRENCY };
 use super::help::print_pool_help;
 use claude_runner_core::fanout::run_bounded;
@@ -162,10 +163,11 @@ fn parse_pool_args( tokens : &[ String ] ) -> PoolArgs
   };
   check_prefix( &prefix );
 
+  // BUG-639 — `CLR_GLOBAL` turns `global` on here too; `--dir` still outranks it in `topic_base()`
   PoolArgs
   {
     dir,
-    global,
+    global : global || env_global(),
     dry_run,
     count,
     prefix,

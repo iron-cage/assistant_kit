@@ -8,7 +8,7 @@
 //! `sessionId` field); flat-layout agents (`{project_dir}/agent-*.jsonl`)
 //! belong when the `sessionId` field of their FIRST entry names the root.
 //! Powers the `claude_storage` CLI's `.cost` command's fold-in of agent
-//! sessions; see `claude_storage/docs/cli/command/15_cost.md`.
+//! sessions; see `claude_storage/docs/cli/command/15_usage_price.md`.
 
 use std::
 {

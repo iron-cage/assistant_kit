@@ -19,7 +19,7 @@ encoding, or storage defect found in production data with 5-section root-cause d
 session discovery for Claude Code v2.x format) with corner case tests for subagents/ traversal.
 `rollup_test.rs` is pure-logic unit tests (no bug reproducer); `session_stats_dedup_bug.rs`
 (issue-038) is the bug reproducer for the `message.id` dedup fix that both `rollup_test.rs`
-and `.rollup`/`.usage`/`.status` depend on. `rollup_sort_tiebreak_nondeterminism_bug.rs`
+and `.rollup`/`.usage.list`/`.status` depend on. `rollup_sort_tiebreak_nondeterminism_bug.rs`
 (BUG-529) is the bug reproducer for `sort_rows()`'s missing tie-break key, which `rollup_test.rs`
 never exercised since every one of its sort tests deliberately uses distinct, non-tied values.
 
@@ -371,9 +371,9 @@ cargo nextest run --all-features -- --include-ignored
 ### issue-038: Session::stats() Double-Counted Tokens and Turns by JSONL Line, Not by API Call
 - **File**: `session_stats_dedup_bug.rs`
 - **Component**: `src/session.rs::stats()`
-- **Issue**: One Claude API response spans multiple `assistant` JSONL lines (one per content block), each repeating the identical `message.id`/`message.usage`; `stats()` summed usage and incremented entry counts per LINE with no dedup — confirmed on real production storage: 2505 raw assistant lines collapsed to 1201 unique message ids, a ~2.1x over-count silently baked into `.usage`, `.status` verbosity 2+, and the `.rollup` command's token totals
+- **Issue**: One Claude API response spans multiple `assistant` JSONL lines (one per content block), each repeating the identical `message.id`/`message.usage`; `stats()` summed usage and incremented entry counts per LINE with no dedup — confirmed on real production storage: 2505 raw assistant lines collapsed to 1201 unique message ids, a ~2.1x over-count silently baked into `.usage` (now `.usage.list`), `.status` verbosity 2+, and the `.rollup` command's token totals
 - **Fix**: `stats()` now tracks a `HashSet<String>` of seen `message.id` values and gates both the entry-count increment and usage sum on "is this id new"; a line with no `message.id` is always treated as new (never skipped), so malformed/legacy lines are never silently dropped from the totals. The same pass added `SessionStats::max_context_tokens` and `SessionStats::model`, computed in the same single dedup scan
-- **Root Cause**: No existing test fixture ever wrote two JSONL lines sharing one `message.id` — every fixture (including `cli_cmd_usage_test.rs`'s `write_usage_session()`) assigned a distinct id per turn by construction, so no test exercised the real multi-content-block transcript shape
+- **Root Cause**: No existing test fixture ever wrote two JSONL lines sharing one `message.id` — every fixture (including `cli_cmd_usage_list_test.rs`'s `write_usage_session()`) assigned a distinct id per turn by construction, so no test exercised the real multi-content-block transcript shape
 
 ## Related Documentation
 

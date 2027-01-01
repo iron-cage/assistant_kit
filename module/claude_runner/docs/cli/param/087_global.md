@@ -7,7 +7,9 @@ project it was created in.
 - **Type:** boolean flag
 - **Default:** `false` (topic directories are created under the current working directory)
 - **Alias:** `-g`
-- **Command:** [`run`](../command/01_run.md), [`ask`](../command/05_ask.md), [`topic`](../command/11_topic.md), [`topics`](../command/12_topics.md)
+- **Command:** [`run`](../command/01_run.md), [`ask`](../command/05_ask.md), [`topic`](../command/11_topic.md),
+  [`topics`](../command/12_topics.md), [`delegate`](../command/16_delegate.md),
+  [`broadcast`](../command/17_broadcast.md), [`pool`](../command/18_pool.md)
 - **Group:** [Runner Control](../param_group/02_runner_control.md)
 - **JSON Key:** `"global"`
 
@@ -40,8 +42,11 @@ directory to place (`--topic` absent, `.`, or `""`), there is no base to redirec
 than of the current directory, a global topic's path is recoverable from its name alone in
 any later shell: `clr topics --global --path <NAME>` prints it without touching the disk.
 
+<!-- BUG-639 — `topics`, `delegate`, `broadcast` and `pool` read `CLR_GLOBAL` too; only `run`'s parser used to -->
 **Env var:** `CLR_GLOBAL` — boolean; applied when `--global` is absent from the CLI.
 `CLR_GLOBAL=1 clr --topic notes "task"` is equivalent to `clr --global --topic notes "task"`.
+Every command that accepts `--global` reads it, and `--dir` outranks it just as it outranks the flag:
+`CLR_GLOBAL=1 clr topics` lists the global home, and `CLR_GLOBAL=1 clr topics --dir .` lists the current directory.
 Note the two distinct variables: `CLR_GLOBAL` turns the flag on, `CLR_TOPIC_HOME` chooses
 where the global base is.
 

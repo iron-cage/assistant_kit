@@ -3,7 +3,7 @@
 //! ## Source
 //!
 //! - Task: `task/claude_storage_core/510_session_stats_cwd_field.md`
-//! - Consumer being unblocked: `.usage` CLI command (`docs/cli/command/13_usage.md`)
+//! - Consumer being unblocked: `.usage.list` CLI command (`docs/cli/command/13_usage_list.md`)
 //!
 //! ## Coverage
 //!

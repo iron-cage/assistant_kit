@@ -24,6 +24,8 @@ separately is what makes FW-9's zero-session case constructible.
 
 ## Test Case Index
 
+<!-- BUG-639 — FW-17 covers `CLR_GLOBAL`, which `delegate` didn't read before the fix -->
+
 | ID | Test Name | Category |
 |----|-----------|----------|
 | FW-1 | One live topic → one `cmd:` line naming it, `topic:` reports name and mode | Draw |
@@ -36,9 +38,10 @@ separately is what makes FW-9's zero-session case constructible.
 | FW-14 | `-j` on `delegate` → exit 1 naming `clr broadcast` | Error Handling |
 | FW-15 | `--` ends option parsing; a hyphen-leading token becomes message text | Parsing |
 | FW-16 | `delegate --help` and the top-level help both describe it | Help |
+| FW-17 | `CLR_GLOBAL=1` moves the base to `$CLR_TOPIC_HOME`; without it the same call uses cwd | Base Resolution |
 
-FW-11, FW-12, FW-14, and FW-16 each assert both commands in one case — the guard is shared
-code, and a per-command copy would assert the same branch twice.
+FW-11, FW-12, FW-14, FW-16, and FW-17 each assert both commands in one case — the code under test
+is shared, and a per-command copy would assert the same branch twice.
 
 ## Test Coverage Summary
 
@@ -48,7 +51,8 @@ code, and a per-command copy would assert the same branch twice.
 - Error Handling: 4 tests (FW-5, FW-11, FW-12, FW-14)
 - Parsing: 1 test (FW-15)
 - Help: 1 test (FW-16)
+- Base Resolution: 1 test (FW-17)
 
-**Total:** 10 tests (6 exclusive to `delegate`, 4 shared with `broadcast`)
+**Total:** 11 tests (6 exclusive to `delegate`, 5 shared with `broadcast`)
 
 **Implemented by:** `tests/forward_command_test.rs`

@@ -4,7 +4,7 @@ Integration test planning for the `topics` command. See [command/12_topics.md](.
 
 `topics` is the read-only counterpart to `topic`: a listing form and two resolver forms
 (`--path NAME` for dir-mode directories, `--file NAME` for fork-mode session files),
-none of which spawns a subprocess or creates a directory. Tests here (TP-1..TP-17) focus
+none of which spawns a subprocess or creates a directory. Tests here (TP-1..TP-19) focus
 on base resolution, what counts as a topic, the resolver's purity, and the cross-check
 that the resolver and the runner never disagree — all planned before fork mode existed
 and still accurate for the dir-mode surface. Fork-mode additions — `--file`, its guards,
@@ -16,6 +16,8 @@ default, or `CLR_TOPIC_HOME` for `--global` — so no case reads or writes the h
 `<temp-dir>/clr-topic`.
 
 ## Test Case Index
+
+<!-- BUG-639 — TP-18 and TP-19 cover `CLR_GLOBAL`, which `topics` didn't read before the fix -->
 
 | ID | Test Name | Category |
 |----|-----------|----------|
@@ -36,12 +38,14 @@ default, or `CLR_TOPIC_HOME` for `--global` — so no case reads or writes the h
 | TP-15 | SESSIONS counts real `*.jsonl`; never-entered topic reports 0 | Session Count |
 | TP-16 | `topics --path X` == the effective dir `--dry-run --topic X` reports | Determinism |
 | TP-17 | `topics` dispatches as a subcommand, never parsed as a run message | Dispatch |
+| TP-18 | `CLR_GLOBAL=1` lists `$CLR_TOPIC_HOME` and resolves `--path` there; `CLR_GLOBAL=0` keeps cwd | Base Resolution |
+| TP-19 | `--dir` outranks `CLR_GLOBAL` | Base Resolution |
 
 ## Test Coverage Summary
 
 - Listing: 2 tests (TP-1, TP-2)
 - Recognition: 2 tests (TP-3, TP-4)
-- Base Resolution: 3 tests (TP-5, TP-6, TP-7)
+- Base Resolution: 5 tests (TP-5, TP-6, TP-7, TP-18, TP-19)
 - Resolver: 3 tests (TP-8, TP-9, TP-10)
 - Error Handling: 3 tests (TP-11, TP-12, TP-13)
 - Help: 1 test (TP-14)
@@ -49,7 +53,7 @@ default, or `CLR_TOPIC_HOME` for `--global` — so no case reads or writes the h
 - Determinism: 1 test (TP-16)
 - Dispatch: 1 test (TP-17)
 
-**Total:** 17 tests
+**Total:** 19 tests
 
 **Implemented by:** `tests/topics_command_test.rs`
 
@@ -205,3 +209,24 @@ default, or `CLR_TOPIC_HOME` for `--global` — so no case reads or writes the h
 - **Expected behavior:** the resolver runs and prints a path ending in `-x` — `topics` is never parsed as a `run` message. Guards against a missing `KNOWN_SUBCOMMANDS` entry
 - **Exit:** 0
 - **Source:** [invariant/003_command_naming.md](../../../docs/invariant/003_command_naming.md)
+
+---
+
+### TP-18: `CLR_GLOBAL` selects the global topic home
+
+- **Command:** `CLR_TOPIC_HOME=<home> CLR_GLOBAL=1 clr topics`, then the same with `--path notes`, run from a cwd that has its own topic
+- **Expected behavior:** the listing shows `<home>`'s topics and none of the cwd's, and `--path notes` prints `<home>/-notes`.
+  With `CLR_GLOBAL=0` the listing shows the cwd's topic, since `0` isn't a truthy value.
+  Bug reproducer for BUG-639: `topics` used to ignore `CLR_GLOBAL`
+- **Exit:** 0
+- **Source:** [param/087_global.md](../../../../docs/cli/param/087_global.md)
+
+---
+
+### TP-19: `--dir` outranks `CLR_GLOBAL`
+
+- **Command:** `CLR_TOPIC_HOME=<home> CLR_GLOBAL=1 clr topics --dir <base>`
+- **Expected behavior:** stdout lists `<base>`'s topics and none of `<home>`'s, the same precedence TP-7 proves for the flag.
+  A guard for BUG-639's fix, not a reproducer: it passes on the pre-fix code too
+- **Exit:** 0
+- **Source:** [param/087_global.md](../../../../docs/cli/param/087_global.md)

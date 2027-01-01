@@ -80,9 +80,9 @@ mod cli
   ///
   /// Skips duplicates silently — a name an earlier `register_commands()` call
   /// already claimed keeps that first registration (see `build_registry()`).
-  /// Storage's YAML commands are routed only when keyed here: `.session.tail`,
-  /// `.session.locate` and `.usage.*` stay out of `ast`, and so do `clg`'s
-  /// one-word shortcuts, which only `clg`'s own argv rewrite resolves.
+  /// A storage YAML command is routed only when keyed here, and all 16 are.
+  /// `clg`'s one-word shortcuts stay out of `ast`: only `clg`'s own argv rewrite
+  /// resolves them.
   fn register_static_commands( registry : &mut CommandRegistry )
   {
     type RoutineFn = fn( VerifiedCommand, ExecutionContext ) -> Result< OutputData, ErrorData >;
@@ -98,6 +98,8 @@ mod cli
       ".session.show"        => claude_storage::cli::session_show_routine,
       ".session.search"      => claude_storage::cli::search_routine,
       ".session.export"      => claude_storage::cli::export_routine,
+      ".session.tail"        => claude_storage::cli::tail_routine,
+      ".session.locate"      => claude_storage::cli::session_path_routine,
       // Fix(BUG-001): keys must match the YAML command names exactly — the loop
       // below looks up AGGREGATED_COMMANDS' YAML-sourced names in this map.
       // Root cause: keys were ".path"/".exists" while claude_storage's YAML names
@@ -110,6 +112,9 @@ mod cli
       ".project.exists"      => claude_storage::cli::project_exists_routine,
       ".session_dir.locate"  => claude_storage::cli::session_dir_routine,
       ".session_dir.ensure"  => claude_storage::cli::session_ensure_routine,
+      ".usage.list"          => claude_storage::cli::usage_routine,
+      ".usage.aggregate"     => claude_storage::cli::rollup_routine,
+      ".usage.price"         => claude_storage::cli::cost_routine,
       ".journal.list"        => claude_journal_viewer::routines::list_routine,
       ".journal.tail"        => claude_journal_viewer::routines::tail_routine,
       ".journal.stats"       => claude_journal_viewer::routines::stats_routine,
@@ -146,7 +151,7 @@ mod cli
     registry
   }
 
-  // 49 commands across 9 groups — data construction cannot be split further.
+  // 54 commands across 9 groups — data construction cannot be split further.
   #[ allow( clippy::too_many_lines ) ]
   fn print_usage( binary : &str )
   {
@@ -221,10 +226,26 @@ mod cli
           name    : "Token & Model".to_string(),
           entries : vec!
           [
-            CommandEntry { name : ".model".to_string(),        desc : "Show or set active model".to_string() },
-            CommandEntry { name : ".token.status".to_string(), desc : "Show token/usage status".to_string() },
-            CommandEntry { name : ".paths".to_string(),        desc : "Show profile filesystem paths".to_string() },
-            CommandEntry { name : ".usage".to_string(),        desc : "Show usage statistics".to_string() },
+            CommandEntry
+            {
+              name : ".model".to_string(),
+              desc : "Show or set active model".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".token.status".to_string(),
+              desc : "Show token/usage status".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".paths".to_string(),
+              desc : "Show profile filesystem paths".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".usage".to_string(),
+              desc : "Show live rate-limit quota for all saved accounts".to_string(),
+            },
           ],
         },
         CommandGroup
@@ -232,17 +253,87 @@ mod cli
           name    : "Storage Query".to_string(),
           entries : vec!
           [
-            CommandEntry { name : ".storage.show".to_string(),       desc : "Show storage status and statistics".to_string() },
-            CommandEntry { name : ".storage.count".to_string(),      desc : "Count sessions or entries matching criteria".to_string() },
-            CommandEntry { name : ".project.list".to_string(),       desc : "List all known projects with session counts".to_string() },
-            CommandEntry { name : ".project.show".to_string(),       desc : "Show a project overview with its latest session's tail".to_string() },
-            CommandEntry { name : ".project.locate".to_string(),     desc : "Print filesystem path of a project directory".to_string() },
-            CommandEntry { name : ".project.exists".to_string(),     desc : "Check whether a project has any sessions".to_string() },
-            CommandEntry { name : ".session.show".to_string(),       desc : "Display entries from a specific session".to_string() },
-            CommandEntry { name : ".session.search".to_string(),     desc : "Search conversation content across sessions".to_string() },
-            CommandEntry { name : ".session.export".to_string(),     desc : "Export session data in various formats".to_string() },
-            CommandEntry { name : ".session_dir.locate".to_string(), desc : "Print the filesystem path of a session directory".to_string() },
-            CommandEntry { name : ".session_dir.ensure".to_string(), desc : "Ensure a session directory exists (create if missing)".to_string() },
+            CommandEntry
+            {
+              name : ".storage.show".to_string(),
+              desc : "Show storage summary (projects, sessions, entries)".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".storage.count".to_string(),
+              desc : "Count sessions or entries matching criteria".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".project.list".to_string(),
+              desc : "List all known projects with session counts".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".project.show".to_string(),
+              desc : "Show a project's summary and its latest session's tail".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".project.locate".to_string(),
+              desc : "Print the filesystem path of a project directory".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".project.exists".to_string(),
+              desc : "Check whether a project has any sessions".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".session.show".to_string(),
+              desc : "Display entries from a specific session".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".session.tail".to_string(),
+              desc : "Print last N conversation turns for current directory".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".session.search".to_string(),
+              desc : "Search conversation content across sessions".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".session.export".to_string(),
+              desc : "Export session data in various formats".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".session.locate".to_string(),
+              desc : "Print a session .jsonl file path (latest, session:: UUID, or fork topic::)"
+                     .to_string(),
+            },
+            CommandEntry
+            {
+              name : ".session_dir.locate".to_string(),
+              desc : "Print the filesystem path of a session directory".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".session_dir.ensure".to_string(),
+              desc : "Ensure a session directory exists (create if missing)".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".usage.list".to_string(),
+              desc : "Per-session usage table — turns, tokens, cache, duration, dir".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".usage.aggregate".to_string(),
+              desc : "Grouped/filtered/sorted/projected token-usage table".to_string(),
+            },
+            CommandEntry
+            {
+              name : ".usage.price".to_string(),
+              desc : "Per-conversation cost table with agent sessions folded in".to_string(),
+            },
           ],
         },
         CommandGroup

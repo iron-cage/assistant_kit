@@ -29,8 +29,8 @@
 //!
 //! Sibling functions reading the same JSONL data (`load_entries()`, `stats()`) must handle malformed
 //! input consistently. One graceful and one hard-failing creates command-dependent brittleness: `.show`
-//! and `.export` (which call `stats()`) would fail on a file that `.tail` (which calls `load_entries()`)
-//! reads successfully.
+//! and `.session.export` (which call `stats()`) would fail on a file that `.tail` (which calls
+//! `load_entries()`) reads successfully.
 
 use std::fs;
 use tempfile::TempDir;

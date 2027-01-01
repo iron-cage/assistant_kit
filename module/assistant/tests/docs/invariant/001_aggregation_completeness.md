@@ -17,6 +17,9 @@
 
 ### IC-2: No orphan commands across Layer 2 crates
 
-- **Given:** Every Layer 2 crate under the `enabled` feature has a `register_commands()` call in `build_registry()` and a `COMMANDS_YAML` path tracked by `build.rs`
-- **When:** The set of commands registered by all `register_commands()` calls plus `register_static_commands()` is compared against commands defined in all Layer 2 YAML files and programmatic registrations
-- **Then:** Every defined command appears in `ast`'s registry; no command is defined in a Layer 2 crate but unreachable from `ast`
+- **Given:** `ast` built with `--features enabled`, each command run in its own empty temp HOME
+- **When:** `ast <name>` runs for every `- name:` in `claude_storage/unilang.commands.yaml`, read at test time, plus the runner stubs `.claude` and `.claude.help`.
+  `.session.show`, `.session.search` and `.session.export` get their required parameters, since a missing argument also exits 1
+- **Then:** At least 16 storage names are parsed, and no invocation exits 1 or reports "was not found".
+  So no storage YAML command is defined but unreachable from `ast`, and a storage command added without a routine key fails here.
+  No `.journal.*` key is dispatched, because `.journal.tail` and `.journal.serve` block

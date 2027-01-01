@@ -4,7 +4,7 @@
 //! CLI-argument-parsing dependency, so every grouping/sort/filter path is
 //! unit-testable in isolation without touching JSONL storage at all. Powers
 //! the `claude_storage` CLI's `.rollup` command; see
-//! `claude_storage/docs/cli/command/14_rollup.md` for the full CLI contract
+//! `claude_storage/docs/cli/command/14_usage_aggregate.md` for the full CLI contract
 //! this engine is built to serve.
 
 use crate::{ SessionStats, StringMatcher };
@@ -14,7 +14,7 @@ use std::collections::HashMap;
 #[ derive( Debug, Clone, Copy, PartialEq, Eq ) ]
 pub enum GroupKey
 {
-  /// One row per session (finest granularity) — closest to `.usage`'s shape,
+  /// One row per session (finest granularity) — closest to `.usage.list`'s shape,
   /// but still projectable/sortable/filterable unlike that fixed command.
   Session,
   /// One row per project, summing every session under it.
@@ -63,7 +63,7 @@ pub enum SortOrder
 /// One session's contribution to the rollup, assembled before grouping.
 ///
 /// Built by the CLI layer walking scope-resolved projects/sessions (mirrors
-/// `.usage`'s own `collect_rows` glue) — this engine never touches the
+/// `.usage.list`'s own `collect_rows` glue) — this engine never touches the
 /// filesystem itself, which is what keeps it unit-testable with plain
 /// synthetic values.
 #[ derive( Debug, Clone ) ]
@@ -83,7 +83,7 @@ pub struct RollupInput
 ///
 /// Every field is always populated — column *projection* (choosing which
 /// fields to print, and in what order) is a pure display concern left to the
-/// CLI layer, matching `.usage`'s existing core/CLI split (`render_row`/
+/// CLI layer, matching `.usage.list`'s existing core/CLI split (`render_row`/
 /// `format_tokens` live in `cli/usage.rs`, not here).
 #[ derive( Debug, Clone, PartialEq ) ]
 pub struct RollupRow

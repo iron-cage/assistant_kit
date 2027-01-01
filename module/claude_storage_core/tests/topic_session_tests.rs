@@ -4,7 +4,7 @@
 //! ## Purpose
 //!
 //! The topic→UUID rule is a cross-binary contract: `clr` (fork-based topics) and
-//! `claude_storage` (`.session.path topic::`) must resolve the same
+//! `claude_storage` (`.session.locate topic::`) must resolve the same
 //! `(canonical base, topic name)` pair to the same session UUID with zero
 //! coordination. These tests pin the rule to golden vectors computed by two
 //! INDEPENDENT external implementations (`uuidgen --sha1` and Python's

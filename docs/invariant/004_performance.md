@@ -18,7 +18,7 @@ Operations on Claude Code storage have two distinct cost modes. Callers must not
 
 **Full path (JSONL parsing) — O(total JSONL bytes):**
 - `.status show_tokens::1`: several minutes with large storage (triggers full JSONL parse for token counts)
-- `.list min_entries::N`: O(total JSONL bytes) — reads every session file
+- `.project.list scope::global min_entries::N`: O(total JSONL bytes) — reads every session file
 - `Session::count_entries()` per session: fast per-file, but O(total_JSONL_bytes) aggregate
 
 ### Enforcement Mechanism
@@ -26,8 +26,6 @@ Operations on Claude Code storage have two distinct cost modes. Callers must not
 There is no session entry count index. `min_entries::N` filtering and entry count collection require reading every JSONL file. This is by design — an index would require maintenance and storage overhead.
 
 **Measured baseline (1903 projects / 2429 sessions / ~7 GB JSONL):**
-- `.list min_entries::N` cold cache: ~12 minutes
-- `.list min_entries::N` warm cache: ~25 seconds
 - `.status` (default): ~50ms regardless of cache
 
 **`count_entries()` implementation note:** Uses byte-level string search on `"type":"user"` and `"type":"assistant"` patterns (not full JSON parsing). These patterns are unique to top-level type fields in well-formed JSONL — fast and accurate. But never call `count_entries()` in a loop over thousands of sessions without awareness of the aggregate O(total_JSONL_bytes) cost.

@@ -5,7 +5,7 @@ Integration test planning for the `broadcast` command. See [command/17_broadcast
 `broadcast` sends one prompt to every live topic, at most `--concurrency` at a time. Cases
 here (FW-6..FW-10, FW-13) cover coverage of the target set, the two invariants that decide
 what a target *is*, the live filter, and the concurrency clamp. They share a file and a
-fixture with [`delegate`](16_delegate.md)'s FW-1..FW-5, and share FW-11/12/14/16 with it
+fixture with [`delegate`](16_delegate.md)'s FW-1..FW-5, and share FW-11/12/14/16/17 with it
 outright — both commands run on one argument parser and one enumeration path.
 
 **Every case runs `--dry-run`** and asserts on the emitted `cmd:` lines, for the same reason
@@ -19,6 +19,8 @@ deadlock — is tested where it lives, in `claude_runner_core/tests/fanout_test.
 
 ## Test Case Index
 
+<!-- BUG-639 — FW-17 covers `CLR_GLOBAL`, which `broadcast` didn't read before the fix -->
+
 | ID | Test Name | Category |
 |----|-----------|----------|
 | FW-6 | Three live topics (2 fork + 1 dir) → three `cmd:` lines, `topics: 3` | Coverage |
@@ -31,6 +33,7 @@ deadlock — is tested where it lives, in `claude_runner_core/tests/fanout_test.
 | FW-12 | No message → exit 1 and `requires a message` | Error Handling |
 | FW-14 | `--pick` on `broadcast` → exit 1 naming `clr delegate` | Error Handling |
 | FW-16 | `broadcast --help` and the top-level help both describe it | Help |
+| FW-17 | `CLR_GLOBAL=1` moves the base to `$CLR_TOPIC_HOME`; without it the same call uses cwd | Base Resolution |
 
 FW-7 and FW-8 are the two halves of one invariant
 (`claude_topic_core/docs/invariant/002_mode_travels_with_name.md`) and are kept apart on
@@ -52,8 +55,9 @@ storage. FW-10 is also the regression guard for fan-out reaching `-daemon/`, `-g
 - Concurrency: 1 test (FW-13)
 - Error Handling: 3 tests (FW-11, FW-12, FW-14)
 - Help: 1 test (FW-16)
+- Base Resolution: 1 test (FW-17)
 
-**Total:** 10 tests (6 exclusive to `broadcast`, 4 shared with `delegate`)
+**Total:** 11 tests (6 exclusive to `broadcast`, 5 shared with `delegate`)
 
 **Implemented by:** `tests/forward_command_test.rs`
 

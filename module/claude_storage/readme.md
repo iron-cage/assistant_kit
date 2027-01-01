@@ -45,15 +45,15 @@ cargo run --features cli
 ```
 
 ```text
-claude_storage> .storage.show
+> .storage.show
 Storage: /home/user/.claude
 Projects: 230 (UUID: 14, Path: 216)
 Sessions: 7546 (Main: 1061, Agent: 6485)
 
-claude_storage> .storage.count target::projects
+> .storage.count target::projects
 230
 
-claude_storage> exit
+> exit
 ```
 
 ### one-shot mode (scripting)

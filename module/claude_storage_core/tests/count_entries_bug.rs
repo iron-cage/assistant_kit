@@ -23,14 +23,14 @@
 //! Changed `count_entries()` to parse each line's JSON `"type"` field. Correct,
 //! but full `parse_json()` per line proved too slow for session filtering at scale.
 //!
-//! ## Issue-018: Full JSON parse in `count_entries()` made `.list min_entries::N` hang
+//! ## Issue-018: Full JSON parse in `count_entries()` made `.list min_entries::N` (now `.project.list`) hang
 //!
 //! ### Root Cause
 //!
 //! The issue-016 fix replaced `lines().count()` with `parse_json()` per line.
 //! `session.matches_filter()` calls `count_entries()` for every session across all
 //! projects. With 1903 projects / 2429 sessions / ~7 GB of JSONL, full JSON parsing
-//! per line caused `.list min_entries::N` to SIGTERM in nextest (>26 s timeout).
+//! per line caused `.list min_entries::N` (now `.project.list`) to SIGTERM in nextest (>26 s timeout).
 //!
 //! ### Fix Applied
 //!

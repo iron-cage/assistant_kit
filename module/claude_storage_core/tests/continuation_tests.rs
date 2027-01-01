@@ -490,6 +490,97 @@ fn bug_reproducer_632_directory_candidate_skipped_not_hung()
 }
 
 // ============================================================================
+// most_recent_session_in_dir — candidate sort (BUG-640)
+// ============================================================================
+
+// `most_recent_session_in_dir()` sorted its candidates with a `sort_by` closure that only
+// reverses one `Copy` key. Clippy's `unnecessary_sort_by` flags that shape and the level-3
+// gate's `-D warnings` makes it a hard failure, yet every nextest run stayed green, because
+// no test read the source. This test reads it and asserts the FIXED end state: no
+// `sort_by`/`sort_unstable_by` closure in `src/continuation.rs` compares just one key.
+// test_kind: bug_reproducer(BUG-640)
+//
+// ## Root Cause
+// BUG-632's fix sorted candidates with `sort_by( | a, b | b.0.cmp( &a.0 ) )`
+// (`continuation.rs:182` at f3957d07). A comparator that only reverses one `Copy` key is
+// what clippy wants written as `sort_by_key` with `Reverse`, and `-D warnings` turns the
+// lint into an error.
+//
+// ## Why Not Caught
+// Missing test type: a source-level check. BUG-632 was verified with a filtered nextest run,
+// no nextest test read `continuation.rs`, and only the Clippy stage of `verb/test` /
+// `verb/lint` could see the shape; neither ran before that fix landed.
+//
+// ## Fix Applied
+// `candidates.sort_by_key( | a | core::cmp::Reverse( a.0 ) )`: the same stable, descending
+// order, written the way the lint asks (`core::`, since the crate also warns on
+// `clippy::std_instead_of_core`).
+//
+// ## Prevention
+// This test puts the lint's shape under nextest, so `verb/test_only` catches a regression
+// before the level-3 gate does. Its self-check proves the scan still flags the pre-fix line.
+//
+// ## Pitfall
+// A green test run says nothing about the gate: clippy runs only at level 3, so a comparator
+// that compiles and sorts correctly can still fail the lint stage.
+#[ test ]
+fn bug_reproducer_640_no_single_key_sort_by_comparator()
+{
+  // Self-check: an empty result proves nothing unless the scan flags the exact pre-fix line.
+  let pre_fix = "  candidates.sort_by( | a, b | b.0.cmp( &a.0 ) );";
+  assert_eq!(
+    single_key_sort_by_closures( pre_fix ).len(),
+    1,
+    "the scan must flag BUG-640's pre-fix comparator",
+  );
+
+  let source_path = concat!( env!( "CARGO_MANIFEST_DIR" ), "/src/continuation.rs" );
+  let source = std::fs::read_to_string( source_path )
+    .expect( "src/continuation.rs must be readable" );
+  let offenders = single_key_sort_by_closures( &source );
+  assert!(
+    offenders.is_empty(),
+    "src/continuation.rs sorts with a closure that compares only one key ({offenders:?}); \
+     clippy::unnecessary_sort_by fails the -D warnings gate, so use sort_by_key \
+     (with core::cmp::Reverse for descending)",
+  );
+}
+
+// Pins the tie order the `Fix(BUG-640)` comment relies on: `sort_by_key` is stable, so within
+// an exact mtime tie the candidate `read_dir()` lists first still wins, as it did under
+// BUG-632's `sort_by` and the strict-`>` single pass before it. An older file keeps the tie
+// from being the whole list.
+#[ test ]
+fn most_recent_session_in_dir_exact_mtime_tie_keeps_read_dir_order()
+{
+  let storage = TempDir::new().unwrap();
+  let tied = std::time::SystemTime::UNIX_EPOCH + core::time::Duration::from_secs( 1_700_000_000 );
+  let older = tied - core::time::Duration::from_secs( 60 );
+  let files = [ ( "uuid-a", tied ), ( "uuid-old", older ), ( "uuid-b", tied ), ( "uuid-c", tied ) ];
+  for ( stem, mtime ) in files
+  {
+    let path = storage.path().join( format!( "{stem}.jsonl" ) );
+    std::fs::write( &path, ONE_TURN_FIXTURE ).unwrap();
+    std::fs::File::options().write( true ).open( &path ).unwrap().set_modified( mtime ).unwrap();
+  }
+
+  // The expected winner is whichever tied file the directory itself lists first.
+  let first_tied = std::fs::read_dir( storage.path() )
+    .unwrap()
+    .map( | entry | entry.unwrap().path() )
+    .filter_map( | path | path.file_stem().and_then( | s | s.to_str() ).map( str::to_owned ) )
+    .find( | stem | stem != "uuid-old" )
+    .unwrap();
+
+  let result = continuation::most_recent_session_in_dir( storage.path() );
+  assert_eq!(
+    result,
+    Some( SessionId::new( first_tied.as_str() ) ),
+    "on an exact mtime tie the candidate read_dir() lists first ({first_tied}) must win",
+  );
+}
+
+// ============================================================================
 // Helper
 // ============================================================================
 
@@ -503,4 +594,57 @@ fn make_claude_storage( session_dir : &Path, home_dir : &Path ) -> PathBuf
     .join( ".claude" )
     .join( "projects" )
     .join( encoded )
+}
+
+/// Returns every `sort_by` / `sort_unstable_by` closure in `source` whose body compares only
+/// one key of its two arguments, the shape clippy's `unnecessary_sort_by` rewrites. Comment
+/// lines are skipped and whitespace is ignored, so each offender comes back compacted.
+fn single_key_sort_by_closures( source : &str ) -> Vec< String >
+{
+  let code : String = source
+    .lines()
+    .filter( | line | !line.trim_start().starts_with( "//" ) )
+    .flat_map( | line | line.chars().filter( | c | !c.is_whitespace() ) )
+    .collect();
+  let mut offenders = Vec::new();
+  for call in [ "sort_by(", "sort_unstable_by(" ]
+  {
+    let mut rest = code.as_str();
+    while let Some( start ) = rest.find( call )
+    {
+      let after = &rest[ start + call.len().. ];
+      // The call's argument runs to its matching `)`.
+      let mut depth = 1_usize;
+      let end = after
+        .char_indices()
+        .find_map( | ( index, c ) |
+        {
+          match c { '(' => depth += 1, ')' => depth -= 1, _ => {} }
+          ( depth == 0 ).then_some( index )
+        } )
+        .unwrap_or( after.len() );
+      let closure = &after[ ..end ];
+      if is_single_key_comparator( closure ) { offenders.push( closure.to_owned() ); }
+      rest = &after[ end.. ];
+    }
+  }
+  offenders
+}
+
+/// `true` for `|a,b|b.K.cmp(&a.K)` or `|a,b|a.K.cmp(&b.K)` with one key path `K`
+/// (whitespace already removed), whatever the two parameters are named.
+fn is_single_key_comparator( closure : &str ) -> bool
+{
+  let Some( params_and_body ) = closure.strip_prefix( '|' ) else { return false };
+  let Some( ( params, body ) ) = params_and_body.split_once( '|' ) else { return false };
+  let Some( ( first, second ) ) = params.split_once( ',' ) else { return false };
+  [ ( first, second ), ( second, first ) ].iter().any( | &( lhs, rhs ) |
+  {
+    let Some( ( key, arg ) ) = body
+      .strip_prefix( lhs )
+      .and_then( | tail | tail.split_once( ".cmp(&" ) )
+    else { return false };
+    key.starts_with( '.' )
+      && arg.strip_prefix( rhs ).and_then( | rest | rest.strip_suffix( ')' ) ) == Some( key )
+  } )
 }

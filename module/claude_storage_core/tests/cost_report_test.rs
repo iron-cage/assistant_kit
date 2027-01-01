@@ -63,7 +63,7 @@ fn compact_boundary_line() -> String
 /// Exact equality on all sums; max context = largest input-side total.
 ///
 /// ## Related Requirements
-/// `docs/cli/command/15_cost.md` — token accounting
+/// `docs/cli/command/15_usage_price.md` — token accounting
 #[ test ]
 fn cost_report_basic_single_model()
 {
@@ -147,7 +147,7 @@ fn cost_report_dedup_by_message_id()
 /// call/token sums.
 ///
 /// ## Related Requirements
-/// `docs/cli/command/15_cost.md` — per-model cost attribution
+/// `docs/cli/command/15_usage_price.md` — per-model cost attribution
 #[ test ]
 fn cost_report_multi_model_attribution()
 {
@@ -182,7 +182,7 @@ fn cost_report_multi_model_attribution()
 /// Asserts one bucket, 2 calls, and no `<synthetic>` model name anywhere.
 ///
 /// ## Related Requirements
-/// `docs/cli/command/15_cost.md` — synthetic entry exclusion
+/// `docs/cli/command/15_usage_price.md` — synthetic entry exclusion
 #[ test ]
 fn cost_report_synthetic_skipped()
 {
@@ -212,7 +212,7 @@ fn cost_report_synthetic_skipped()
 /// Exact bucket equality plus the `cache_write_tokens() == total` invariant.
 ///
 /// ## Related Requirements
-/// `docs/cli/command/15_cost.md` — cache TTL pricing
+/// `docs/cli/command/15_usage_price.md` — cache TTL pricing
 #[ test ]
 fn cost_report_cache_ttl_split()
 {
@@ -245,7 +245,7 @@ fn cost_report_cache_ttl_split()
 /// invariant.
 ///
 /// ## Related Requirements
-/// `docs/cli/command/15_cost.md` — unknown-TTL handling
+/// `docs/cli/command/15_usage_price.md` — unknown-TTL handling
 #[ test ]
 fn cost_report_cache_ttl_missing_breakdown_goes_unknown()
 {
@@ -276,7 +276,7 @@ fn cost_report_cache_ttl_missing_breakdown_goes_unknown()
 /// Asserts `compactions == 2`.
 ///
 /// ## Related Requirements
-/// `docs/cli/command/15_cost.md` — Compact column
+/// `docs/cli/command/15_usage_price.md` — Compact column
 #[ test ]
 fn cost_report_compaction_boundary_counted()
 {
@@ -307,7 +307,7 @@ fn cost_report_compaction_boundary_counted()
 /// Asserts `compactions == 0`.
 ///
 /// ## Related Requirements
-/// `docs/cli/command/15_cost.md` — Compact column accuracy
+/// `docs/cli/command/15_usage_price.md` — Compact column accuracy
 #[ test ]
 fn cost_report_compaction_mention_in_content_not_counted()
 {
@@ -376,7 +376,7 @@ fn cost_report_malformed_lines_skipped()
 /// Asserts the larger input side wins and output is excluded.
 ///
 /// ## Related Requirements
-/// `docs/cli/command/15_cost.md` — `MaxCtx` column
+/// `docs/cli/command/15_usage_price.md` — `MaxCtx` column
 #[ test ]
 fn cost_report_max_context_input_side_only()
 {
@@ -405,7 +405,7 @@ fn cost_report_max_context_input_side_only()
 /// Exact equality on merged buckets, counts, and totals.
 ///
 /// ## Related Requirements
-/// `docs/cli/command/15_cost.md` — agent fold-in
+/// `docs/cli/command/15_usage_price.md` — agent fold-in
 #[ test ]
 fn aggregate_reports_folds_family()
 {
@@ -455,7 +455,7 @@ fn aggregate_reports_folds_family()
 /// Asserts `agent_count == 0` and totals equal the root's own.
 ///
 /// ## Related Requirements
-/// `docs/cli/command/15_cost.md` — `agents::0`
+/// `docs/cli/command/15_usage_price.md` — `agents::0`
 #[ test ]
 fn aggregate_reports_root_only()
 {

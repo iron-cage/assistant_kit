@@ -57,7 +57,8 @@ most_recent_session_in_dir(storage_path):
      c. skip if extension is not ".jsonl" (case-insensitive)
      d. skip if entry is not a regular file (e.g. a directory)  # BUG-632 — see has_model_turn()'s own Pitfall
      e. record (mtime, stem, path) for structurally-qualifying entries
-  3. sort recorded entries by mtime, descending
+  3. sort recorded entries by mtime, descending — a stable sort, so within an exact mtime
+     tie the entry read_dir() listed first comes first  # BUG-640 — sort_by_key keeps this order
   4. return SessionId::new(stem) for the first entry whose file has_model_turn()  # BUG-632
      None if no entry passes both the structural checks and has_model_turn()
 
@@ -102,5 +103,5 @@ check_continuation(cwd):
 
 | File | Notes |
 |------|-------|
-| `../../tests/continuation_tests.rs` | `check_continuation_*` cases + `most_recent_session_in_dir_*` cases + `bug_reproducer_632_*` content-qualification cases |
+| `../../tests/continuation_tests.rs` | `check_continuation_*` cases + `most_recent_session_in_dir_*` cases (including the exact-mtime tie order) + `bug_reproducer_632_*` content-qualification cases + `bug_reproducer_640_*` source check for a single-key `sort_by` comparator |
 | `../../tests/session_id_tests.rs` | `SessionId` newtype unit tests |

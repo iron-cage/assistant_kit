@@ -2,7 +2,7 @@
 
 Integration test planning for the `pool` command. See [command/18_pool.md](../../../../docs/cli/command/18_pool.md) for specification.
 
-`pool` makes sure `N` anonymous topics exist under a base. Cases here (PL-1..PL-18) cover
+`pool` makes sure `N` anonymous topics exist under a base. Cases here (PL-1..PL-19) cover
 the target computation and its three filters, the two prefix guards, the mode invariant,
 the argument guards, and dispatch. Unlike [`delegate`](16_delegate.md)/[`broadcast`](17_broadcast.md),
 `pool` addresses topics that do *not* exist yet, so every case is about what gets planned
@@ -21,6 +21,8 @@ fixture, cwd a canonicalized tempdir, environment re-adding only `CLAUDE_HOME` a
 `CLR_TOPIC_REGISTRY_DIR`.
 
 ## Test Case Index
+
+<!-- BUG-639 — PL-19 covers `CLR_GLOBAL`, which `pool` didn't read before the fix -->
 
 | ID | Test Name | Category |
 |----|-----------|----------|
@@ -42,6 +44,7 @@ fixture, cwd a canonicalized tempdir, environment re-adding only `CLAUDE_HOME` a
 | PL-16 | The seed message defaults to `ready`; `--message` overrides it | Seed |
 | PL-17 | `-j` is echoed, and clamped to the number being created | Concurrency |
 | PL-18 | `pool` is dispatched, has its own `--help`, and is listed in `clr help` | Dispatch |
+| PL-19 | `CLR_GLOBAL=1` plans under `$CLR_TOPIC_HOME`; without it the same call plans under cwd | Base Resolution |
 
 PL-3 through PL-6 are four separate proofs of one property — that `--count` names a target
 rather than an increment — and are kept apart because each fails to a different regression.
@@ -75,8 +78,9 @@ on `(name, mode)` would pass PL-11 and fail PL-12 by planning a second `t1`.
 - Seed: 1 test (PL-16)
 - Concurrency: 1 test (PL-17)
 - Dispatch: 1 test (PL-18)
+- Base Resolution: 1 test (PL-19)
 
-**Total:** 18 tests
+**Total:** 19 tests
 
 **Implemented by:** `tests/pool_command_test.rs`
 

@@ -34,6 +34,8 @@ Any other value — including `"yes"`, `"0"`, `"false"`, empty, or absent — re
 **Parsed variables** (`CLR_MAX_TOKENS`, `CLR_EFFORT`, `CLR_TIMEOUT`, and all `CLR_RETRY_*` / `CLR_*_DELAY` variables) silently ignore
 invalid values (parse failure → field stays at default). Exception: `CLR_RETRY_ON_VALIDATION` rejects invalid values at parse time.
 
+<!-- BUG-639 — row 65: `topics`, `delegate`, `broadcast` and `pool` read `CLR_GLOBAL` too; it used to reach only `run`/`ask`/`topic` -->
+
 | # | Variable | CLI Parameter | Type | JSON Key | Notes |
 |---|----------|---------------|------|----------|-------|
 | 1 | `CLR_MESSAGE` | [`[MESSAGE]`](param/001_message.md) | string | `"message"` | Escape hatch for messages containing shell-special characters (`(`, `)`, `&`, `;`, `\|`, etc.) — bypasses bash tokenization |
@@ -100,7 +102,7 @@ invalid values (parse failure → field stays at default). Exception: `CLR_RETRY
 | 62 | `CLR_JOURNAL_DIR` | [`--journal-dir`](param/073_journal_dir.md) | string | `"journal-dir"` | Applied when `--journal-dir` absent; path to journal JSONL directory; default `~/.clr/journal/` |
 | 63 | `CLR_ARGS_FILE` | [`--args-file`](param/075_args_file.md) | string | `"args-file"` | Path to a JSON config file; applied when `--args-file` absent from CLI; JSON source overrides all other CLR_* vars but is overridden by explicit CLI flags. **Cross-command:** applies to `run`, `ask`, `isolated`, and `refresh` subcommands |
 | 64 | `CLR_NO_COMPACT_WINDOW` | `--no-compact-window` | bool | `"no-compact-window"` | Suppresses `CLAUDE_CODE_AUTO_COMPACT_WINDOW` injection — subprocess inherits caller env or uses model native window |
-| 65 | `CLR_GLOBAL` | [`--global`](param/087_global.md) | bool | `"global"` | Resolves `--topic`'s base to the global topic home instead of CWD; inert without a topic; an explicit `--dir` still outranks it. Where that home *is* comes from `CLR_TOPIC_HOME` (Env Param 12) |
+| 65 | `CLR_GLOBAL` | [`--global`](param/087_global.md) | bool | `"global"` | Global topic home as base instead of CWD: `run`/`ask`/`topic` (inert without a topic), `topics`, `delegate`, `broadcast`, `pool`; `--dir` outranks it. Home from `CLR_TOPIC_HOME` (Env Param 12) |
 | 66 | `CLR_TOPIC_MODE` | [`--topic-mode`](param/088_topic_mode.md) | string | `"topic-mode"` | Forces `--topic`'s mechanism (`fork` or `dir`); applied when `--topic-mode` absent; invalid values silently ignored (same convention as `CLR_TOPIC`); inert without a topic |
 | 67 | `CLR_KEEP_CLONE` | [`--keep-clone`](param/089_keep_clone.md) | bool | `"keep-clone"` | Preserves an existing non-empty destination session copy on a `--from` transplant (mtime refresh only) instead of the default overwrite-with-fresh-copy; applied when `--keep-clone` absent |
 | 68 | `CLR_SETTING_SOURCES` | [`--setting-sources`](param/095_setting_sources.md) | string | — | Forwarded as-is to claude; no `--args-file`/JSON support (BUG-594) |

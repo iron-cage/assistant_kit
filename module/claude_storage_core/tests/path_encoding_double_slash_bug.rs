@@ -133,7 +133,7 @@ use std::path::{ Path, PathBuf };
 
 /// Bug reproducer: Double-slash in decoded paths
 ///
-/// Real-world failure case discovered when running `claude_storage .list`:
+/// Real-world failure case discovered when running `claude_storage .list` (now `.project.list`):
 /// ```text
 /// Path("/home/alice/projects/consumer-app/module/consumer_runner/agent//default/topic")
 /// ```

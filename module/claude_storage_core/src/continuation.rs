@@ -179,7 +179,13 @@ pub fn most_recent_session_in_dir( storage_path : &Path ) -> Option< SessionId >
   // content. A stable sort preserves read_dir()'s own enumeration order within an
   // exact mtime tie, matching the strict-`>` tie-breaking the previous single-pass
   // `best` tracking used (first-encountered-on-tie wins either way).
-  candidates.sort_by( | a, b | b.0.cmp( &a.0 ) );
+  //
+  // Fix(BUG-640): `sort_by_key` with `Reverse`, not a reversed `sort_by` comparator.
+  // Root cause: a comparator that only compares one `Copy` key in reverse trips clippy's
+  // `unnecessary_sort_by`, which the `-D warnings` gate turns into a hard failure.
+  // Pitfall: `sort_by_key` is stable too, so the tie order above still holds — but only the
+  // level-3 gate (`verb/test`, `verb/lint`) runs clippy, so passing tests alone prove nothing.
+  candidates.sort_by_key( | a | core::cmp::Reverse( a.0 ) );
 
   candidates
     .into_iter()
@@ -203,7 +209,7 @@ pub fn most_recent_session_in_dir( storage_path : &Path ) -> Option< SessionId >
 ///   established and proven at scale by `claude_storage_core::session::Session::
 ///   count_entries()` (`session.rs`). Deliberately NOT reusing that function
 ///   directly: it always scans every line to produce an exact count (the right
-///   contract for `.list min_entries::N`'s filtering), where this call site runs on
+///   contract for `.project.list min_entries::N`'s filtering), where this call site runs on
 ///   every `clr` invocation's session-continuation lookup and only ever needs a
 ///   boolean — reusing the proven invariant via this early-exiting sibling, not the
 ///   function itself, avoids paying for a full-file scan when the first line already

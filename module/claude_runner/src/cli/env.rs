@@ -18,6 +18,20 @@ pub( super ) fn env_str( var : &str ) -> Option< String >
   std::env::var( var ).ok().filter( | v | !v.is_empty() )
 }
 
+/// Returns `true` when `CLR_GLOBAL` turns `--global` on. The only reader of that variable.
+///
+/// Every parser that accepts `--global` ORs this into its own flag: `apply_env_vars()` for
+/// `run`/`ask`/`topic`, and the `topics`, `delegate`/`broadcast` and `pool` parsers.
+pub( super ) fn env_global() -> bool
+{
+  // Fix(BUG-639): `topics`, `delegate`, `broadcast` and `pool` read `CLR_GLOBAL` through here too.
+  // Root cause: only `apply_env_vars()` read it, and the three parsers behind those commands never
+  // call that, so the `[env: CLR_GLOBAL]` their help prints had no reader on their own parse path.
+  // Pitfall: a help line's `[env: VAR]` is a promise about code. A new parser that accepts
+  // `--global` must call this, or the flag and its env var drift apart again.
+  env_bool( "CLR_GLOBAL" )
+}
+
 /// Return the path to the JSON config source: `--args-file` CLI value or `CLR_ARGS_FILE` env var.
 ///
 /// CLI value wins over env var — mirrors the 4-tier precedence (CLI > JSON > CLR_* > default)
@@ -175,7 +189,7 @@ pub( crate ) fn apply_env_vars( parsed : &mut CliArgs ) -> Result< () >
       parsed.topic_mode = v.parse::< claude_topic_core::TopicMode >().ok();
     }
   }
-  if !parsed.global                { parsed.global       = env_bool( "CLR_GLOBAL" ); }
+  if !parsed.global                { parsed.global       = env_global(); }
   if parsed.output_file.is_none()  { parsed.output_file  = env_str( "CLR_OUTPUT_FILE" ); }
   if parsed.expect.is_none()       { parsed.expect        = env_str( "CLR_EXPECT" ); }
   if parsed.expect_strategy.is_none()

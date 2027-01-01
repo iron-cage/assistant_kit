@@ -37,6 +37,7 @@
 //! directory, which look exactly like dir-mode topics from the base's point of
 //! view and have no session storage.
 
+use super::env::env_global;
 use super::help::{ print_broadcast_help, print_delegate_help };
 use claude_runner_core::fanout::{ run_bounded, FanoutOutcome };
 use claude_topic_core::{ enumerate_live, topic_base, Pick, Topic };
@@ -207,7 +208,8 @@ fn parse_forward_args( tokens : &[ String ], command : Forward ) -> ForwardArgs
     std::process::exit( 1 );
   }
 
-  ForwardArgs { dir, global, dry_run, pick, seed, concurrency, message }
+  // BUG-639 — `CLR_GLOBAL` turns `global` on here too; `--dir` still outranks it in `topic_base()`
+  ForwardArgs { dir, global : global || env_global(), dry_run, pick, seed, concurrency, message }
 }
 
 /// Exit with a diagnostic when a flag belonging to `owner` is used on the other command.

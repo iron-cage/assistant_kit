@@ -23,7 +23,12 @@ claude_journal_viewer::register_commands(&mut registry)  // journal viewer progr
 register_static_commands(&mut registry)                  // YAML-backed: .claude/.claude.help (stub), storage + journal commands
 ```
 
-Duplicate registrations via `command_add_runtime` are silently skipped — the first registration wins. No routed YAML name collides today. Storage's status command is `.storage.show`, and `.status` survives only as `clg`'s one-word shortcut, which `ast` does not rewrite, so `.status` in `ast` is `claude_version`'s alone. `register_static_commands()` routes 11 of storage's YAML commands (`.storage.*`, `.project.*`, `.session.show`, `.session.search`, `.session.export`, `.session_dir.*`); `.session.tail`, `.session.locate` and `.usage.*` have no routine key and stay out of `ast`.
+Duplicate registrations via `command_add_runtime` are silently skipped — the first registration wins.
+No routed YAML name collides today.
+Storage's status command is `.storage.show`, and `.status` survives only as `clg`'s one-word shortcut, which `ast` does not rewrite, so `.status` in `ast` is `claude_version`'s alone.
+`register_static_commands()` routes all 16 of storage's YAML commands (`.storage.*`, `.project.*`, `.session.*`, `.session_dir.*`, `.usage.*`), each to the routine `clg` uses for it.
+`clg`'s one-word shortcuts have no routine key and stay out of `ast`.
+Storage's `.usage.*` tables are separate from `claude_profile`'s bare `.usage`, which shows live rate-limit quota.
 
 **Static YAML aggregation:** `build.rs` aggregates YAML command definitions from `claude_runner` (`claude.commands.yaml`), `claude_storage` (`unilang.commands.yaml`), and optionally `claude_journal_viewer` (`claude_journal.commands.yaml`, when present) into a compile-time-generated `static_commands.rs` (written to `OUT_DIR`). `register_static_commands()` maps each YAML-declared command name to a concrete routine function using a `phf::phf_map!` lookup table.
 
@@ -62,4 +67,4 @@ Duplicate registrations via `command_add_runtime` are silently skipped — the f
 | File | Relationship |
 |------|--------------|
 | [../../tests/cli_sanity.rs](../../tests/cli_sanity.rs) | Compile and link sanity checks for ast binary against all Layer 2 crates |
-| [../../tests/aggregation.rs](../../tests/aggregation.rs) | Super-app aggregation feature tests (FT-1..6) |
+| [../../tests/aggregation.rs](../../tests/aggregation.rs) | Super-app aggregation feature tests (FT-1..9) |

@@ -28,12 +28,14 @@
 //! | pl16 | `--message` overrides the seed prompt; the default is used otherwise | Seed |
 //! | pl17 | `--concurrency` is echoed, and clamped to the number being created | Concurrency |
 //! | pl18 | `pool` is a dispatched subcommand with its own help, listed in `clr help` | Dispatch |
+//! | pl19 | `CLR_GLOBAL=1` plans under `$CLR_TOPIC_HOME` instead of the cwd (BUG-639) | Env |
 //!
 //! ## Isolation contract
 //!
 //! Identical to `forward_command_test.rs`: every case runs through `TopicBase`,
 //! whose cwd is a canonicalized tempdir and whose environment re-adds only
-//! `CLAUDE_HOME` and `CLR_TOPIC_REGISTRY_DIR`.
+//! `CLAUDE_HOME` and `CLR_TOPIC_REGISTRY_DIR`. pl19 also adds `CLR_TOPIC_HOME` and
+//! `CLR_GLOBAL`, the variables it tests.
 //!
 //! **Every case runs `--dry-run`.** `clr pool` without it starts a real Claude Code
 //! session per missing name — the one command in this crate whose non-dry-run path
@@ -374,4 +376,31 @@ fn pl18_pool_is_dispatched_and_documented()
 
   let top = run_cli( &[ "help" ] );
   assert!( stdout_str( &top ).contains( "pool" ), "pool missing from `clr help`" );
+}
+
+// ─── env ────────────────────────────────────────────────────────────────────
+
+/// pl19: `CLR_GLOBAL=1` provisions under `$CLR_TOPIC_HOME`, as `--global` does; without it
+/// the same call plans under the cwd.
+// test_kind: bug_reproducer(BUG-639)
+#[ test ]
+fn pl19_clr_global_env_selects_topic_home()
+{
+  let home     = TopicBase::new();
+  let cwd      = TopicBase::new();
+  let home_str = home.canon.to_str().expect( "utf8 home" );
+  let cwd_str  = cwd.canon.to_str().expect( "utf8 cwd" );
+
+  let on = home.run_as_topic_home( &cwd.canon, &[ "pool", "--dry-run", "1" ], &[ ( "CLR_GLOBAL", "1" ) ] );
+  assert_eq!( exit_code( &on ), 0, "stderr: {}", stderr_str( &on ) );
+  assert_eq!( field( &on, "base" ).as_deref(), Some( home_str ), "pool must plan under $CLR_TOPIC_HOME" );
+
+  let off = home.run_as_topic_home( &cwd.canon, &[ "pool", "--dry-run", "1" ], &[] );
+  assert_eq!( exit_code( &off ), 0, "stderr: {}", stderr_str( &off ) );
+  assert_eq!
+  (
+    field( &off, "base" ).as_deref(),
+    Some( cwd_str ),
+    "without CLR_GLOBAL, pool plans under the cwd",
+  );
 }

@@ -8,7 +8,7 @@
 //! [`ConversationUsage`]. No pricing lives here — token→USD conversion is a
 //! CLI display concern (prices change; token counts don't), see
 //! `claude_storage/src/cli/cost.rs`. Powers the `claude_storage` CLI's
-//! `.cost` command; see `claude_storage/docs/cli/command/15_cost.md` for the
+//! `.cost` command; see `claude_storage/docs/cli/command/15_usage_price.md` for the
 //! full CLI contract this engine is built to serve.
 //!
 //! Why not reuse `Session::stats()`: that scan has no per-model attribution
@@ -16,7 +16,7 @@
 //! price each call at its own model's rate, not the first-seen model's), no
 //! cache-TTL split (5-minute and 1-hour cache writes bill at different
 //! multipliers), and no compaction count. Extending `SessionStats` with all
-//! of that would bloat every existing `.usage`/`.rollup`/`.status` caller
+//! of that would bloat every existing `.usage.list`/`.rollup`/`.status` caller
 //! for fields only `.cost` needs.
 
 use std::collections::HashSet;

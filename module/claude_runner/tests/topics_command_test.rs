@@ -23,7 +23,7 @@
 //! runs in. Both come from `claude_topic_core::topic_dir()`, and this test is what keeps
 //! that true if either caller is ever changed independently.
 //!
-//! ## Corner Cases Covered (mirrors `tests/docs/cli/command/12_topics.md` TP-1..TP-16)
+//! ## Corner Cases Covered (mirrors `tests/docs/cli/command/12_topics.md` TP-1..TP-19)
 //!
 //! - TP-01: two topic dirs under cwd — both listed, sorted by name, under a header
 //! - TP-02: base with no topics — `no topics in <base>` on stderr, stdout empty, exit 0
@@ -41,6 +41,9 @@
 //! - TP-14: `topics help` / `--help` / `-h` all print topics help, exit 0
 //! - TP-15: SESSIONS counts real `*.jsonl` files; a never-entered topic reports 0
 //! - TP-16: `topics --path X` == the effective dir `--dry-run --topic X` reports
+//! - TP-17: `topics` dispatches as a subcommand, never parsed as a run message
+//! - TP-18: `CLR_GLOBAL=1` selects `$CLR_TOPIC_HOME` for the listing and `--path` (BUG-639)
+//! - TP-19: `--dir` outranks `CLR_GLOBAL` (BUG-639)
 
 mod cli_binary_test_helpers;
 use cli_binary_test_helpers::{ df, exit_code, run_cli, run_cli_in_dir, run_cli_with_env, stderr_str, stdout_str };
@@ -397,4 +400,85 @@ fn tp17_topics_is_a_dispatched_subcommand()
     stdout_str( &out ).trim().ends_with( "-x" ),
     "`topics` must dispatch to the resolver, not be parsed as a run message. Got:\n{}", stdout_str( &out )
   );
+}
+
+/// TP-18: `CLR_GLOBAL=1` does what `--global` does, for the listing and for `--path`;
+/// `CLR_GLOBAL=0` leaves the cwd base alone.
+///
+/// ## Root Cause
+/// `CLR_GLOBAL`'s only reader was `apply_env_vars()`, which runs on the `run`/`ask`/`topic`
+/// path. `parse_topics_args()` set `global` from `--global`/`-g` alone, so `topics` fell
+/// back to the cwd base while its help advertised `[env: CLR_GLOBAL]`.
+///
+/// ## Why Not Caught
+/// Every TP case passed the `--global` flag and none set the env var. S95
+/// (`param_extended_flags_test.rs`) covers `CLR_GLOBAL` only on the `--topic` run path.
+///
+/// ## Fix Applied
+/// `env_global()` (`src/cli/env.rs`) is now the one reader of `CLR_GLOBAL`, and
+/// `parse_topics_args()` ORs it into `global` (`src/cli/topics.rs:117`).
+///
+/// ## Prevention
+/// Each subcommand that accepts `--global` has a case that sets `CLR_GLOBAL` with the flag
+/// absent: TP-18 here, FW-17 for `delegate`/`broadcast`, PL-19 for `pool`.
+///
+/// ## Pitfall
+/// A help line's `[env: VAR]` is a promise about code. An env tier applied in one parser
+/// doesn't reach a subcommand that parses its own arguments.
+// test_kind: bug_reproducer(BUG-639)
+#[ test ]
+fn tp18_clr_global_env_selects_topic_home()
+{
+  let cwd  = tempfile::TempDir::new().expect( "cwd" );
+  let home = tempfile::TempDir::new().expect( "topic home" );
+  make_topic( cwd.path(),  "local-only" );
+  make_topic( home.path(), "global-only" );
+
+  let home_str = home.path().to_str().expect( "utf8 home" );
+  let on       = [ ( "CLR_TOPIC_HOME", home_str ), ( "CLR_GLOBAL", "1" ) ];
+  let listed   = run_cli_in_dir( &[ "topics" ], cwd.path(), &on );
+  let stdout   = stdout_str( &listed );
+  assert_eq!( exit_code( &listed ), 0, "stderr: {}", stderr_str( &listed ) );
+  assert!( stdout.contains( "global-only" ), "CLR_GLOBAL=1 must list $CLR_TOPIC_HOME. Got:\n{stdout}" );
+  assert!( !stdout.contains( "local-only" ), "CLR_GLOBAL=1 must not list the cwd. Got:\n{stdout}" );
+
+  let path = run_cli_in_dir( &[ "topics", "--path", "notes" ], cwd.path(), &on );
+  assert_eq!( exit_code( &path ), 0, "stderr: {}", stderr_str( &path ) );
+  assert_eq!(
+    stdout_str( &path ).trim(),
+    home.path().join( "-notes" ).to_str().expect( "utf8 expected" ),
+    "CLR_GLOBAL=1 --path must resolve under $CLR_TOPIC_HOME"
+  );
+
+  // `0` isn't a truthy value, so the base stays the cwd.
+  let off        = [ ( "CLR_TOPIC_HOME", home_str ), ( "CLR_GLOBAL", "0" ) ];
+  let listed_off = run_cli_in_dir( &[ "topics" ], cwd.path(), &off );
+  let stdout_off = stdout_str( &listed_off );
+  assert!( stdout_off.contains( "local-only" ), "CLR_GLOBAL=0 must keep the cwd. Got:\n{stdout_off}" );
+}
+
+/// TP-19: guard for BUG-639's fix — `--dir` still outranks `CLR_GLOBAL`, just as it outranks
+/// `--global` (TP-07). It passes on the pre-fix code too, so it's an edge case, not a reproducer.
+// test_kind: edge_case
+#[ test ]
+fn tp19_dir_outranks_clr_global()
+{
+  let cwd  = tempfile::TempDir::new().expect( "cwd" );
+  let home = tempfile::TempDir::new().expect( "topic home" );
+  let base = tempfile::TempDir::new().expect( "explicit base" );
+  make_topic( home.path(), "global-only" );
+  make_topic( base.path(), "explicit-only" );
+
+  let home_str = home.path().to_str().expect( "utf8 home" );
+  let base_str = base.path().to_str().expect( "utf8 base" );
+  let out      = run_cli_in_dir(
+    &[ "topics", "--dir", base_str ],
+    cwd.path(),
+    &[ ( "CLR_TOPIC_HOME", home_str ), ( "CLR_GLOBAL", "1" ) ],
+  );
+  let stdout = stdout_str( &out );
+
+  assert_eq!( exit_code( &out ), 0, "stderr: {}", stderr_str( &out ) );
+  assert!( stdout.contains( "explicit-only" ), "--dir must win over CLR_GLOBAL. Got:\n{stdout}" );
+  assert!( !stdout.contains( "global-only" ), "--dir must override CLR_GLOBAL. Got:\n{stdout}" );
 }

@@ -36,7 +36,7 @@ fn fixture( lines : &[ String ] ) -> ( TempDir, PathBuf )
 ///
 /// ## Purpose
 ///
-/// Verifies markdown export emits the exact document shape `.export format::md`
+/// Verifies markdown export emits the exact document shape `.session.export format::md`
 /// depends on: a session header carrying path, entry count and both timestamps,
 /// then one `## Entry N - Role` section per conversation entry, each closed by a
 /// horizontal rule.
@@ -151,7 +151,7 @@ fn export_json_basic()
 ///
 /// ## Purpose
 ///
-/// Verifies plain-text export emits the exact document `.export format::txt`
+/// Verifies plain-text export emits the exact document `.session.export format::txt`
 /// depends on: an unadorned header, then one `[Role] timestamp` block per
 /// conversation entry separated by horizontal rules.
 ///

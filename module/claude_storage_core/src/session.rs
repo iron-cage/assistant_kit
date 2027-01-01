@@ -272,12 +272,12 @@ impl Session
   /// This produced counts 100+ higher than `stats().total_entries`, creating inconsistency
   /// between `.count target::entries` and "Total Entries" shown in `.show`.
   ///
-  /// # Fix(issue-018): Full JSON parse in `count_entries()` made `.list min_entries::N` hang
+  /// # Fix(issue-018): full JSON parse hung `.list min_entries::N` (now `.project.list`)
   ///
   /// Root cause: Issue-016 fix replaced `lines().count()` with `parse_json()` per line.
   /// `matches_filter()` calls `count_entries()` for every session in every project.
   /// With 1903 projects / 2429 sessions / ~7 GB of JSONL, full JSON parsing per line
-  /// caused `.list min_entries::N` to take > 2 minutes and SIGTERM in nextest.
+  /// made `.list min_entries::N` (now `.project.list`) take > 2 minutes and SIGTERM in nextest.
   ///
   /// The string-search approach restores O(bytes)-but-cheap performance while keeping
   /// correctness: JSON escaping guarantees the literal `"type":"user"` pattern is unique
@@ -496,8 +496,8 @@ impl Session
       //   which silently skips any line it can't parse — a single malformed/truncated line anywhere
       //   in an otherwise-valid session file made `stats()` fail entirely.
       // Pitfall: sibling functions reading the same JSONL data must handle malformed input the same
-      //   way — one graceful, one hard-failing creates command-dependent brittleness where `.tail`
-      //   (`load_entries()`) succeeds on a file that `.show`/`.export` (`stats()`) reject outright.
+      //   way — one graceful, one hard-failing creates command-dependent brittleness: `.tail`
+      //   (`load_entries()`) succeeds where `.show`/`.session.export` (`stats()`) reject the file.
       let Ok( json ) = parse_json( &line ) else { continue; };
 
       // Extract type - only count conversation entries, skip metadata entries

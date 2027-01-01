@@ -26,13 +26,15 @@
 //! | fw14 | `--pick`/`--seed` on broadcast, `-j` on delegate, are rejected by name | Guards |
 //! | fw15 | `--` ends option parsing so a hyphen-leading message is text | Guards |
 //! | fw16 | both commands are dispatched subcommands with their own help | Dispatch |
+//! | fw17 | `CLR_GLOBAL=1` moves both commands' base to `$CLR_TOPIC_HOME` (BUG-639) | Env |
 //!
 //! ## Isolation contract
 //!
 //! Every test runs via `TopicBase`, whose cwd is a canonicalized tempdir — the fork
 //! rule hashes the CANONICAL physical base, so a symlinked `/tmp` would silently
 //! change every expected UUID — and which re-adds only `CLAUDE_HOME` and
-//! `CLR_TOPIC_REGISTRY_DIR`. Every assertion is on `--dry-run` output: these tests
+//! `CLR_TOPIC_REGISTRY_DIR`. fw17 also adds `CLR_TOPIC_HOME` and `CLR_GLOBAL`, the
+//! variables it tests. Every assertion is on `--dry-run` output: these tests
 //! must never spawn Claude Code.
 
 mod cli_binary_test_helpers;
@@ -373,4 +375,35 @@ fn fw16_both_are_dispatched_subcommands_with_help()
   let s = stdout_str( &root );
   assert!( s.contains( "delegate" ), "top-level help omits delegate" );
   assert!( s.contains( "broadcast" ), "top-level help omits broadcast" );
+}
+
+// ─── env ────────────────────────────────────────────────────────────────────
+
+/// fw17: `CLR_GLOBAL=1` moves both commands' base to `$CLR_TOPIC_HOME`, as `--global` does.
+/// Without it, the same call forwards from the empty cwd and finds no live topics.
+// test_kind: bug_reproducer(BUG-639)
+#[ test ]
+fn fw17_clr_global_env_selects_topic_home()
+{
+  let home = TopicBase::new();
+  home.dir_topic( "shared", true );
+  let cwd      = TopicBase::new();
+  let home_str = home.canon.to_str().expect( "utf8 home" );
+
+  for command in [ "delegate", "broadcast" ]
+  {
+    let args = [ command, "--dry-run", "go" ];
+    let on   = home.run_as_topic_home( &cwd.canon, &args, &[ ( "CLR_GLOBAL", "1" ) ] );
+    assert_eq!( exit_code( &on ), 0, "{command} stderr: {}", stderr_str( &on ) );
+    assert_eq!
+    (
+      field( &on, "base" ).as_deref(),
+      Some( home_str ),
+      "{command} must forward from $CLR_TOPIC_HOME",
+    );
+
+    let off = home.run_as_topic_home( &cwd.canon, &args, &[] );
+    assert_eq!( exit_code( &off ), 1, "{command} without CLR_GLOBAL must use the empty cwd" );
+    assert!( stderr_str( &off ).contains( "no live topics" ), "{command} stderr: {}", stderr_str( &off ) );
+  }
 }

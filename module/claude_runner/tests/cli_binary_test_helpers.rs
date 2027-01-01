@@ -179,7 +179,7 @@ pub fn run_cli_in_dir
 /// Invoke `clr` inside `dir` with a fully topic-isolated environment.
 ///
 /// Mirrors `run_cli_in_dir` but scrubs every env var that can retarget topic
-/// resolution — `CLR_DIR`, `CLR_SESSION_DIR`, `CLR_FROM`, `CLR_TOPIC`,
+/// resolution — `CLR_DIR`, `CLR_GLOBAL`, `CLR_SESSION_DIR`, `CLR_FROM`, `CLR_TOPIC`,
 /// `CLR_TOPIC_MODE`, `CLR_TOPIC_REGISTRY_DIR`, `CLR_NO_COMPACT_WINDOW`, and
 /// `CLAUDE_HOME` — and pins `HOME` to the empty isolation path. Caller-supplied
 /// `env` pairs are applied LAST, so a test re-adds exactly the vars it exercises
@@ -205,6 +205,8 @@ pub fn run_cli_in_dir_isolated
     .current_dir( dir )
     .env( "HOME", "/tmp/clr-isolated-home" )
     .env_remove( "CLR_DIR" )
+    // BUG-639 — scrubbed so an ambient `CLR_GLOBAL` can't move a test's base to the global home
+    .env_remove( "CLR_GLOBAL" )
     .env_remove( "CLR_SESSION_DIR" )
     .env_remove( "CLR_FROM" )
     .env_remove( "CLR_TOPIC" )
@@ -357,6 +359,30 @@ impl TopicBase
   pub fn run( &self, args : &[ &str ] ) -> std::process::Output
   {
     run_cli_in_dir_isolated( args, &self.canon, &self.env() )
+  }
+
+  /// Run `clr` from `cwd` with this base as the global topic home (`CLR_TOPIC_HOME`).
+  ///
+  /// `extra` pairs are applied last, so a test adds exactly the variable it exercises,
+  /// such as `CLR_GLOBAL`.
+  ///
+  /// # Panics
+  ///
+  /// Panics if the base path is not valid UTF-8 or the `clr` binary cannot be launched.
+  #[must_use]
+  #[inline]
+  pub fn run_as_topic_home
+  (
+    &self,
+    cwd   : &std::path::Path,
+    args  : &[ &str ],
+    extra : &[ ( &str, &str ) ],
+  ) -> std::process::Output
+  {
+    let mut env = self.env().to_vec();
+    env.push( ( "CLR_TOPIC_HOME", self.canon.to_str().unwrap() ) );
+    env.extend_from_slice( extra );
+    run_cli_in_dir_isolated( args, cwd, &env )
   }
 }
 

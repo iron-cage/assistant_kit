@@ -2,7 +2,8 @@
 //!
 //! Aggregates command YAML from Layer 2 crates that expose static YAML definitions:
 //!   - `claude_runner`  — `module/claude_runner/claude.commands.yaml`  (`.claude`, `.claude.help`)
-//!   - `claude_storage` — `module/claude_storage/unilang.commands.yaml`  (16 storage commands; `src/lib.rs`'s `register_static_commands()` routes 11 of them)
+//!   - `claude_storage` — `module/claude_storage/unilang.commands.yaml`  (16 storage commands;
+//!     `src/lib.rs`'s `register_static_commands()` routes all 16, so `ast` reaches every one)
 //!
 //! Manager and profile use programmatic registration via `register_commands()`
 //! (hybrid approach — their YAML is metadata-only, not aggregated here).

@@ -5,7 +5,7 @@
 //! value, no filesystem or JSONL involved. Filesystem-level coverage (the
 //! `message.id` dedup this engine consumes) lives in
 //! `session_stats_dedup_bug.rs`; CLI-level coverage lives in
-//! `claude_storage/tests/cli_cmd_rollup_test.rs`.
+//! `claude_storage/tests/cli_cmd_usage_aggregate_test.rs`.
 
 use claude_storage_core::
 {
