@@ -67,6 +67,7 @@ sort::renews     → soonest billing renewal first; recommends soonest-renewal a
 | # | Command | Role |
 |---|---------|------|
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | Row ordering in quota table |
+| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | `name` (default) real no-op — matches the always-alphabetical listing; `renew`/`renews` rejected (need live quota data) |
 
 ### Referenced User Stories
 

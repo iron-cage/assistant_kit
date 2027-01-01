@@ -8,7 +8,7 @@ Token conservation mode — restrict all credential-consuming operations (HTTP f
 |-----------|-------|
 | Type | `bool` (0 or 1) |
 | Default | `0` |
-| Commands | [`.usage`](../command/006_usage.md) |
+| Commands | `.accounts` (registered, rejected), [`.usage`](../command/006_usage.md) |
 | Group | [Fetch Behavior](../param_group/003_fetch_behavior.md) |
 | Mutual exclusion | `rotate::1` (exits 1 — rotation requires live data from candidates) |
 
@@ -113,6 +113,7 @@ clp .usage solo::1 only_active::1           # solo + display only active row
 | # | Command | Role |
 |---|---------|------|
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | Token-conserving quota fetch for current+owned account only |
+| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | Registered, rejected — exits 1 when set truthy (requires a live quota fetch) |
 
 ### Referenced User Stories
 

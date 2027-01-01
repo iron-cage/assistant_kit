@@ -4,7 +4,7 @@
 
 - **Purpose**: Test cases for the unified parameter interface shared by `.accounts` and `.usage`, including `assignee::USER@MACHINE` and `owner::0`/`owner::USER@MACHINE` mutation params (Feature 065/064; formerly `assign::1`/`unclaim::1`), REMOVED_TOGGLE stubs for `assign::`, `unclaim::`, `for::`, `active::`, `force::` G8 bypass, `cols::` default sets, Owner column, and standalone command removal.
 - **Source**: `docs/feature/037_accounts_usage_param_unification.md`
-- **Covers**: AC-01 through AC-24
+- **Covers**: AC-01 through AC-27
 
 ### Test Cases
 
@@ -24,7 +24,7 @@
 | FT-12 | AC-12 | `.account.assign name::alice` exits 1 with targeted `assignee::` migration hint — registered as redirect stub (Feature 037) | *(coverage gap — no `accounts_test.rs` exists and no `fully_deregistered`-named function exists anywhere; see body section)* |
 | FT-13 | AC-13 | `.accounts` rejects all 15 legacy field toggles (`active::`, `current::`, `sub::`, `tier::`, `expires::`, `email::`, `display_name::`, `host::`, `role::`, `billing::`, `model::`, `uuid::`, `capabilities::`, `org_uuid::`, `org_name::`); each exits 1 directing to `cols::` | `ft13_accounts_legacy_toggles_rejected` |
 | FT-14 | AC-14 | `.accounts cols::+host,-tier` adds host column and removes tier from identity default set | `ft14_accounts_cols_modifier` |
-| FT-15 | AC-15 | `.accounts refresh::1 touch::1` accepted but inert — no fetch/touch trace lines, local-only output | `ft15_accounts_refresh_touch_inert (accounts_ft_test.rs)` |
+| FT-15 | AC-15 | `.accounts refresh::1`/`touch::1` each exit 1 — live-fetch-only params rejected, not silently accepted | `ft15_accounts_refresh_touch_rejected (accounts_ft_test.rs)` |
 | FT-16 | AC-16 | `.usage owner::0 name::X` clears owner field — identical result to `.accounts owner::0 name::X` (Feature 064; formerly `usage unclaim::1 name::X`) | `f37_ft16_usage_unclaim_mirrors_accounts` (`usage_feature_test.rs`) |
 | FT-17 | AC-17 | `.usage assignee::devuser@devbox name::X` writes marker — identical result to `.accounts assignee::devuser@devbox name::X` (Feature 065; formerly `active::USER@MACHINE name::X` — Feature 064) | `f37_ft17_usage_assign_mirrors_accounts` (`usage_feature_test.rs`) |
 | FT-18 | AC-18 | `.accounts dry::1 owner::0 name::X` prints `[dry-run] would clear owner of X`; exits 0; no files modified; G8 gate runs (Feature 064; formerly `dry::1 unclaim::1`) | `ft17_unclaim_dry_run (account_ownership_test.rs)` |
@@ -34,6 +34,9 @@
 | FT-22 | AC-22 | `.accounts assign::1` exits 1 with migration message "REMOVED — use `assignee::USER@MACHINE name::X`"; `.accounts unclaim::1` exits 1 "REMOVED — use `owner::0 name::X`"; `.accounts for::user@host` exits 1 with migration message; `.accounts active::user@host` exits 1 with REMOVED_TOGGLE pointing to `assignee::` (Feature 065) | split across `ft05_assign_removed_toggle`, `ft06_assign_and_for_removed_toggles`, `ft07_unclaim_removed_toggle`, `ft10_active_removed_toggle_migration_message` (all in `account_assign_test.rs`) — no single `ft22_removed_toggle_stubs` function exists |
 | FT-23 | AC-23 | `.accounts owner::devuser@devbox name::X,Y,Z` sets ownership for X, Y, Z in one invocation; each G8-evaluated independently | `ec13_owner_set_comma_list_batch_set (account_owner_param_test.rs)` |
 | FT-24 | AC-24 | `.accounts owner::0 name::X,Y,Z` clears ownership for X, Y, Z; each G8-evaluated independently | `ec12_owner_zero_comma_list_batch_clear (account_owner_param_test.rs)` — fixture has all 3 accounts owned by the caller; does not exercise the mixed-ownership/skip-message path this AC also implies |
+| FT-25 | AC-25 | `.accounts min_5h::50` (representative of the full Bucket-A live-fetch-only list) exits 1 with the live-quota-fetch migration message; `min_5h::0` (no-op value) exits 0 | `ft25_accounts_min_5h_threshold_rejected (accounts_ft_test.rs)` |
+| FT-26 | AC-26 | `.accounts only_active::1`/`desc::1`/`count::`+`offset::`/`set_model::` produce real, local-data-only behavior identical to `.usage`'s own fields | `ft16_accounts_only_active_filters_to_active`, `ft17_accounts_desc_reverses_name_order`, `ft18_accounts_count_offset_windows_listing`, `ft26_accounts_set_model_writes_to_settings` (`accounts_ft_test.rs`) |
+| FT-27 | AC-27 | `.accounts`'s and `.usage`'s `assignee::`/`owner::`/`lock::`/`reserve::` mutation dispatch share one function, `usage::handle_mutation_dispatch()` | *(citation-backed design claim — no dedicated FT function, same precedent as FT-11/FT-12 above)* |
 
 ### Notes
 
@@ -59,6 +62,10 @@
 - FT-22 verifies REMOVED_TOGGLE stubs: `assign::1`, `unclaim::1`, `for::user@host`, and `active::user@host` on `.accounts` each exit 1 with migration messages pointing to `assignee::USER@MACHINE name::X`, `owner::0 name::X` respectively. (Feature 065 adds `active::` stub; Feature 064 added `assign::1`/`for::`/`unclaim::1` stubs.)
 - FT-23 verifies batch set via comma-list `name::X,Y,Z` with `owner::USER@MACHINE`; each G8-evaluated independently; all succeed when caller owns or accounts are unowned.
 - FT-24 verifies batch clear via comma-list `name::X,Y,Z` with `owner::0`; each G8-evaluated independently; accounts owned by others skipped with `"skip"` message (batch-clear mode).
+- FT-15 is revised again (unify-accounts-usage-mutation): the 2026-08 audit settled for "accepted but inert" as AC-15's contract; that is superseded — `refresh::1`/`touch::1` now exit 1 rather than being silently accepted, matching the full Bucket-A list FT-25 covers.
+- FT-25 covers the full Bucket-A rejection list (`refresh::`, `touch::`, `live::`, `solo::`, `rotate::`, `who::`, `only_valid::`, `exclude_exhausted::`, `only_next::`, `min_5h::`, `min_7d::`, `alert::`, `sort::renew`/`renews`) via one representative param (`min_5h::`); each rejects only on a genuine nonzero/truthy value, accepting absent or explicit no-op values the same way FT-01's `ft01_accounts_accepts_32_params` already pins.
+- FT-26 covers the Bucket-B promoted-to-real-behavior list (`only_active::`, `desc::`, `count::`/`offset::`, `set_model::`). Its source functions' own numbers (`ft16_*`, `ft17_*`, `ft18_*`) coincidentally collide with this tracker's pre-existing FT-16/FT-17/FT-18 rows above — those two numbering schemes are independent (the Rust file's own sequential naming vs. this tracker's AC-aligned FT-NN scheme) and do not refer to the same test cases; do not assume a 1:1 match between an `ftNN_*` Rust function name and this tracker's `FT-NN` row.
+- FT-27 is a citation-backed design claim (shared mutation-dispatch function), not a dedicated runtime test — same precedent as FT-11/FT-12 above.
 
 ---
 
@@ -225,15 +232,17 @@
 
 ---
 
-### FT-15: `.accounts refresh::1 touch::1` accepted but inert — no fetch/touch pipeline runs
+### FT-15: `.accounts refresh::1`/`touch::1` exit 1 — live-fetch-only params rejected, not silently accepted
 
-*(Revised — audit 2026-08. The original FT-15 specified "same algorithm as `.usage`" live fetch/touch parity; that behavior was never implemented — `accounts_routine()` never reads either param — and the former live test `lim_it_ft15_accounts_refresh_live` passed vacuously by asserting only exit 0 + account presence. AC-15 is now the truthful inert-acceptance contract.)*
+*(Revised again — unify-accounts-usage-mutation, supersedes the 2026-08 audit revision below. That revision settled for "accepted but inert" as the honest contract; this one goes further — accepting a param that can never have effect is indistinguishable from success to a caller not specifically checking for an absent trace line, so this param (and the rest of the Bucket-A list — see FT-25) now fails loudly instead. Former text, for history: "The original FT-15 specified 'same algorithm as `.usage`' live fetch/touch parity; that behavior was never implemented — `accounts_routine()` never read either param — and the former live test `lim_it_ft15_accounts_refresh_live` passed vacuously by asserting only exit 0 + account presence.")*
 
 - **Given:** Credential store with one account. Offline — no network, no live token.
-- **When:** `clp .accounts refresh::1 touch::1 trace::1` is executed.
-- **Then:** Exits 0. Account listed from the local store. stderr contains NO ` · fetch` and NO ` · touch` timestamped trace lines — both params are accepted (registration parity, Feature 037) but inert; the live pipeline is `.usage`-only.
-- **Exit:** 0
-- **Source fn:** `ft15_accounts_refresh_touch_inert` (`accounts_ft_test.rs`)
+- **When:** `clp .accounts refresh::1` is executed.
+- **Then:** Exits 1. stderr contains `"refresh:: requires a live quota fetch — not available on .accounts; use .usage instead"`.
+- **When:** `clp .accounts touch::1` is executed.
+- **Then:** Exits 1. stderr contains the equivalent `touch::` migration message.
+- **Exit:** 1 (both cases)
+- **Source fn:** `ft15_accounts_refresh_touch_rejected` (`accounts_ft_test.rs`)
 - **Source:** [037_accounts_usage_param_unification.md AC-15](../../../docs/feature/037_accounts_usage_param_unification.md)
 
 ---
@@ -349,3 +358,44 @@
 - **Exit:** 0 (best-effort; per-account G8 violations in comma-list mode = skip + continue)
 - **Source fn:** `ec12_owner_zero_comma_list_batch_clear` (`account_owner_param_test.rs`) — renamed from `ft24_owner_batch_clear`; note the real test's fixture has all 3 accounts owned by the caller, so it proves the batch-clear mechanism but does not exercise this case's mixed-ownership skip-message path (`carol` owned by `other@remote`)
 - **Source:** [037_accounts_usage_param_unification.md AC-24](../../../docs/feature/037_accounts_usage_param_unification.md)
+
+---
+
+### FT-25: `.accounts` rejects the full Bucket-A live-fetch-only param list when explicitly turned on
+
+- **Given:** Credential store with one account. Offline — no network, no live token.
+- **When:** `clp .accounts min_5h::50` is executed (representative Bucket-A threshold param).
+- **Then:** Exits 1. stderr contains `"min_5h:: requires a live quota fetch — not available on .accounts; use .usage instead"`.
+- **When:** `clp .accounts min_5h::0` is executed (threshold at the no-op value).
+- **Then:** Exits 0 — absent or explicit no-op values are accepted; only a genuine nonzero/"on" value is rejected.
+- **Exit:** 1 (nonzero threshold or truthy boolean), 0 (absent or explicit no-op value)
+- **Source fn:** `ft25_accounts_min_5h_threshold_rejected` (`accounts_ft_test.rs`)
+- **Source:** [037_accounts_usage_param_unification.md AC-25](../../../docs/feature/037_accounts_usage_param_unification.md)
+
+---
+
+### FT-26: `.accounts only_active::`/`desc::`/`count::`+`offset::`/`set_model::` produce real, local-data-only behavior
+
+- **Given:** Credential store with multiple accounts, one marked active (`is_active: true`).
+- **When:** `clp .accounts only_active::1` is executed.
+- **Then:** Exits 0. Output contains exactly one row — the account where `is_active` is true (same field `.usage`'s own `only_active::1` reads).
+- **When:** `clp .accounts desc::1` is executed (no other sort param).
+- **Then:** Exits 0. Rows are in reverse-alphabetical order — `account::list()`'s default name-ascending order, reversed.
+- **When:** `clp .accounts offset::1 count::1` is executed against a 3+-account store.
+- **Then:** Exits 0. Output contains exactly the second row (0-indexed) of the name-sorted listing.
+- **When:** `clp .accounts set_model::opus` is executed.
+- **Then:** Exits 0. `~/.claude/settings.json`'s `model` key is set to `claude-opus-5-5` via the same `validate_set_model`/`set_session_model` calls `.usage`'s own `set_model::opus` branch uses.
+- **Exit:** 0 (all cases)
+- **Source fn:** `ft16_accounts_only_active_filters_to_active`, `ft17_accounts_desc_reverses_name_order`, `ft18_accounts_count_offset_windows_listing`, `ft26_accounts_set_model_writes_to_settings` (`accounts_ft_test.rs`) — the first three reuse the numbers 16/17/18 in their own Rust function names coincidentally; they are NOT this tracker's pre-existing FT-16/FT-17/FT-18 rows above (those pin unrelated AC-16/AC-17/AC-18 owner/assignee behavior) — see the Notes section above
+- **Source:** [037_accounts_usage_param_unification.md AC-26](../../../docs/feature/037_accounts_usage_param_unification.md)
+
+---
+
+### FT-27: `.accounts`'s and `.usage`'s shared mutation dispatch is one function, not two copies
+
+- **Given:** `src/usage/api_dispatch.rs`'s `handle_mutation_dispatch()` and its call sites in `src/commands/accounts.rs` and `src/usage/api.rs`.
+- **When:** Both call sites are inspected.
+- **Then:** Both `accounts_routine()` and `usage_routine()` call the same `usage::handle_mutation_dispatch()` for `assignee::`/`owner::`/`lock::`/`reserve::` mutation dispatch and the `assign`/`unclaim`/`for`/`active` REMOVED_TOGGLE rejections; the function derives its `"accounts"`/`"usage"` label from `cmd.definition.name()` rather than a hardcoded literal per caller. `next::` rejection remains a separate, intentionally-duplicated check in each routine (run before the shared call), so a mutation combined with the removed `next::` param is still rejected rather than silently completing.
+- **Exit:** N/A — citation-backed design claim, not a runtime exit code
+- **Source fn:** *(no dedicated FT function — verified by source citation, consistent with FT-11/FT-12's existing citation-only precedent above)*
+- **Source:** [037_accounts_usage_param_unification.md AC-27](../../../docs/feature/037_accounts_usage_param_unification.md)

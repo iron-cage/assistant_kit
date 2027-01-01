@@ -33,6 +33,7 @@ only_active::1 get::5h_left -> bare 5h Left value for active account
 | # | Command | Role |
 |---|---------|------|
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | Filter to active account row only |
+| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | Same filter, real — `Account.is_active` field shared with `.usage` |
 
 ### Referenced User Stories
 

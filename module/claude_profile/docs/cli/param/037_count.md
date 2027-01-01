@@ -33,6 +33,7 @@ count::1 get::account -> show account name of the first (sorted) row
 | # | Command | Role |
 |---|---------|------|
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | Row count limit after filtering and sorting |
+| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | Same windowing, real — shared `usize::try_from` pagination logic |
 
 ### Referenced User Stories
 

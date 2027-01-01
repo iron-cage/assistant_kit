@@ -15,7 +15,7 @@
 | # | Command | Role |
 |---|---------|------|
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | All 3 sort control params |
-| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | All 3 sort control params |
+| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | `desc::` real (reverses alphabetical listing); `sort::name` real no-op (matches default); `sort::renew`/`renews` rejected (need live quota data); `prefer::` accepted, unread |
 
 **Typical Patterns:**
 

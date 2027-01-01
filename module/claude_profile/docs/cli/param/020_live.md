@@ -33,6 +33,7 @@ live::1   → continuous refresh loop until Ctrl-C
 | # | Command | Role |
 |---|---------|------|
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | Enables continuous quota monitoring loop |
+| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | Registered, rejected — exits 1 when set truthy (requires a live quota fetch) |
 
 ### Referenced User Stories
 

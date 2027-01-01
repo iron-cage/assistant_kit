@@ -8,7 +8,7 @@ Execute account rotation after quota fetch — switch to the footer-recommended 
 |-----------|-------|
 | Type | `bool` (0 or 1) |
 | Default | `0` |
-| Commands | [`.usage`](../command/006_usage.md) |
+| Commands | `.accounts` (registered, rejected), [`.usage`](../command/006_usage.md) |
 | Mutual exclusion | `live::1` (exits 1) |
 | Ownership gate | G5 — non-owned accounts skipped; `force::1` bypasses |
 
@@ -56,6 +56,7 @@ clp .usage rotate::1 trace::1               # emit trace output during rotation
 | # | Command | Role |
 |---|---------|------|
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | Execute account rotation after quota fetch |
+| 2 | [`.accounts`](../command/001_account.md#command-3-accounts) | Registered, rejected — exits 1 when set truthy (requires a live quota fetch) |
 
 ### Referenced User Stories
 

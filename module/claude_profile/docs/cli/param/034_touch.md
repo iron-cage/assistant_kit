@@ -48,6 +48,7 @@ touch::0   → no subprocess spawned; idle accounts remain idle
 |---|---------|------|
 | 1 | [`.usage`](../command/006_usage.md#command-9-usage) | Auto-activate idle quota windows during quota fetch |
 | 2 | [`.account.use`](../command/001_account.md#command-5-accountuse) | Activate idle session on switched-to account |
+| 3 | [`.accounts`](../command/001_account.md#command-3-accounts) | Registered, rejected — exits 1 when set truthy (requires a live quota fetch) |
 
 ### Referenced User Stories
 
