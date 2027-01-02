@@ -26,6 +26,7 @@
 //! - INT-9: No args falls back to the most recent session when no `-default_topic` session exists
 //! - INT-10: No args picks the most recently modified session among multiple candidates
 //! - INT-11: No args excludes agent sessions from the most-recent fallback
+//! - INT-34: No args falls back past a newer zero-entry session to an older, genuinely resumable one (BUG-645)
 //! - INT-12: Consecutive records sharing one `message.id` collapse into one turn
 //! - INT-13: Array-form user `message.content` is parsed, not silently dropped
 //! - INT-14: A tool call renders its input summary and its result's line count
@@ -62,6 +63,7 @@
 // BUG-002 — real assertions replacing the "didn't hang" cheating tests
 // BUG-488 — INT-9..INT-11 added for the -default_topic fallback fix
 // TSK-619 — INT-25..INT-33 added for `.session.tail` `fields::`/`index::` parity with `.project.show`/`.session.show`
+// BUG-645 — INT-34 added for the zero-entry-session content-qualification fix
 
 mod common;
 
@@ -465,6 +467,86 @@ fn int_11_no_args_excludes_agent_sessions_from_fallback()
   let text = common::stdout( &out );
   assert!( text.contains( "main session marker" ), "expected the main session's content: {text}" );
   assert!( !text.contains( "agent session marker" ), "did not expect the agent session's content: {text}" );
+}
+
+/// INT-34: No args falls back past a newer zero-entry session to an older,
+/// genuinely resumable one.
+///
+/// ## Purpose
+/// Validates that `most_recent_session_mut()`'s recency fallback requires at
+/// least one recorded entry before a candidate qualifies — the same
+/// content-qualification BUG-632/BUG-644 already established for
+/// `claude_storage_core::continuation::most_recent_session_in_dir`. A zero-entry
+/// `.jsonl` file (e.g. left behind by a `-p` run that recorded nothing) newer
+/// than a real conversation must not be silently selected and tailed.
+///
+/// ## Coverage
+/// Exit 0; output shows the older, genuine session's content — the newer
+/// zero-entry file has no content to show at all, so selecting it would produce
+/// empty/near-empty output instead.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_session_tail.md` — INT-34
+// test_kind: bug_reproducer(BUG-645)
+//
+// ## Root Cause
+// `most_recent_session_mut()` (`cli/storage.rs`) picked the newest non-agent
+// session by mtime alone, with no check that the candidate actually recorded any
+// entries — the exact same gap BUG-632/BUG-644 closed for the unrelated
+// `claude_storage_core::continuation` resume path.
+//
+// ## Why Not Caught
+// INT-9/INT-10/INT-11 all use genuinely non-empty fixtures for every candidate;
+// none presented a structurally-valid-but-content-empty `.jsonl` file as the
+// newest candidate.
+//
+// ## Fix Applied
+// `most_recent_session_mut()` now sorts non-agent candidates by mtime descending
+// and returns the first whose `Session::count_entries()` is greater than zero —
+// never the raw newest-mtime winner regardless of content.
+//
+// ## Prevention
+// See `claude_storage_core::continuation::most_recent_session_in_dir`'s own
+// Fix(BUG-632) doc comment — the general lesson (a local qualification predicate
+// standing in for recency-only selection must itself verify content, not just
+// structure) applies identically here.
+//
+// ## Pitfall
+// A naive fix that only rejected a *zero-byte* file would still have missed this
+// case — the zero-entry fixture here is non-empty on disk (one `system` line) but
+// carries no conversation entries at all.
+#[ test ]
+fn int_34_no_args_falls_back_past_newer_zero_entry_session()
+{
+  let root = tempfile::TempDir::new().unwrap();
+  let cwd  = tempfile::TempDir::new().unwrap();
+
+  common::write_path_project_session_with_last_message(
+    root.path(), cwd.path(), "44444444-4444-4444-4444-444444444444", 1, "real session marker",
+  );
+  std::thread::sleep( core::time::Duration::from_millis( 10 ) );
+  // Structurally a session (right extension, non-empty, not agent-prefixed) but
+  // records zero conversation entries — exactly BUG-632/BUG-644's own MRE shape.
+  common::write_raw_session(
+    root.path(),
+    cwd.path(),
+    "55555555-5555-5555-5555-555555555555",
+    &[ r#"{"type":"system","subtype":"init"}"#.to_string() ],
+  );
+
+  let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
+    .current_dir( cwd.path() )
+    .arg( ".session.tail" )
+    .output()
+    .unwrap();
+
+  common::assert_exit( &out, 0 );
+  let text = common::stdout( &out );
+  assert!(
+    text.contains( "real session marker" ),
+    "expected the older, genuinely resumable session's content: {text}",
+  );
 }
 
 /// EC-5: Empty `last::` value is rejected.

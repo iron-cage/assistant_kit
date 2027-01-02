@@ -309,7 +309,8 @@ pub( super ) fn find_session_mut< 'a >(
     .ok_or_else( || ErrorData::new( ErrorCode::InternalError, format!( "Session not found: {session_id}" ) ) )
 }
 
-/// Find the mutable reference to the most recently modified non-agent session.
+/// Find the mutable reference to the most recently modified, content-qualifying
+/// non-agent session.
 ///
 /// Used as the zero-parameter fallback when no `topic::` is given — real Claude
 /// Code sessions are UUID-named, not topic-tagged, so guessing a fixed
@@ -322,18 +323,44 @@ pub( super ) fn find_session_mut< 'a >(
 /// sidecar session file being newer than the main session must never make the
 /// fallback show sub-agent content instead of the main conversation.
 ///
+/// Among non-agent candidates, only a session with at least one recorded entry
+/// (BUG-645) qualifies — candidates are tried from most-recently-modified to
+/// least, returning the first that also passes this check.
+///
+/// Fix(BUG-645): require `count_entries() > 0` before a candidate qualifies — not
+///   just non-agent and newest-by-mtime.
+///
+/// Root cause: identical in shape to BUG-632/BUG-644
+///   (`claude_storage_core::continuation::most_recent_session_in_dir`) — this
+///   function picked the newest non-agent session by mtime alone, with no content
+///   check. A zero-turn `.jsonl` file (e.g. left behind by a `-p` run) newer than
+///   the real conversation was silently selected and tailed as "the" session by
+///   `.session.tail`'s zero-arg fallback.
+///
+/// Pitfall: reuses `Session::count_entries()` (`claude_storage_core::session`)
+///   rather than reimplementing the line-scan done by `continuation::
+///   has_model_turn` — this call site already holds a constructed `Session`, so
+///   there is no early-exiting-sibling performance argument the way there was for
+///   `continuation.rs`'s own raw-path, O(every-`clr`-invocation) call site.
+///
 /// # Errors
 ///
-/// Returns `ErrorData` when no non-agent session exists.
+/// Returns `ErrorData` when no non-agent session with at least one entry exists.
 pub( super ) fn most_recent_session_mut(
   sessions : &mut [ claude_storage_core::Session ],
 ) -> core::result::Result< &mut claude_storage_core::Session, ErrorData >
 {
-  let idx = sessions.iter()
+  let mut candidates : Vec< ( usize, std::time::SystemTime ) > = sessions.iter()
     .enumerate()
     .filter( | ( _, s ) | !s.is_agent_session() )
     .filter_map( | ( i, s ) | std::fs::metadata( s.storage_path() ).and_then( | m | m.modified() ).ok().map( | t | ( i, t ) ) )
-    .max_by_key( | &( _, t ) | t )
+    .collect();
+
+  candidates.sort_by_key( | &( _, t ) | core::cmp::Reverse( t ) );
+
+  let idx = candidates
+    .into_iter()
+    .find( | &( i, _ ) | sessions[ i ].count_entries().is_ok_and( | n | n > 0 ) )
     .map( | ( i, _ ) | i )
     .ok_or_else( || ErrorData::new( ErrorCode::InternalError, "No session found in project".to_string() ) )?;
 
