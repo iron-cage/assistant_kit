@@ -20,6 +20,10 @@ workspace = true
 default = [ "enabled" ]
 full = [ "enabled" ]
 enabled = [ "dep:error_tools", "error_tools/enabled", "error_tools/error_untyped", "dep:serde", "dep:serde_json" ]
+# `ClaudeCommand::spawn_pty()` — claude on a fresh pty for a caller relaying to the
+# operator's real terminal (BUG-674). Kept out of `enabled` per NFR-1: only a caller
+# that fronts a terminal needs `claude_pty_core`.
+pty = [ "dep:claude_pty_core", "claude_pty_core/enabled" ]
 # Table-rendering helpers for process listings (`render_ps_table`,
 # `render_active_sessions_table`). Kept out of `enabled` so plain consumers
 # never pull in `data_fmt`.
@@ -32,6 +36,7 @@ ps_table = [ "dep:data_fmt", "data_fmt/enabled", "data_fmt/terminal_size", "dep:
 
 [dependencies]
 claude_core = { workspace = true }
+claude_pty_core = { workspace = true, optional = true }
 claude_storage_core = { workspace = true, optional = true }
 error_tools   = { workspace = true, optional = true }
 serde         = { workspace = true, optional = true, features = [ "std", "derive" ] }

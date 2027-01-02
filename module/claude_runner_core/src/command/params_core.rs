@@ -265,6 +265,19 @@ impl ClaudeCommand {
     self
   }
 
+  /// Whether a stdin redirect is configured — via [`with_stdin_file`](Self::with_stdin_file)
+  /// or [`with_stdin_content`](Self::with_stdin_content), even empty content.
+  ///
+  /// A redirect makes the subprocess's stdin a file rather than a terminal, which
+  /// `spawn_pty()` (feature `pty`) cannot honor: there, the pty *is* stdin. Callers choosing
+  /// between a pty relay and [`spawn_tty`](Self::spawn_tty) branch on this.
+  #[ inline ]
+  #[ must_use ]
+  pub fn has_stdin_redirect( &self ) -> bool
+  {
+    self.stdin_file.is_some() || self.stdin_content.is_some()
+  }
+
   /// Control whether `CLAUDECODE` is removed from the subprocess environment
   ///
   /// Default: `true` (removes `CLAUDECODE`). Set to `false` to preserve

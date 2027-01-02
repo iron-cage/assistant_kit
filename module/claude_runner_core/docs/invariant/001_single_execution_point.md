@@ -12,7 +12,7 @@
 All `Command::new("claude")` calls in the workspace must reside in `claude_runner_core`. No other crate may spawn the `claude` binary directly.
 
 The two permitted locations are:
-1. `src/command/mod.rs` — `build_command()` method, used by `execute()`, `execute_interactive()`, `spawn_piped()`, `spawn_tty()`, and `spawn_control_session()`
+1. `src/command/mod.rs` — `build_command()` method, used by `execute()`, `execute_interactive()`, `spawn_piped()`, `spawn_tty()`, `spawn_tty_stderr_piped()`, `spawn_pty()`, and `spawn_control_session()` — `spawn_pty()` hands the built command to `claude_pty_core::PtySession::spawn_command` unchanged, so a pty relay adds no second construction site
 2. `src/command/mod.rs` — `claude_version()` function, for version queries only
 
 No third location is permitted, regardless of crate, module, or justification.

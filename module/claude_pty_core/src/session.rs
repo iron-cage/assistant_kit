@@ -122,16 +122,6 @@ impl PtySession
   #[ inline ]
   pub fn spawn( config : &SessionConfig ) -> Result< Self >
   {
-    let pty = Pty::open()?;
-    pty.resize( config.win_size )?;
-
-    // Three independent descriptors: the child dup2's each onto one of its
-    // standard streams, and a single shared descriptor would make closing one
-    // close all three.
-    let slave_in = pty.open_slave()?;
-    let slave_out = pty.open_slave()?;
-    let slave_err = pty.open_slave()?;
-
     let mut cmd = Command::new( &config.program );
     cmd.args( &config.args );
     if let Some( dir ) = config.cwd.as_ref()
@@ -148,6 +138,45 @@ impl PtySession
     {
       cmd.env( key, value );
     }
+
+    Self::attach( cmd, config.win_size, config.queue_capacity )
+  }
+
+  /// Allocate a pty and spawn an already-built `cmd` attached to it, verbatim.
+  ///
+  /// Unlike [`PtySession::spawn`], nothing in `cmd`'s environment is touched —
+  /// no scrub, no `TERM` replacement. The caller owns that policy. This is the
+  /// entry point for a relay fronting the operator's *own* terminal: there the
+  /// child is the operator's foreground program rather than a contained agent,
+  /// and the terminal identity the scrub would remove describes exactly the
+  /// terminal every byte of the child's output is forwarded to.
+  ///
+  /// Only stdio and the controlling terminal are set, replacing whatever `cmd`
+  /// already had for them. The writer queue gets [`DEFAULT_QUEUE_CAPACITY`].
+  ///
+  /// # Errors
+  ///
+  /// Returns [`Error::Os`] if pty allocation fails, or [`Error::Spawn`] if the
+  /// child cannot be started.
+  #[ inline ]
+  pub fn spawn_command( cmd : Command, win_size : WinSize ) -> Result< Self >
+  {
+    Self::attach( cmd, win_size, DEFAULT_QUEUE_CAPACITY )
+  }
+
+  /// Shared tail of both spawn paths: allocate and size the pty, put `cmd`'s
+  /// stdio and controlling terminal on its slave, start it, and wire the writer.
+  fn attach( mut cmd : Command, win_size : WinSize, queue_capacity : usize ) -> Result< Self >
+  {
+    let pty = Pty::open()?;
+    pty.resize( win_size )?;
+
+    // Three independent descriptors: the child dup2's each onto one of its
+    // standard streams, and a single shared descriptor would make closing one
+    // close all three.
+    let slave_in = pty.open_slave()?;
+    let slave_out = pty.open_slave()?;
+    let slave_err = pty.open_slave()?;
 
     cmd.stdin( Stdio::from( slave_in ) );
     cmd.stdout( Stdio::from( slave_out ) );
@@ -173,7 +202,7 @@ impl PtySession
       slave_path : pty.slave_path().to_string(),
       pty : Some( pty ),
       child,
-      writer : WriterHandle::spawn( write_end, config.queue_capacity ),
+      writer : WriterHandle::spawn( write_end, queue_capacity ),
       reader : Some( read_end ),
     })
   }

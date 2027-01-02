@@ -35,9 +35,12 @@
 //! | sess22 | `resize` after `shutdown` | `Error::SessionClosed` |
 //! | sess23 | `slave_path` and a second `shutdown` afterwards | Path survives; status repeats |
 //! | sess24 | The child's open descriptors | Only the slave — no `/dev/ptmx` |
+//! | sess25 | `spawn_command` environment | Exactly the command's own — no scrub, no `TERM` |
+//! | sess26 | `spawn_command` over caller-set stdio | Output still reaches the master; `tty` is the slave |
 
 use core::time::Duration;
 use std::io::Read;
+use std::process::{ Command, Stdio };
 use std::time::Instant;
 
 use claude_pty_core::{ PtySession, SessionConfig, WinSize };
@@ -573,4 +576,58 @@ fn sess23_slave_path_survives_shutdown_and_shutdown_repeats()
 
   assert_eq!( session.slave_path(), before, "slave path changed across shutdown" );
   assert_eq!( first, second, "repeated shutdown reported {second:?} after {first:?}" );
+}
+
+/// sess25: `spawn_command` hands the child exactly the command's environment.
+///
+/// The contrast with sess07–sess09 is the point: `spawn` would force `TERM` to
+/// `CHILD_TERM`, and a `CLAUDE_`-prefixed or terminal-identity name is only ever
+/// present there because a caller deliberately reinstated it. A caller fronting
+/// its own terminal builds the environment itself, so the library must not
+/// second-guess any of it — including the absence of `TERM`.
+#[ test ]
+fn sess25_spawn_command_keeps_the_environment_verbatim()
+{
+  let mut cmd = Command::new( "sh" );
+  cmd.arg( "-c" )
+    .arg( "printf 'MARKER=[%s] COLORTERM=[%s] TERM=[%s]\\n' \"${CLAUDE_PTY_CORE_TEST_MARKER:-}\" \"${COLORTERM:-}\" \"${TERM:-}\"" )
+    .env_clear()
+    .env( "PATH", std::env::var_os( "PATH" ).unwrap_or_default() )
+    .env( "CLAUDE_PTY_CORE_TEST_MARKER", "kept" )
+    .env( "COLORTERM", "truecolor" );
+
+  let mut session = PtySession::spawn_command( cmd, WinSize::default() ).expect( "spawn_command failed" );
+  let mut reader = session.take_reader().expect( "reader already taken" );
+  let out = read_to_eof( &mut reader );
+  session.shutdown().expect( "shutdown failed" );
+
+  assert!(
+    out.contains( "MARKER=[kept] COLORTERM=[truecolor] TERM=[]" ),
+    "spawn_command altered the command's environment: {out:?}",
+  );
+}
+
+/// sess26: `spawn_command` replaces caller-set stdio with the pty slave.
+///
+/// A command arriving with `stdout` already pointed at `/dev/null` must still
+/// print through the master, and `tty` must name the session's own slave — the
+/// controlling-terminal guarantee of sess02, reached through the other entry
+/// point. Both halves together show the caller's stdio choice cannot leak past
+/// the attach.
+#[ test ]
+fn sess26_spawn_command_puts_the_slave_on_every_stream()
+{
+  let mut cmd = Command::new( "tty" );
+  cmd.stdout( Stdio::null() );
+
+  let mut session = PtySession::spawn_command( cmd, WinSize::default() ).expect( "spawn_command failed" );
+  let expected = session.slave_path().to_string();
+  let mut reader = session.take_reader().expect( "reader already taken" );
+  let out = read_to_eof( &mut reader );
+  session.shutdown().expect( "shutdown failed" );
+
+  assert!(
+    out.contains( &expected ),
+    "child's tty output {out:?} does not name its slave {expected:?} — caller stdio leaked past spawn_command",
+  );
 }

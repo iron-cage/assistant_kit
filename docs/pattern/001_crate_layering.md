@@ -86,7 +86,7 @@ Layer 0: claude_core                                                  (zero work
 - `claude_journal` — append-only event journal library; zero workspace deps; wrapped by Layer 2's `claude_journal_viewer`
 - `svg_chart` — SVG line/bar chart renderer wrapping `plotters`; zero workspace deps; wrapped by Layer 1's `claude_journal_charts`
 - `json_redact` — domain-agnostic sensitive-value redaction; zero workspace deps; consumed by Layer 2's `claude_profile`
-- `claude_pty_core` — pseudo-terminal session mechanics; zero workspace deps; consumed by Layer 1's `claude_daemon_core` and Layer 2's `claude_runner`
+- `claude_pty_core` — pseudo-terminal session mechanics; zero workspace deps; consumed by Layer 1's `claude_daemon_core` and `claude_runner_core` (feature `pty`), and Layer 2's `claude_runner`
 - `claude_terminal_core` — interprets a terminal output stream as readable plain text; zero workspace deps; consumed by Layer 2's `claude_runner`. Note it is *not* consumed by `claude_daemon_core`, which hosts the terminals: rendering their bytes needs neither a daemon nor a pty, so the daemon has no reason to depend on it
 
 ### Layer 0 By Dependency Shape

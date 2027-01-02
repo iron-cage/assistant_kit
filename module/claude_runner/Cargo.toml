@@ -52,6 +52,7 @@ enabled = [
   "dep:claude_runner_core",
   "claude_runner_core/enabled",
   "claude_runner_core/ps_table",
+  "claude_runner_core/pty",
   "claude_core/enabled",
   "dep:claude_storage_core",
   "dep:claude_context_report_core",
