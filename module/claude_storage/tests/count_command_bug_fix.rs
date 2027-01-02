@@ -27,6 +27,7 @@
 //! Note: truncated JSONL does NOT trigger this — `count_entries()` uses byte-level search
 //! and succeeds on partial lines. Only true IO errors (permission denied, unreadable file)
 //! cause `count_entries()` to return `Err`.
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -349,7 +350,7 @@ fn test_count_explicit_target_projects()
   );
 }
 
-/// Test `.storage.count ```target::entries``` ```session::existing```-id` succeeds
+/// Test `.storage.count target::entries session::existing-id` succeeds
 ///
 /// Verifies that providing a valid `session` filter with `target::entries`
 /// counts only entries in that specific session.
@@ -387,7 +388,7 @@ fn test_count_entries_with_session_filter()
   );
 }
 
-/// Test `.storage.count ```target::entries``` session::` (empty) fails — framework parse error
+/// Test `.storage.count target::entries session::` (empty) fails — framework parse error
 ///
 /// The framework rejects `session::` (empty String parameter value) with a
 /// parse error before the command reaches application code.
@@ -418,7 +419,7 @@ fn test_count_entries_session_empty()
   );
 }
 
-/// Test `.storage.count ```target::entrie```s` with partial UUID session ID (issue-019)
+/// Test `.storage.count target::entries` with partial UUID session ID (issue-019)
 ///
 /// ## Root Cause
 ///
@@ -426,7 +427,7 @@ fn test_count_entries_session_empty()
 /// to locate the session, while `.show` and `.export` use prefix matching
 /// (`s.id() == sid || s.id().starts_with(sid)`). A user who copies the first 8
 /// characters of a UUID from `.list` output can count entries with `.show` and
-/// `.export` but not with `.count ```target::entrie```s`, making the UX inconsistent.
+/// `.export` but not with `.count target::entries`, making the UX inconsistent.
 ///
 /// ## Why Not Caught
 ///
@@ -493,7 +494,7 @@ fn test_count_entries_partial_uuid_match()
   );
 }
 
-/// Test `.storage.count ```target::invali```d` exits 1 (argument error)
+/// Test `.storage.count target::invalid` exits 1 (argument error)
 ///
 /// ## Purpose
 ///

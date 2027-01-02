@@ -1,5 +1,7 @@
 # Parameter :: `session::`
 
+<!-- BUG-657 — EC-5 gives `session::""`, which reaches the filter -->
+
 Edge case tests for the `session::` parameter (filter, not `session_id::`). Tests validate substring matching on `.project.list` and session scoping on `.storage.count`.
 
 **Source:** [param/13_session.md](../../../../docs/cli/param/13_session.md) | [type/08_session_filter.md](../../../../docs/cli/type/08_session_filter.md)
@@ -78,9 +80,9 @@ Edge case tests for the `session::` parameter (filter, not `session_id::`). Test
 ### EC-5: Empty value rejected
 
 - **Commands:** `.project.list`
-- **Given:** clean environment
-- **When:** `clg .project.list session::`
-- **Then:** Parse error: expected a value for named argument `session`.; + error mentions `session`
+- **Given:** two sessions in the cwd's project
+- **When:** `clg .project.list detail::sessions scope::global 'session::""'`
+- **Then:** error message `session filter must be non-empty`, never a list of every session; a bare `session::` is a parse error instead
 - **Exit:** 1
 - **Source:** [param/13_session.md](../../../../docs/cli/param/13_session.md)
 

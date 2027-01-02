@@ -1,8 +1,13 @@
 //! `.storage.show` command — storage statistics overview.
+// BUG-658 — a blank `path::` is rejected, not taken for a storage root
+// BUG-660 — a missing default storage root exits 2, as a missing `path::` does
+// BUG-662 — how a missing storage path gets its exit code 2
+// BUG-665 — a storage read error exits 2, given by `storage_error` from its cause
 
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
 use claude_storage_core::Storage;
-use super::storage::{ create_storage, resolve_path_parameter };
+use super::storage::{ create_storage, resolve_path_parameter, storage_error, storage_path_param };
+use super::exit_code::exit_2_error;
 
 /// Show storage status and statistics
 ///
@@ -11,8 +16,8 @@ use super::storage::{ create_storage, resolve_path_parameter };
 ///
 /// # Errors
 ///
-/// Returns error if path resolution fails, storage creation fails, or
-/// statistics retrieval fails.
+/// Returns error if path resolution fails, storage creation fails, the
+/// storage root does not exist, or statistics retrieval fails.
 // Sequential handler — path resolution, existence gate, statistics aggregation, then report
 // assembly; each stage consumes the previous stage's locals.
 #[ allow( clippy::too_many_lines ) ]
@@ -24,7 +29,7 @@ pub fn status_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   -> core::result::Result< OutputData, ErrorData >
 {
   let show_tokens = cmd.get_boolean( "show_tokens" ).unwrap_or( false );
-  let custom_path = cmd.get_string( "path" );
+  let custom_path = storage_path_param( &cmd, "path" )?;
 
   // Fix(issue-014): Resolve path parameter before using
   //
@@ -40,16 +45,6 @@ pub fn status_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
     )
     .transpose()?;
 
-  // Exit code 2 when the storage root path does not exist (not found = usage error, not command error)
-  if let Some( ref path ) = resolved_path
-  {
-    if !std::path::Path::new( path ).exists()
-    {
-      eprintln!( "Storage root does not exist: {path}" );
-      std::process::exit( 2 );
-    }
-  }
-
   // Create storage instance
   let storage = if let Some( path ) = resolved_path
   {
@@ -59,6 +54,17 @@ pub fn status_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   {
     create_storage()?
   };
+
+  // Exit code 2 when the storage root does not exist (not found = usage error, not command error).
+  // Fix(BUG-660)
+  // Root cause: only a `path::` root was checked; a missing default root read as
+  // an empty storage and exited 0, where the Algorithm's step 1 and INT-7 give 2.
+  // Pitfall: the default root and `path::` are two ways to name one root; a
+  // check on the parameter alone misses the root every bare call reads.
+  if !storage.root().exists()
+  {
+    return Err( exit_2_error( format!( "Storage root does not exist: {}", storage.root().display() ) ) );
+  }
 
   // Fix(issue-015): Use fast stats (filesystem-only) by default; full
   // JSONL-parsing stats only when show_tokens::1 is explicitly requested.
@@ -75,7 +81,7 @@ pub fn status_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
     // Full path: parses all JSONL files for entry counts and token usage.
     // Slow for large storage (minutes for thousands of sessions) but gives complete stats.
     let stats = storage.global_stats()
-      .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to get statistics: {e}" ) ) )?;
+      .map_err( | e | storage_error( format!( "Failed to get statistics: {e}" ), &e ) )?;
 
     // Detailed: include entry breakdown and token usage (show_tokens::1)
     format!
@@ -109,7 +115,7 @@ pub fn status_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   {
     // Fast path: filesystem listing only — no JSONL parsing, completes in < 1 second
     let stats = storage.global_stats_fast()
-      .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to get statistics: {e}" ) ) )?;
+      .map_err( | e | storage_error( format!( "Failed to get statistics: {e}" ), &e ) )?;
 
     // Standard: storage + project + session overview (no entry count — fast path)
     format!

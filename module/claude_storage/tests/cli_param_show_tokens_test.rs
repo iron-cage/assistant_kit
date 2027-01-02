@@ -12,6 +12,7 @@
 //! - EC-4: Omitted uses default of 0
 //! - EC-5: `show_tokens::1` in `.storage.show` → triggers full JSONL parse
 //! - EC-6: `show_tokens::1` in `.session.show` → appends token usage to output
+// BUG-668 — EC-3: a non-boolean fails with unilang's message, exit 1
 
 mod common;
 
@@ -111,30 +112,30 @@ fn ec_2_show_tokens_1_in_show()
 /// Validates that `show_tokens::abc` is rejected (not a valid boolean).
 ///
 /// ## Coverage
-/// Exit non-zero; error message about boolean expected.
+/// Exit 1; stderr is unilang's Boolean coercion error, naming `show_tokens`.
 ///
 /// ## Validation Strategy
-/// Run `.storage.show show_tokens::abc`. Assert exit non-zero and error in stderr.
+/// Run `.storage.show show_tokens::abc` on an empty storage root, so a value let
+/// through reads no real storage. Assert exit 1 and the whole message.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/23_show_tokens.md` — EC-3
 #[ test ]
 fn ec_3_show_tokens_non_boolean_rejected()
 {
-  let storage = TempDir::new().unwrap();
-
+  let root = TempDir::new().unwrap();
   let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", storage.path() )
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .arg( ".storage.show" )
     .arg( "show_tokens::abc" )
     .output()
     .unwrap();
 
-  assert_ne!(
-    out.status.code().unwrap_or( -1 ),
-    0,
-    "EC-3: show_tokens::abc should be rejected; stderr: {}",
-    common::stderr( &out )
+  common::assert_exit( &out, 1 );
+  assert_eq!(
+    common::stderr( &out ).trim_end(),
+    "Argument Error: Cannot coerce value for argument 'show_tokens' to Boolean. Invalid boolean value",
+    "EC-3: the rejection must be unilang's Boolean coercion error"
   );
 }
 

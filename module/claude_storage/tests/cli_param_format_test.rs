@@ -13,6 +13,7 @@
 //! - EC-5: Invalid value "html" rejected with error
 //! - EC-6: Invalid value "pdf" rejected with error
 //! - EC-7: Omitted defaults to "markdown"
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -29,7 +30,7 @@ use tempfile::TempDir;
 /// Exit 0; output file exists with markdown content (headings).
 ///
 /// ## Validation Strategy
-/// Create session. Run `.session.export ``format::markdown`` ``output::``...`. Assert exit 0
+/// Create session. Run `.session.export format::markdown output::...`. Assert exit 0
 /// and output file exists.
 ///
 /// ## Related Requirements
@@ -69,7 +70,7 @@ fn ec_1_format_markdown_accepted()
 /// Exit 0; output file contains valid JSON array.
 ///
 /// ## Validation Strategy
-/// Create session. Run `.session.export ``format::json`` ``output::``...`. Assert exit 0
+/// Create session. Run `.session.export format::json output::...`. Assert exit 0
 /// and output file exists and starts with `[`.
 ///
 /// ## Related Requirements
@@ -114,7 +115,7 @@ fn ec_2_format_json_accepted()
 /// Exit 0; output file exists with plain text content.
 ///
 /// ## Validation Strategy
-/// Create session. Run `.session.export ``format::text`` ``output::``...`. Assert exit 0
+/// Create session. Run `.session.export format::text output::...`. Assert exit 0
 /// and output file exists.
 ///
 /// ## Related Requirements
@@ -154,7 +155,7 @@ fn ec_3_format_text_accepted()
 /// Exit 0; output file produced (identical to `format::markdown`).
 ///
 /// ## Validation Strategy
-/// Create session. Run `.session.export ``format::MARKDOWN`` ``output::``...`. Assert exit 0.
+/// Create session. Run `.session.export format::MARKDOWN output::...`. Assert exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/05_format.md` — EC-4
@@ -193,7 +194,7 @@ fn ec_4_format_uppercase_accepted()
 /// Exit 1; error message contains "format must be markdown|json|text, got html".
 ///
 /// ## Validation Strategy
-/// Run `.session.export ``format::html`` ``output::``...`. Assert exit 1 and error text.
+/// Run `.session.export format::html output::...`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/05_format.md` — EC-5
@@ -225,7 +226,7 @@ fn ec_5_format_html_rejected()
 /// Exit 1; error message contains "format must be markdown|json|text, got pdf".
 ///
 /// ## Validation Strategy
-/// Run `.session.export ``format::pdf`` ``output::``...`. Assert exit 1 and error text.
+/// Run `.session.export format::pdf output::...`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/05_format.md` — EC-6
@@ -257,7 +258,7 @@ fn ec_6_format_pdf_rejected()
 /// Exit 0; output file contains markdown content (same as `format::markdown`).
 ///
 /// ## Validation Strategy
-/// Create session. Run `.session.export ``output::``...` with no format. Assert exit 0
+/// Create session. Run `.session.export output::...` with no format. Assert exit 0
 /// and output file exists.
 ///
 /// ## Related Requirements

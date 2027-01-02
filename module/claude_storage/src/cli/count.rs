@@ -1,8 +1,16 @@
 //! `.storage.count` command — count entries, sessions, or projects.
+// BUG-657 — a blank `session::` is rejected, not counted
+// BUG-658 — a blank `project::` or `path::` is rejected, not counted as nothing
+// BUG-665 — a storage read error exits 2, given by `storage_error` from its cause
+// BUG-667 — `target::` is matched in any case, with the documented message
 
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
 use claude_storage_core::Storage;
-use super::storage::{ create_storage, load_project_for_param, resolve_path_parameter, find_session_mut };
+use super::storage::
+{
+  create_storage, load_project_for_param, resolve_path_parameter, find_session_mut, session_id_param,
+  project_id_param, storage_error, storage_path_param,
+};
 use super::projects::{ build_families, group_into_conversations };
 use super::scope::{ validate_scope, resolve_scoped_projects };
 
@@ -33,9 +41,9 @@ pub fn count_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   // Pitfall: Related commands should have consistent default behaviors. If .show is
   // context-aware (uses CWD), .count should be too. Don't make one global and one local.
   let target = cmd.get_string( "target" );
-  let project_id = cmd.get_string( "project" );
-  let session_id = cmd.get_string( "session" );
-  let custom_path = cmd.get_string( "path" );
+  let project_id = project_id_param( &cmd )?;
+  let session_id = session_id_param( &cmd, "session" )?;
+  let custom_path = storage_path_param( &cmd, "path" )?;
 
   // Create storage instance, respecting explicit path:: parameter
   let storage = if let Some( path ) = custom_path
@@ -57,7 +65,7 @@ pub fn count_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
     {
       // Count all entries across all sessions in the project
       let sessions = project.all_sessions()
-        .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to list sessions: {e}" ) ) )?;
+        .map_err( | e | storage_error( format!( "Failed to list sessions: {e}" ), &e ) )?;
 
       let mut total_entries = 0usize;
       for session in &sessions
@@ -89,8 +97,15 @@ pub fn count_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   }
 
   // Explicit target specified, or project without target (counts sessions in project)
-  let target : &str = target.unwrap_or( "projects" );
-  let count = match target
+  //
+  // Fix(BUG-667): the value is matched in any case, and a bad one fails with the
+  //   message the `target::` docs give.
+  // Root cause: the match compared the value as given, so `SESSIONS` fell to the
+  //   error arm, whose `Invalid target: …` no doc gives.
+  // Pitfall: a test written to the binary pins its bug: EC-4, named `…_accepted`,
+  //   asserted the rejection.
+  let target = target.unwrap_or( "projects" );
+  let count = match target.to_lowercase().as_str()
   {
     "projects" =>
     {
@@ -103,7 +118,7 @@ pub fn count_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
       if scope == "global"
       {
         storage.count_projects()
-          .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to count projects: {e}" ) ) )?
+          .map_err( | e | storage_error( format!( "Failed to count projects: {e}" ), &e ) )?
       }
       else
       {
@@ -125,7 +140,7 @@ pub fn count_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
         let project = load_project_for_param( &storage, proj_id )?;
 
         project.count_sessions()
-          .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to count sessions: {e}" ) ) )?
+          .map_err( | e | storage_error( format!( "Failed to count sessions: {e}" ), &e ) )?
       }
       else
       {
@@ -141,7 +156,7 @@ pub fn count_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
         let projects = if scope == "global"
         {
           storage.list_projects()
-            .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to list projects: {e}" ) ) )?
+            .map_err( | e | storage_error( format!( "Failed to list projects: {e}" ), &e ) )?
         }
         else
         {
@@ -177,7 +192,7 @@ pub fn count_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
       let project = load_project_for_param( &storage, proj_id )?;
 
       let mut sessions = project.all_sessions()
-        .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to list sessions: {e}" ) ) )?;
+        .map_err( | e | storage_error( format!( "Failed to list sessions: {e}" ), &e ) )?;
 
       if let Some( sess_id ) = session_id
       {
@@ -195,7 +210,7 @@ pub fn count_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
         let session = find_session_mut( &mut sessions, sess_id )?;
 
         session.count_entries()
-          .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to count entries: {e}" ) ) )?
+          .map_err( | e | storage_error( format!( "Failed to count entries: {e}" ), &e ) )?
       }
       else
       {
@@ -221,7 +236,7 @@ pub fn count_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
         ) )?;
       let project = load_project_for_param( &storage, proj_id )?;
       let sessions = project.all_sessions()
-        .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to load sessions: {e}" ) ) )?;
+        .map_err( | e | storage_error( format!( "Failed to load sessions: {e}" ), &e ) )?;
       let families = build_families( sessions );
       let conversations = group_into_conversations( families );
       conversations.len()
@@ -235,7 +250,11 @@ pub fn count_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
     // validate enumerated parameters explicitly against allowed values.
     _ =>
     {
-      return Err( ErrorData::new( ErrorCode::InternalError, format!( "Invalid target: {target}" ) ) );
+      return Err( ErrorData::new
+      (
+        ErrorCode::InternalError,
+        format!( "target must be projects|sessions|entries|conversations, got {target}" ),
+      ));
     }
   };
 

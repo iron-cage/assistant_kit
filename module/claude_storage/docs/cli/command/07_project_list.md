@@ -1,5 +1,8 @@
 # Command :: 7. `.project.list`
 
+<!-- BUG-666 — the scan skips, with a warning, a project or session it can't read -->
+<!-- BUG-668 — Output Control's excluded params gain `show_results::` -->
+
 ### Scope
 
 - **Purpose**: Specify the `.project.list` CLI command.
@@ -63,7 +66,7 @@ claude_storage .project.list project::PROJECT ids::1 count::1
 1. Early dispatch — if `ids::1`: require `project::`, load project, build session families, group into conversations, output conversation IDs (or bare count when `count::1`); ported from `.list`'s former `type::conversation` path, plus the one filter that has to be re-applied here because this branch answers before step 6 ever runs — `live::` as a predicate on the named project, probed only when set (→ [`../param/44_live.md`](../param/44_live.md) § With `ids::1`)
 2. Parse scope, filters, and resolve base path — validate `scope::`, `type::`, `min_entries::` non-negative, `limit::` non-negative, `since_days::` non-negative; encode base path for scope comparison
 3. Filter projects by scope predicate — `local`: exact match + topic variants; `relevant`: ancestor chain (component-wise); `under`: subtree (component-wise); `around`: union of under + relevant; `global`: all projects — then narrow by `type::` naming scheme (`uuid`/`path`/`all`) and `filter::` path substring
-4. Collect sessions per matching project — apply session filter (agent, min_entries, session ID substring), then the `since_days::` mtime window (cutoff `now - max(N,1) × 24h`; unreadable mtime = excluded); group by decoded display path (filesystem-guided decode resolves `_` vs `/` ambiguity)
+4. Collect sessions per matching project, skipping with a warning one whose sessions can't be listed — apply session filter (agent, min_entries, session ID substring), then the `since_days::` mtime window (cutoff `now - max(N,1) × 24h`; unreadable mtime = excluded); group by decoded display path (filesystem-guided decode resolves `_` vs `/` ambiguity)
 5. Sort and aggregate — sessions by mtime descending within each project; projects by most-recent session mtime descending; exclude zero-byte placeholder sessions
 6. Format output per `detail::` — `detail::projects` (default): terse overview, one row per project under a totals summary line, laid out as a flat recency table or (`show_tree::1`) a directory tree; `detail::sessions`: family display (agents grouped under root sessions with `[N agents: breakdown]` brackets) or tree display (`show_tree::1`: `├─`/`└─` connectors); with `show_topic::1`, append each session's first user message (flattened, max 90 chars); apply `limit::` cap with `... and N more` hint
 
@@ -263,7 +266,7 @@ e5f6a7b8-1234-5678-90ab-cdef12345678
 
 | # | Group | Membership | Excluded Params |
 |---|-------|------------|-----------------|
-| 1 | [Output Control](../param_group/01_output_control.md) | Partial | `show_stat::`, `show_tokens::` |
+| 1 | [Output Control](../param_group/01_output_control.md) | Partial | `show_stat::`, `show_tokens::`, `show_results::` |
 | 2 | [Project Scope](../param_group/02_project_scope.md) | Partial | `path::` (this command's `path::` is the Scope Configuration anchor role, not the Project Scope group's `project::`-pairing role) |
 | 4 | [Session Filter](../param_group/04_session_filter.md) | Full | — |
 | 5 | [Scope Configuration](../param_group/05_scope_configuration.md) | Full | — |

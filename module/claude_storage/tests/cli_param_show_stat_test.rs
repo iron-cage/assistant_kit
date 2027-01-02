@@ -12,6 +12,7 @@
 //! - EC-4: Omitted uses default of 0
 //! - EC-5: No effect in metadata mode (`show_metadata::1`)
 //! - EC-6: Combined with `show_tokens::1`
+// BUG-668 — EC-3: a non-boolean fails with unilang's message, exit 1
 
 mod common;
 
@@ -138,36 +139,31 @@ fn ec_2_show_stat_1_no_op_no_footer()
 /// Validates that `show_stat::abc` is rejected (not a valid boolean).
 ///
 /// ## Coverage
-/// Exit non-zero; error message about boolean expected.
+/// Exit 1; stderr is unilang's Boolean coercion error, naming `show_stat`.
 ///
 /// ## Validation Strategy
-/// Run `.session.show session_id::any show_stat::abc`. Assert exit non-zero and
-/// the boolean-coercion error in stderr — `show_stat::` belongs to
-/// `.session.show`, so the error must be about the value, not an unknown
-/// parameter.
+/// Run `.session.show session_id::any show_stat::abc` on an empty storage root, so a value let
+/// through reads no real storage. Assert exit 1 and the whole message.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/19_show_stat.md` — EC-3
 #[ test ]
 fn ec_3_show_stat_non_boolean_rejected()
 {
+  let root = TempDir::new().unwrap();
   let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .arg( ".session.show" )
     .arg( "session_id::any" )
     .arg( "show_stat::abc" )
     .output()
     .unwrap();
 
-  assert_ne!(
-    out.status.code().unwrap_or( -1 ),
-    0,
-    "EC-3: show_stat::abc should be rejected; stderr: {}",
-    common::stderr( &out )
-  );
-  assert!(
-    common::stderr( &out ).contains( "Cannot coerce value for argument 'show_stat' to Boolean" ),
-    "EC-3: rejection must be the boolean-coercion error; stderr: {}",
-    common::stderr( &out )
+  common::assert_exit( &out, 1 );
+  assert_eq!(
+    common::stderr( &out ).trim_end(),
+    "Argument Error: Cannot coerce value for argument 'show_stat' to Boolean. Invalid boolean value",
+    "EC-3: the rejection must be unilang's Boolean coercion error"
   );
 }
 

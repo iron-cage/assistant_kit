@@ -1,5 +1,11 @@
 # Parameter :: 17. `topic::`
 
+<!-- BUG-649 — in `.session.tail`, `topic::` and `session_id::` exclude each other -->
+<!-- BUG-654 — a topic names exactly one session, `-{topic}`, never a session it prefixes -->
+<!-- BUG-656 — `.session.tail` checks the value like the other five commands -->
+<!-- BUG-659 — the empty-topic example is `'topic::""'`; a bare `topic::` is the parser's error -->
+<!-- BUG-661 — the message when `.session.tail` finds no session for the topic -->
+
 ### Scope
 
 - **Purpose**: Specify the `topic::` CLI parameter.
@@ -19,6 +25,8 @@ Session topic name appended as a `-{name}` suffix to the base directory path.
 - Do NOT include a leading `-` in the value — it is added automatically
 - Error on empty: `"topic must be non-empty"`
 - Error on slash: `"topic must not contain path separators"`
+- Error when `.session.tail` finds no session for it: `"Session not found for topic: {value}"`
+- Error when `.session.tail` is given `session_id::` too: `"session_id:: and topic:: both name a session; give only one"`
 
 **Default:** unset (no suffix applied) for `.project.locate`, `.project.exists`; `default_topic` for `.session_dir.locate`, `.session_dir.ensure`; unset (falls back to the most recently modified non-agent session — BUG-488) for `.session.tail`; unset (selector — `latest` behavior applies instead) for `.session.locate`
 
@@ -36,7 +44,7 @@ topic::work             # → appended as /-work
 topic::commit           # → appended as /-commit
 
 # Invalid values
-topic::                 # "topic must be non-empty"
+'topic::""'             # "topic must be non-empty"; a bare topic:: is a parse error
 topic::my/topic         # "topic must not contain path separators"
 topic::-default_topic   # (legal — creates /-default_topic... but convention is without leading -)
 ```

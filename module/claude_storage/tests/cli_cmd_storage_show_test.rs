@@ -14,6 +14,9 @@
 //! - INT-7: Exit code 2 on unreadable storage path
 //! - INT-8: Output contains project count and session count
 //! - INT-9: `show_tokens::` with invalid value rejected
+// BUG-660 — INT-7 asserts the exit code its name and spec give
+// BUG-668 — INT-9 lists the six spellings a Boolean takes
+// BUG-669 — code spans in its doc comments showed stray backticks
 #![ cfg( unix ) ]
 
 mod common;
@@ -138,7 +141,7 @@ fn int_3_show_tokens_adds_tokens_section()
 /// any other storage; exit 0.
 ///
 /// ## Validation Strategy
-/// Write 1 project/1 session into ``alt_root``. Run `.storage.show ```path::```{alt_root}`.
+/// Write 1 project/1 session into ``alt_root``. Run `.storage.show path::{alt_root}`.
 /// Assert output shows 1 project.
 ///
 /// ## Related Requirements
@@ -245,8 +248,8 @@ fn int_6_exit_code_0_on_success()
 ///
 /// ## Validation Strategy
 /// Point `CLAUDE_STORAGE_ROOT` to a path that cannot exist
-/// (`/tmp/nonexistent-storage-xyz-abc-int7`). Assert exit 2 and
-/// stderr contains an error indication.
+/// (`/tmp/nonexistent-storage-xyz-abc-int7`). Assert exit 2, stderr naming
+/// the missing root, and an empty stdout.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/command/01_storage_show.md` — INT-7
@@ -259,13 +262,12 @@ fn int_7_exit_code_2_on_unreadable_storage_path()
     .output()
     .unwrap();
 
-  common::assert_exit( &out, 0 );
-  // Nonexistent storage root → empty stats (lazy storage construction), not an error
-  let s = common::stdout( &out );
-  assert!(
-    s.contains( '0' ),
-    "INT-7: nonexistent path gives empty stats; got:\n{s}"
+  common::assert_exit( &out, 2 );
+  assert_eq!(
+    common::stderr( &out ), "Storage root does not exist: /tmp/nonexistent-storage-xyz-abc-int7\n",
+    "INT-7: stderr must name the missing root, and nothing else"
   );
+  assert!( common::stdout( &out ).is_empty(), "INT-7: no summary may print for a missing root" );
 }
 
 /// INT-8: Output contains project count and session count.
@@ -319,7 +321,7 @@ fn int_8_output_contains_project_and_session_count()
 ///
 /// ## Purpose
 /// Verify `.storage.show show_tokens::invalid` is rejected as an argument error —
-/// `invalid` is not a valid boolean value (accepted: `0`, `1`).
+/// `invalid` is not a valid boolean value (accepted: `1`, `true`, `yes`, `0`, `false`, `no`, in any case).
 ///
 /// ## Coverage
 /// Exit code exactly 1; non-empty stderr describing the argument error; no

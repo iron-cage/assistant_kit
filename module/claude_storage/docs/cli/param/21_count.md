@@ -1,5 +1,7 @@
 # Parameter :: 21. `count::`
 
+<!-- BUG-668 — a Boolean takes `1`/`true`/`yes` and `0`/`false`/`no`, in any case -->
+
 ### Scope
 
 - **Purpose**: Specify the `count::` CLI parameter.
@@ -11,9 +13,10 @@ Boolean mode flag for `.project.list` that suppresses the full listing and outpu
 
 **Type:** Boolean
 
-**Fundamental Type:** Boolean (`0`/`1`, `true`/`false`)
+**Fundamental Type:** Boolean
 
 **Constraints:**
+- Valid values: `1`, `true` or `yes` turn it on; `0`, `false` or `no` turn it off, in any case; anything else is an argument error (exit 1)
 - Only meaningful with `ids::1`
 - When `1`: outputs bare integer count + newline, no other output
 - When `0` (default): outputs full listing
@@ -39,7 +42,7 @@ count::0    # Output full listing
 ### Referenced Type
 | Type | Kind | Fundamental | Key Constraint |
 |------|------|-------------|----------------|
-| Boolean | Base type | Boolean flag | `0` (full listing) or `1` (count only) |
+| Boolean | Base type | Boolean flag | `1`, `true`, `yes` count only; `0`, `false`, `no` full listing |
 
 ### Referenced Commands
 | # | Command | Default | Notes |

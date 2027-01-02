@@ -1,5 +1,7 @@
 # Dictionary
 
+<!-- BUG-668 — a Boolean takes `1`/`true`/`yes` and `0`/`false`/`no`, in any case -->
+
 ### Scope
 
 - **Purpose**: Define terms used in `claude_storage` CLI documentation.
@@ -165,4 +167,4 @@ The root directory where Claude Code stores all data. Default: `~/.claude/`. Can
 
 ### Output Toggle
 
-A boolean parameter (0 or 1) enabling an optional output section. The CLI uses per-block toggles: `show_stat::` for statistics footer in `.session.show`, `show_tokens::` for token usage in `.session.show`/`.storage.show`, `show_tree::` for agent tree display in `.project.list`. See [Output Control group](param_group/01_output_control.md).
+A Boolean parameter (`1`, `true` or `yes` on; `0`, `false` or `no` off) enabling an optional output section. The CLI uses per-block toggles: `show_stat::` for statistics footer in `.session.show`, `show_tokens::` for token usage in `.session.show`/`.storage.show`, `show_tree::` for agent tree display in `.project.list`. See [Output Control group](param_group/01_output_control.md).

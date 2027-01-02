@@ -1,5 +1,7 @@
 # Command :: 13. `.usage.list`
 
+<!-- BUG-666 — the scan skips, with a warning, a project or session it can't read -->
+
 ### Scope
 
 - **Purpose**: Specify the `.usage.list` CLI command.
@@ -51,7 +53,7 @@ claude_storage .usage.list scope::global limit::20
 2. Resolve candidate projects — `local`: the single `path::`-resolved project (cwd's project when `path::` omitted), the same resolution `.storage.count`/`.project.show` already use; `global`: every project from `storage.list_projects()`, no filtering; `under`/`relevant`/`around`: Stage 1 — compare **encoded** project directory names against `encode_path(path::)` (never decoded names, which are lossy — see [`../../invariant/001_path_encoding.md`](../../invariant/001_path_encoding.md)): `under` keeps names prefixed by the encoded anchor, `relevant` keeps names that are a prefix of the encoded anchor, `around` keeps the union — zero file opens, filesystem listing only
 3. Confirm candidates — for `under`/`relevant`/`around` only: open each Stage 1 candidate's session file(s) and read the first line to get the real `Entry.cwd`; confirm the relationship via component-wise path comparison (not string prefix, which mismatches at path-segment boundaries, e.g. `/a/b-c` vs `/a/b`); apply `depth::` by counting path components between `path::` and the confirmed `cwd`, dropping candidates beyond it (`depth::0` = unbounded)
 4. Exclude agent sessions — drop sessions with `is_agent_session == true` from every scope, matching the main/agent distinction [`.session.tail`](../command/12_session_tail.md) and [`.project.list`](../command/07_project_list.md) already apply
-5. Compute per-session stats — for each remaining session, the same aggregation `Session::stats()` already performs: Turns = `assistant_entries`, In/Out = `total_input_tokens`/`total_output_tokens`, Cache = `total_cache_read_tokens`, Dur = `last_timestamp − first_timestamp`, Dir = `cwd` (new `SessionStats` field — see Notes), Command = the first non-sidechain user entry's text, or `<command-name>` when it was a slash command
+5. Compute per-session stats — a project whose sessions can't be listed, or a session that can't be read, is skipped with a warning; for each remaining session, the same aggregation `Session::stats()` already performs: Turns = `assistant_entries`, In/Out = `total_input_tokens`/`total_output_tokens`, Cache = `total_cache_read_tokens`, Dur = `last_timestamp − first_timestamp`, Dir = `cwd` (new `SessionStats` field — see Notes), Command = the first non-sidechain user entry's text, or `<command-name>` when it was a slash command
 6. Sort and render — sort by session mtime descending (most recent first); apply `limit::` cap (`0` = unlimited); render a fixed-width table, `Dir` last and untruncated since it is the one unbounded-width column
 
 **Examples:**

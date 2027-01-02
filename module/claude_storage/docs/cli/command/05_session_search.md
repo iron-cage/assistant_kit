@@ -1,5 +1,7 @@
 # Command :: 5. `.session.search`
 
+<!-- BUG-666 — the scan skips, with a warning, a project or session it can't read -->
+
 ### Scope
 
 - **Purpose**: Specify the `.session.search` CLI command.
@@ -41,7 +43,7 @@ claude_storage .session.search query::QUERY [case_sensitive::1] [entry_type::use
 **Algorithm (4 steps):**
 1. Validate `query::` — reject missing or whitespace-only values; build search filter with case sensitivity and entry type
 2. Determine search scope — specific session within an explicit project (prefix-matched); specific session across `scope::`-resolved projects (default `global`) when `project::` is absent — if the session id resolves in exactly one scoped project it is used, in zero it's a "Session not found" error, in 2+ it's rejected as ambiguous (error names every matching project; narrow with `project::` or a longer session id); a specific project; or `scope::`-resolved projects (default `global`, reproducing the original all-projects search) when neither is given
-3. Iterate sessions in scope — parse JSONL entries, apply filter (text match + optional entry type); skip corrupted sessions with warning
+3. Iterate sessions in scope — parse JSONL entries, apply filter (text match + optional entry type); skip with a warning a session it can't read or parse, or a `scope::`-resolved project it can't list
 4. Format output — match count header; per-match: session ID, entry type, content excerpt
 
 **Examples:**

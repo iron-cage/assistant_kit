@@ -47,6 +47,7 @@
 //! non-deterministic failures under nextest's thread pool when multiple tests ran concurrently.
 //! Pitfall: manual `fs::remove_*` cleanup runs after binary exit but is not guaranteed to
 //! complete before the next parallel test starts — `TempDir` drop is the only safe cleanup.
+// BUG-669 — code spans in its doc comments showed stray backticks
 #![ cfg( unix ) ]
 
 mod common;
@@ -394,7 +395,7 @@ fn test_show_partial_uuid_matching()
   );
 }
 
-/// Test `.session.show ```session_id::```...` with 1-entry session shows "Session: id (1 entry)"
+/// Test `.session.show session_id::...` with 1-entry session shows "Session: id (1 entry)"
 ///
 /// ## Root Cause
 ///

@@ -1,5 +1,7 @@
 # Command :: `.session_dir.ensure`
 
+<!-- BUG-659 — INT-12 gives `topic::""`, which reaches the check -->
+
 Integration tests for the `.session_dir.ensure` command. Tests verify directory creation, strategy detection, strategy forcing, two-line output format, and validation.
 
 **Source:** [command/11_session_dir_ensure.md](../../../../docs/cli/command/11_session_dir_ensure.md)
@@ -221,11 +223,11 @@ clg .session_dir.ensure path::/home/user/project topic::work
 
 **Command:**
 ```
-clg .session_dir.ensure path::/home/user/project topic::
+clg .session_dir.ensure path::/home/user/project 'topic::""'
 ```
 
 **Expected behavior:**
-- Error message on stderr about empty topic
+- Error message `topic must be non-empty` on stderr; a bare `topic::` is a parse error instead
 - Exit code: 1
 - **Source:** [command/11_session_dir_ensure.md](../../../../docs/cli/command/11_session_dir_ensure.md)
 

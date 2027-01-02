@@ -1,5 +1,7 @@
 # Parameter :: `show_entries::`
 
+<!-- BUG-668 — EC-3 expects what unilang's Boolean parse does -->
+
 Edge case tests for the `show_entries::` parameter. Tests validate boolean enforcement and its two distinct contexts in `.session.show`: a no-op in session-detail content mode, and a nested entry-list toggle inside session-detail metadata mode.
 
 **Source:** [param/03_entries.md](../../../../docs/cli/param/03_entries.md)
@@ -10,7 +12,7 @@ Edge case tests for the `show_entries::` parameter. Tests validate boolean enfor
 |----|-----------|----------|
 | EC-1 | Value 0, session-detail content mode → full formatted content | Content-Mode No-Op |
 | EC-2 | Value 1, session-detail content mode → still full formatted content | Content-Mode No-Op |
-| EC-3 | Value "yes" rejected | Type Validation |
+| EC-3 | Value "yes" accepted as on | Type Validation |
 | EC-4 | show_metadata::1 + show_entries::0 (default) → metadata only, no entry list | Metadata-Mode Behavior |
 | EC-5 | show_metadata::1 + show_entries::1 → metadata + raw entry list | Metadata-Mode Behavior |
 | EC-6 | show_metadata::1 + show_entries::1 entry list includes UUID and timestamp | Output Format |
@@ -52,13 +54,13 @@ Edge case tests for the `show_entries::` parameter. Tests validate boolean enfor
 
 ---
 
-### EC-3: Value "yes" rejected
+### EC-3: Value "yes" accepted as on
 
 - **Commands:** `.session.show`
-- **Given:** clean environment
-- **When:** `clg .session.show session_id::-default_topic show_entries::yes`
-- **Then:** stderr contains an error indicating `entries` must be 0 or 1
-- **Exit:** 1
+- **Given:** one session in `proj-ent3`
+- **When:** `clg .session.show session_id::-default_topic project::proj-ent3 show_metadata::1 show_entries::yes`
+- **Then:** the output of `show_entries::1`, the metadata block with its raw entry list, which `show_entries::0` leaves out
+- **Exit:** 0
 - **Source:** [param/03_entries.md](../../../../docs/cli/param/03_entries.md)
 
 ---

@@ -11,6 +11,7 @@
 //! - RWS-3: count `target::` specifies what to count
 //! - RWS-4: `path::` scopes query to alternate storage root
 //! - RWS-5: Non-existent storage root exits non-zero
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -112,7 +113,7 @@ fn rws_2_count_outputs_bare_integer()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: script needs session count rather than project
-/// count; `.storage.count ```target::session```s` returns total sessions across all projects.
+/// count; `.storage.count target::sessions` returns total sessions across all projects.
 ///
 /// ## Coverage
 /// Session count returned; correct total from multi-project fixture; exit 0.

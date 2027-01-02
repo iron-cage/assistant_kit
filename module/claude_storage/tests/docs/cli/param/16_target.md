@@ -1,5 +1,8 @@
 # Parameter :: `target::`
 
+<!-- BUG-663 — EC-3's When line and the parameters `.storage.count` takes -->
+<!-- BUG-667 — `entry_type::`/`target::` take any case, and fail with the documented message -->
+
 Edge case tests for the `target::` parameter. Tests validate enum parsing and hierarchy requirements.
 
 **Source:** [param/16_target.md](../../../../docs/cli/param/16_target.md) | [type/11_target_type.md](../../../../docs/cli/type/11_target_type.md)
@@ -57,8 +60,8 @@ Edge case tests for the `target::` parameter. Tests validate enum parsing and hi
 ### EC-3: Value "entries" accepted
 
 - **Commands:** `.storage.count`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .storage.count target::entries session_id::-default_topic`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`, holding project `proj-tgt3` with session `-default_topic`
+- **When:** `clg .storage.count target::entries session::-default_topic project::proj-tgt3`
 - **Then:** stdout contains a non-negative integer representing the number of entries.; numeric output representing entry count
 - **Exit:** 0
 - **Source:** [param/16_target.md](../../../../docs/cli/param/16_target.md)
@@ -81,7 +84,7 @@ Edge case tests for the `target::` parameter. Tests validate enum parsing and hi
 - **Commands:** `.storage.count`
 - **Given:** clean environment
 - **When:** `clg .storage.count target::files`
-- **Then:** stderr contains `target must be projects|sessions|entries, got files`; error message `target must be projects|sessions|entries, got files`
+- **Then:** stderr contains `target must be projects|sessions|entries|conversations, got files`; error message `target must be projects|sessions|entries|conversations, got files`
 - **Exit:** 1
 - **Source:** [param/16_target.md](../../../../docs/cli/param/16_target.md)
 

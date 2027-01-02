@@ -3,7 +3,9 @@
 //! The `.list` cases this file began with (Root Cause item 1, Fix Applied 1-2) left
 //! with `.list` itself in task 633. `.project.list` validates the same parameters;
 //! its `type::` and `min_entries::` rejections are covered in
-//! `cli_cmd_project_list_test.rs` and `projects_command_test.rs`.
+//! `cli_cmd_project_list_test.rs` and `projects_command_test.rs`. BUG-658's reproducer,
+//! a blank `path::`, `output::` or `project::` given to every reader, is documented on
+//! its own test below.
 //!
 //! # Root Cause
 //!
@@ -13,11 +15,11 @@
 //!
 //! Specifically:
 //!
-//! 1. **`.list ``type::invali``d`** - The `type` parameter accepts ANY value without validation.
+//! 1. **`.list type::invalid`** - The `type` parameter accepts ANY value without validation.
 //!    The code has a catch-all `_` pattern in the match statement that treats all invalid
 //!    values as "all", silently listing all projects instead of erroring.
 //!
-//! 2. **`.count ``target::invali``d`** (Finding #009) - The `target` parameter accepts ANY string
+//! 2. **`.count target::invalid`** (Finding #009) - The `target` parameter accepts ANY string
 //!    value without validation. Invalid values like "project" (singular) are processed with
 //!    confusing errors instead of clear parameter validation messages.
 //!
@@ -59,8 +61,8 @@
 //!
 //!    Example: "Invalid type: foo. Valid values: uuid, path, all"
 //!
-//! 3. **Boolean-like integers** (`agent::0|1`, `show_tree::0|1`): Rely on unilang's boolean
-//!    type checking which already validates 0|1 values.
+//! 3. **Booleans** (`agent::`, `show_tree::`): Rely on unilang's Boolean type checking,
+//!    which takes `1`/`true`/`yes` and `0`/`false`/`no` in any case and rejects the rest.
 //!
 //! # Pitfall to Avoid
 //!
@@ -74,7 +76,12 @@
 //!
 //! **Lesson**: Validate ALL parameter values explicitly. Fail fast with clear error
 //! messages. Don't silently accept or clamp invalid values without documentation.
+// BUG-667 — `entry_type::`/`target::` take any case, and fail with the documented message
+// BUG-668 — a Boolean takes six spellings, not only `0`/`1`
+// BUG-669 — code spans in its doc comments showed stray backticks
 #![ cfg( unix ) ]
+// BUG-658 — reproducer for a blank `path::`, `output::` or `project::` given to every reader
+// BUG-659 — reproducer: an empty value given to each reader; the empty-target test gives `target::""`
 
 mod common;
 
@@ -86,7 +93,7 @@ use tempfile::TempDir;
 /// A prior "fix" (issue-008) added an error when `entries::1` was used in content
 /// mode (content display && !`metadata_only`), intending to prevent silent-ignore of
 /// the parameter. However, the YAML spec example 6 explicitly lists
-/// `.show ``session_id::abc123`` ``entries::``1` as valid without `metadata::1`.
+/// `.show session_id::abc123 entries::1` as valid without `metadata::1`.
 /// Content mode already displays all entries by default — `entries::1` is a valid
 /// no-op in this context, not an invalid parameter combination.
 ///
@@ -309,11 +316,17 @@ fn test_count_target_singular_form()
 }
 
 /// Test .storage.count target empty value
+///
+/// Gives `target::""`, which reaches the target check; a bare `target::` is the parser's
+/// own error, which a test asserting only a failure would accept as well.
 #[ test ]
 fn test_count_target_empty_value()
 {
+  let root = TempDir::new().unwrap();
+
   let output = common::clg_cmd()
-    .args( [ ".storage.count", "target::" ] )
+    .args( [ ".storage.count", "target::\"\"" ] )
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -322,8 +335,195 @@ fn test_count_target_empty_value()
   let stdout = String::from_utf8_lossy( &output.stdout );
   let combined = format!( "{stderr}{stdout}" );
 
+  assert_eq!( output.status.code(), Some( 1 ), "Command should fail with empty target. Got: {combined}" );
   assert!(
-    !output.status.success(),
-    "Command should fail with empty target. Got: {combined}"
+    stderr.contains( "target must be " ),
+    "The target check must reject the empty value. Got: {combined}"
   );
+}
+
+/// BUG-658 reproducer: a blank `path::`, `output::` or `project::` is rejected by
+/// every command that reads one, never resolved to a target.
+///
+/// ## Root Cause
+///
+/// Every routine read the three parameters with `cmd.get_string` and passed the
+/// value on. `resolve_path_parameter` keeps a value without `/` as a relative
+/// path, so `""` named the cwd and `"   "` a directory named three spaces, and
+/// `parse_project_parameter` made a UUID of it: `ProjectId::uuid( "" )` loads the
+/// storage's own `projects/` directory. `.session_dir.ensure` created
+/// `./-default_topic`, and `.session.export` wrote a file named three spaces.
+///
+/// ## Why Not Caught
+///
+/// The empty-value tests for the three parameters (`path::` EC-4, `project::`
+/// EC-6, `output::` EC-5) passed the bare `param::`, which the parser rejects
+/// before any routine runs, and accepted any error naming the parameter.
+///
+/// ## Fix Applied
+///
+/// Every `StoragePath` parameter is read through `storage_path_param` and every
+/// `ProjectId` through `project_id_param`, at the top of the routine, and an
+/// empty or spaces-only value is rejected with the type's documented error.
+///
+/// ## Prevention
+///
+/// One test gives an empty and a spaces-only value to every reader of the three
+/// parameters, and asserts the documented error and that nothing was created.
+///
+/// ## Pitfall
+///
+/// A resolver with a catch-all arm turns a blank value into a target. An
+/// empty-value test has to pass a value the parser lets through: `""`, not `param::`.
+// test_kind: bug_reproducer(BUG-658)
+#[ test ]
+fn bug_658_blank_path_output_or_project_is_rejected_by_every_reader()
+{
+  const PATH : &str = "path must be non-empty";
+  const PROJECT : &str = "project must be non-empty";
+  const SESSION : &str = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+  // Each takes nothing but `path::` here.
+  const PATH_COMMANDS : [ &str; 12 ] =
+  [
+    ".storage.show", ".storage.count", ".project.list", ".project.locate", ".project.exists",
+    ".session_dir.locate", ".session_dir.ensure", ".session.locate", ".session.tail",
+    ".usage.list", ".usage.aggregate", ".usage.price",
+  ];
+
+  let root = TempDir::new().unwrap();
+  let cwd = TempDir::new().unwrap();
+  common::write_path_project_session( root.path(), cwd.path(), SESSION, 2 );
+  let session_id = format!( "session_id::{SESSION}" );
+
+  // `""` reaches the routine as an empty string; three spaces, as argv `path::   `,
+  // reach it quoted and untrimmed.
+  for blank in [ "\"\"", "   " ]
+  {
+    let path = format!( "path::{blank}" );
+    let output = format!( "output::{blank}" );
+    let project = format!( "project::{blank}" );
+    let mut runs : Vec< ( Vec< &str >, &str ) > = vec!
+    [
+      ( vec![ ".project.show", project.as_str() ], PROJECT ),
+      ( vec![ ".session.show", session_id.as_str(), project.as_str() ], PROJECT ),
+      ( vec![ ".storage.count", "target::entries", project.as_str() ], PROJECT ),
+      ( vec![ ".session.search", "query::entry", project.as_str() ], PROJECT ),
+      ( vec![ ".session.export", session_id.as_str(), "output::o", project.as_str() ], PROJECT ),
+      ( vec![ ".project.list", "ids::1", project.as_str() ], PROJECT ),
+      // Rejected though unused: without `ids::1`, `.project.list` ignores `project::`.
+      ( vec![ ".project.list", project.as_str() ], PROJECT ),
+      // Rejected though unused: `.session.search` defaults to `scope::global`.
+      ( vec![ ".session.search", "query::entry", path.as_str() ], PATH ),
+      ( vec![ ".session.show", session_id.as_str(), path.as_str() ], PATH ),
+      ( vec![ ".session.export", session_id.as_str(), "output::o", path.as_str() ], PATH ),
+      ( vec![ ".session.export", session_id.as_str(), output.as_str() ], PATH ),
+    ];
+    runs.extend( PATH_COMMANDS.iter().map( | command | ( vec![ *command, path.as_str() ], PATH ) ) );
+
+    for ( args, message ) in runs
+    {
+      let out = common::clg_cmd()
+        .env( "CLAUDE_STORAGE_ROOT", root.path() )
+        .env( "CLAUDE_HOME", root.path() )
+        .current_dir( cwd.path() )
+        .args( &args )
+        .output()
+        .expect( "clg must run" );
+      let stderr = common::stderr( &out );
+      assert!(
+        out.status.code() == Some( 1 ) && stderr.contains( message ),
+        "`{}` must reject the blank value with exit 1 and `{message}`, got {:?}:\n{stderr}",
+        args.join( " " ), out.status.code()
+      );
+    }
+  }
+
+  let left : Vec< _ > = std::fs::read_dir( cwd.path() ).unwrap()
+    .map( | entry | entry.unwrap().file_name() )
+    .collect();
+  assert!( left.is_empty(), "a rejected command must create nothing in the cwd, found {left:?}" );
+}
+
+/// BUG-659 reproducer: an empty value given to each reader of `topic::`,
+/// `session::`, `query::`, `session_id::` and `target::` reaches that reader's
+/// own check, and is rejected with its message.
+///
+/// # Root Cause
+///
+/// The empty-value tests gave `param::` bare, which the parser rejects before
+/// any routine runs, and asserted only a failure, some output, or an error
+/// naming the parameter, all of which that parse error meets. EC-7 gave
+/// spaces, which reach `.session.show`, but accepted any error naming the
+/// session, which the lookup gives once the check is gone.
+///
+/// # Why Not Caught
+///
+/// No test ran with its check removed. Taken out one at a time, the empty
+/// checks of `topic::` and `target::` failed no test at all.
+///
+/// # Fix Applied
+///
+/// The 15 tests give `param::""` (EC-7: spaces, against a storage root of its
+/// own) and assert the routine's message. This test gives `""` to all ten
+/// readers, and spaces where the value is trimmed.
+///
+/// # Prevention
+///
+/// An empty-value test asserts the message only its check produces, so it
+/// fails when that check is removed.
+///
+/// # Pitfall
+///
+/// A failed run proves nothing about which check failed it: the parser's
+/// error for a bare `param::` names the parameter too.
+// test_kind: bug_reproducer(BUG-659)
+#[ test ]
+fn bug_659_empty_value_is_rejected_by_the_readers_own_check()
+{
+  const TOPIC : &str = "topic must be non-empty";
+  const SESSION : &str = "session must be a non-empty UUID (no path separators)";
+  const QUERY : &str = "query must be non-empty";
+  const SESSION_ID : &str = "session_id must be non-empty";
+  let root = TempDir::new().unwrap();
+  let cwd = TempDir::new().unwrap();
+  let path = format!( "path::{}", cwd.path().display() );
+
+  let runs : Vec< ( Vec< &str >, &str ) > = vec!
+  [
+    ( vec![ ".project.locate", "topic::\"\"" ], TOPIC ),
+    ( vec![ ".project.exists", "topic::\"\"" ], TOPIC ),
+    ( vec![ ".session.tail", "topic::\"\"" ], TOPIC ),
+    ( vec![ ".session_dir.locate", path.as_str(), "topic::\"\"" ], TOPIC ),
+    ( vec![ ".session_dir.ensure", path.as_str(), "topic::\"\"" ], TOPIC ),
+    ( vec![ ".session.locate", path.as_str(), "topic::\"\"" ], TOPIC ),
+    ( vec![ ".session.locate", path.as_str(), "session::\"\"" ], SESSION ),
+    ( vec![ ".session.locate", path.as_str(), "session::   " ], SESSION ),
+    ( vec![ ".session.search", "query::\"\"" ], QUERY ),
+    ( vec![ ".session.search", "query::   " ], QUERY ),
+    ( vec![ ".session.show", "session_id::\"\"" ], SESSION_ID ),
+    ( vec![ ".session.show", "session_id::   " ], SESSION_ID ),
+    ( vec![ ".storage.count", "target::\"\"" ], "target must be " ),
+  ];
+
+  for ( args, message ) in runs
+  {
+    let out = common::clg_cmd()
+      .env( "CLAUDE_STORAGE_ROOT", root.path() )
+      .env( "CLAUDE_HOME", root.path() )
+      .current_dir( cwd.path() )
+      .args( &args )
+      .output()
+      .expect( "clg must run" );
+    let stderr = common::stderr( &out );
+    assert!(
+      out.status.code() == Some( 1 ) && stderr.contains( message ),
+      "`{}` must reach its own check: exit 1 and `{message}`, got {:?}:\n{stderr}",
+      args.join( " " ), out.status.code()
+    );
+  }
+
+  let left : Vec< _ > = std::fs::read_dir( cwd.path() ).unwrap()
+    .map( | entry | entry.unwrap().file_name() )
+    .collect();
+  assert!( left.is_empty(), "a rejected command must create nothing in the cwd, found {left:?}" );
 }

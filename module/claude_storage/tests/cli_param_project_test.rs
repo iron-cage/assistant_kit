@@ -13,7 +13,12 @@
 //! - EC-5: Unknown project value exits with error
 //! - EC-6: Empty value rejected
 //! - EC-7: Default resolves to cwd project when omitted
-//! - EC-8: Default exits with 2 when cwd has no project
+//! - EC-8: Default exits with 1 when cwd has no project
+//! - BUG-661 reproducer: every `project::` reader names a missing project as it was given
+// BUG-658 — EC-6 gives `project::""`, which reaches the routine, not the bare form the parser rejects
+// BUG-660 — EC-8's name and the exit code it asserts
+// BUG-661 — EC-5's message for a missing project
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -31,7 +36,7 @@ use tempfile::TempDir;
 /// Exit 0; correct project displayed.
 ///
 /// ## Validation Strategy
-/// Create project keyed by absolute path. Run `.project.show ``project::``{abs_path}`.
+/// Create project keyed by absolute path. Run `.project.show project::{abs_path}`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -93,7 +98,7 @@ fn ec_2_project_encoded_id_resolves()
 /// Exit 0; UUID project correctly identified and displayed.
 ///
 /// ## Validation Strategy
-/// Create project using UUID as directory name. Run `.project.show ``project::``{uuid}`.
+/// Create project using UUID as directory name. Run `.project.show project::{uuid}`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -124,7 +129,7 @@ fn ec_3_project_uuid_format_resolves()
 /// Exit 0; same project as using raw absolute path.
 ///
 /// ## Validation Strategy
-/// Create project by absolute path. Run `.project.show ``project::Path``("...")`.
+/// Create project by absolute path. Run `.project.show project::Path("...")`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -149,13 +154,14 @@ fn ec_4_project_path_form_resolves()
 /// EC-5: Unknown project value exits with error.
 ///
 /// ## Purpose
-/// Validates that an unknown project value produces a not-found error.
+/// Validates that an unknown project value produces a not-found error naming
+/// the project as given.
 ///
 /// ## Coverage
-/// Exit 1; error message contains "project not found".
+/// Exit 1; stderr starts `Failed to load project nonexistent-project-zzz: Project not found: `.
 ///
 /// ## Validation Strategy
-/// Run `.project.show ``project::nonexistent``-project-zzz`. Assert exit 1 and error text.
+/// Run `.project.show project::nonexistent-project-zzz`. Assert exit 1 and the message's start.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/10_project.md` — EC-5
@@ -172,40 +178,46 @@ fn ec_5_project_unknown_exits_with_error()
     .unwrap();
 
   common::assert_exit( &out, 1 );
-  let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
+  let err = common::stderr( &out );
   assert!(
-    combined.contains( "project" ) && ( combined.contains( "not found" ) || combined.contains( "nonexistent" ) ),
-    "EC-5: error must mention 'project not found'; got: {combined}"
+    err.starts_with( "Failed to load project nonexistent-project-zzz: Project not found: " ),
+    "EC-5: the message must name the project as given; got: {err}"
   );
 }
 
 /// EC-6: Empty value rejected.
 ///
 /// ## Purpose
-/// Validates that `project::` with empty value is rejected.
+/// Validates that `project::` with an empty value is rejected by the routine.
 ///
 /// ## Coverage
-/// Exit 1; error about empty project identifier.
+/// Exit 1; error message "project must be non-empty".
 ///
 /// ## Validation Strategy
-/// Run `.project.show project::`. Assert exit 1 and error mentions project.
+/// Run `.project.show project::""` against a storage with a project; a bare
+/// `project::` fails at the parser instead, so it never reaches this check.
+/// Assert exit 1 and the routine's message.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/10_project.md` — EC-6
 #[ test ]
 fn ec_6_project_empty_rejected()
 {
+  let root = TempDir::new().unwrap();
+  common::write_test_session( root.path(), "proj-empty", "sess", 2 );
+
   let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .arg( ".project.show" )
-    .arg( "project::" )
+    .arg( "project::\"\"" )
     .output()
     .unwrap();
 
   common::assert_exit( &out, 1 );
-  let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
+  let stderr = common::stderr( &out );
   assert!(
-    combined.contains( "project" ),
-    "EC-6: error must mention 'project'; got: {combined}"
+    stderr.contains( "project must be non-empty" ),
+    "EC-6: `project::\"\"` must be rejected by the routine; got: {stderr}"
   );
 }
 
@@ -255,7 +267,7 @@ fn ec_7_project_default_resolves_to_cwd()
 /// ## Related Requirements
 /// `tests/docs/cli/param/10_project.md` — EC-8
 #[ test ]
-fn ec_8_project_default_no_project_exits_2()
+fn ec_8_project_default_no_project_exits_1()
 {
   let root = TempDir::new().unwrap();
   // Run from a directory that has no project in the fixture
@@ -269,4 +281,75 @@ fn ec_8_project_default_no_project_exits_2()
     .unwrap();
 
   common::assert_exit( &out, 1 );
+}
+
+// test_kind: bug_reproducer(BUG-661)
+//
+// ## Root Cause
+// The docs gave one not-found message no command printed, and the commands
+// named the project three ways: `.project.show` and `.session.show` printed the
+// parsed id, so a path-encoded `-a-b` came out as `/a/b`, and the other readers,
+// through `load_project_for_param`, printed no name at all.
+//
+// ## Why Not Caught
+// EC-5 and the type spec's TC-6 asserted only that the output mentioned "not
+// found", which every form passes, and no test gave a path-encoded id that
+// doesn't exist.
+//
+// ## Fix Applied
+// Every reader loads `project::` through `load_project_for_param`, whose error
+// names the value as given: `Failed to load project {value}: {cause}`. The docs
+// and specs give that message.
+//
+// ## Prevention
+// This test gives each `project::` reader a missing project in all three forms
+// and asserts the message's start, so a reader that reformats or drops the value
+// fails it.
+//
+// ## Pitfall
+// A parsed value is not what the user typed: path-encoded ids decode, so any
+// message built from the parsed form names something they never wrote.
+
+/// BUG-661: every `project::` reader names a missing project as it was given,
+/// whether a path, a path-encoded id or a UUID-like id.
+#[ test ]
+fn bug_661_missing_project_is_named_as_given()
+{
+  let root = TempDir::new().unwrap();
+  common::write_test_session( root.path(), "proj-661", "s1", 2 );
+  let out_dir = TempDir::new().unwrap();
+  let output = format!( "output::{}", out_dir.path().join( "s1.md" ).display() );
+  let readers : [ Vec< &str >; 9 ] =
+  [
+    vec![ ".project.show" ],
+    vec![ ".session.show", "session_id::s1" ],
+    vec![ ".storage.count", "target::sessions" ],
+    vec![ ".storage.count", "target::entries" ],
+    vec![ ".storage.count", "target::conversations" ],
+    vec![ ".session.search", "query::entry" ],
+    vec![ ".session.search", "query::entry", "session::s1" ],
+    vec![ ".session.export", "session_id::s1", output.as_str() ],
+    vec![ ".project.list", "ids::1" ],
+  ];
+  let missing_path = root.path().join( "no-such-project" );
+  let values = [ missing_path.to_str().unwrap(), "-no-such-project", "00000000-0000-4000-8000-000000000661" ];
+
+  for reader in &readers
+  {
+    for value in values
+    {
+      let out = common::clg_cmd()
+        .env( "CLAUDE_STORAGE_ROOT", root.path() )
+        .args( reader )
+        .arg( format!( "project::{value}" ) )
+        .output()
+        .unwrap();
+      let ( call, stderr ) = ( reader.join( " " ), common::stderr( &out ) );
+      assert_eq!( out.status.code(), Some( 1 ), "`{call} project::{value}` must exit 1; stderr: {stderr}" );
+      assert!(
+        stderr.starts_with( &format!( "Failed to load project {value}: Project not found: " ) ),
+        "`{call} project::{value}` must name the project as given; stderr: {stderr}"
+      );
+    }
+  }
 }

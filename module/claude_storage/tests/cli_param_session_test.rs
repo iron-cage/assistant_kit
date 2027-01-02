@@ -16,6 +16,8 @@
 //!
 //! EC-1..EC-5 run on `.project.list`, the filter's remaining listing command;
 //! `detail::sessions` is what puts session IDs in its output.
+// BUG-657 — EC-5 gives `session::""`, which reaches the filter
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -166,11 +168,12 @@ fn ec_4_session_no_match_returns_empty()
 /// treated as "match everything".
 ///
 /// ## Coverage
-/// Exit 1; the error names the `session` argument.
+/// Exit 1; error message "session filter must be non-empty".
 ///
 /// ## Validation Strategy
-/// Run `.project.list session::`. Assert exit 1 and that the error mentions
-/// `session`.
+/// Run `.project.list detail::sessions scope::global session::""` in the fixture;
+/// a bare `session::` is a parse error instead, which never reaches the filter.
+/// Assert exit 1 and the filter's message.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/13_session.md` — EC-5
@@ -178,11 +181,14 @@ fn ec_4_session_no_match_returns_empty()
 fn ec_5_session_empty_rejected()
 {
   let ( home, cwd ) = two_session_fixture();
-  let out = common::clg_in( home.path(), cwd.path(), &[ ".project.list", "session::" ] );
+  let out = list_sessions_matching( &home, &cwd, "\"\"" );
 
   common::assert_exit( &out, 1 );
-  let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
-  assert!( combined.contains( "session" ), "EC-5: error must mention 'session'; got: {combined}" );
+  let stderr = common::stderr( &out );
+  assert!(
+    stderr.contains( "session filter must be non-empty" ),
+    "EC-5: `session::\"\"` must be rejected by the filter; got: {stderr}"
+  );
 }
 
 /// EC-7: `session::` in .storage.count restricts to matching session.
@@ -195,7 +201,7 @@ fn ec_5_session_empty_rejected()
 ///
 /// ## Validation Strategy
 /// Create one session with 4 entries and another with 10 entries.
-/// Run `.storage.count ``target::entries`` ``session::``-default_topic ``project::proj``-sess7`.
+/// Run `.storage.count target::entries session::-default_topic project::proj-sess7`.
 /// Assert exit 0 and count is 4 (only the named session, not the 10-entry session).
 /// Note: `session::` in .storage.count is an exact session ID lookup, not a substring filter.
 ///

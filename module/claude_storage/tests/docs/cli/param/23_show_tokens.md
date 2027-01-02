@@ -1,5 +1,7 @@
 # Parameter :: `show_tokens::`
 
+<!-- BUG-668 — EC-3 expects what unilang's Boolean parse does -->
+
 Edge case tests for the `show_tokens::` parameter. Tests validate boolean acceptance, default behavior, and performance impact awareness.
 
 **Source:** [param/23_show_tokens.md](../../../../docs/cli/param/23_show_tokens.md)
@@ -56,9 +58,9 @@ Edge case tests for the `show_tokens::` parameter. Tests validate boolean accept
 ### EC-3: Non-boolean value rejected
 
 - **Commands:** `.storage.show`
-- **Given:** clean environment
-- **When:** `clg .storage.show show_tokens::yes`
-- **Then:** Error message indicating boolean expected (0 or 1)
+- **Given:** an empty storage root
+- **When:** `clg .storage.show show_tokens::abc`
+- **Then:** stderr is `Argument Error: Cannot coerce value for argument 'show_tokens' to Boolean. Invalid boolean value`
 - **Exit:** 1
 - **Source:** [param/23_show_tokens.md](../../../../docs/cli/param/23_show_tokens.md)
 

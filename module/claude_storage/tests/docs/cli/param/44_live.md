@@ -1,5 +1,7 @@
 # Parameter :: `live::`
 
+<!-- BUG-668 — EC-5: `2` fails the Boolean conversion, as `bogus` does -->
+
 Edge case tests for the `live::` parameter, and for the liveness-derived affordances it shares with `.project.list`'s renderers — the conditional `STATUS` column and the `detail::sessions` state tag.
 
 **Source:** [param/44_live.md](../../../../docs/cli/param/44_live.md)
@@ -12,7 +14,7 @@ Edge case tests for the `live::` parameter, and for the liveness-derived afforda
 | EC-2 | `live::0` and an unset `live::` agree when nothing is live | Three-State Default |
 | EC-3 | `live::1` never lists a project with no attached process | Narrowing |
 | EC-4 | Non-boolean value rejected | Invalid Value |
-| EC-5 | Out-of-range boolean value rejected | Invalid Value |
+| EC-5 | A digit other than `0` or `1` rejected | Invalid Value |
 | EC-6 | `STATUS` column absent when no row is live | Conditional Rendering |
 | EC-7 | `detail::sessions` carries no state tag when no row is live | Conditional Rendering |
 | EC-8 | `live::` composes with `filter::` | Composition |
@@ -93,12 +95,12 @@ EC-3 is the one case whose output legitimately differs by host, and it asserts t
 
 ---
 
-### EC-5: Out-of-range boolean value rejected
+### EC-5: A digit other than `0` or `1` rejected
 
 - **Commands:** `.project.list`
 - **Given:** an empty temp storage root, neutral cwd
 - **When:** `clg .project.list live::2`
-- **Then:** non-empty error on stderr. Separate from EC-4: `2` parses as an integer and fails the range check, where `bogus` fails the parse itself
+- **Then:** stderr says `Cannot coerce value for argument 'live' to Boolean`, as for `bogus` in EC-4: `2` is no Boolean spelling, and a Boolean has no range check
 - **Exit:** 1
 - **Source:** [param/44_live.md](../../../../docs/cli/param/44_live.md)
 

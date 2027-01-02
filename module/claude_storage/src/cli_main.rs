@@ -3,6 +3,7 @@
 //! This module exists to give each `[[bin]]` target a unique source file
 //! (eliminating the Cargo "same file in multiple targets" warning) while
 //! keeping the REPL and one-shot pipeline in a single compiled location.
+// BUG-662 — how a failed routine's exit code reaches the one-shot exit
 
 use core::fmt::Write as _;
 use std::{ collections::HashMap, env, io::{ self, Write }, process };
@@ -580,7 +581,8 @@ fn join_argv( args : &[ String ] ) -> String
 /// Errors are printed via `extract_user_message` which strips the pipeline
 /// wrapping (`"Execution error: Execution Error: "`) so handlers receive
 /// clean user-visible messages on stderr (e.g. `"no sessions"` not
-/// `"Error: Execution error: Execution Error: no sessions"`).
+/// `"Error: Execution error: Execution Error: no sessions"`). A failure exits
+/// 1, or 2 when its routine returned an `exit_2_error`.
 ///
 /// The first token is rewritten through the shortcut map, then help forms are
 /// intercepted before the pipeline is built — see `try_oneshot_help`.
@@ -610,7 +612,13 @@ fn execute_oneshot( registry : CommandRegistry, mut args : Vec< String >, binary
   {
     eprintln!( "{}", extract_user_message( &error ) );
   }
-  process::exit( 1 );
+  // Fix(BUG-662)
+  // Root cause: nine routines picked exit code 2 by exiting the process
+  // themselves, which in the REPL ended the session; they now record the code
+  // through `exit_2_error` and return their error like any other routine.
+  // Pitfall: unilang passes a failed routine's error on as text only, so the
+  // code is read from `cli::exit_code`, never parsed out of the message.
+  process::exit( cli::failure_exit_code() );
 }
 
 /// Run the `claude_storage` CLI.

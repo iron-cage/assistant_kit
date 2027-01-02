@@ -35,6 +35,9 @@
 //!
 //! A partial rename compiles locally (cached artefact) but breaks on a
 //! clean build because `cargo_bin!` panics when the binary is not found.
+// BUG-663 — `yaml_command_specs` reads each command's parameters for the doc check
+// BUG-664 — `doc_files` lists the docs both doc checks read
+// BUG-669 — `source_files`, `backtick_run` and `closing_run`, shared
 
 /// Panic if not running inside a container (or escape hatch active).
 ///
@@ -557,43 +560,175 @@ pub fn write_pinned_session( home : &std::path::Path, cwd : &std::path::Path ) -
   encoded
 }
 
-/// Read every command declared in `unilang.commands.yaml` as `( name, aliases )`,
-/// in declaration order — the same ground truth `build.rs` compiles the registry from.
+/// A command as `unilang.commands.yaml` declares it.
+#[ allow( dead_code ) ]
+pub struct YamlCommand
+{
+  /// The command's name, e.g. `.storage.show`.
+  pub name : String,
+  /// The command's own aliases: its shortcuts.
+  pub aliases : Vec< String >,
+  /// Each parameter as `( name, aliases )`, in declaration order.
+  pub params : Vec< ( String, Vec< String > ) >,
+}
+
+/// Read every command declared in `unilang.commands.yaml`, in declaration order —
+/// the same ground truth `build.rs` compiles the registry from.
 ///
-/// Deliberately matches only column-0 `- name:` lines, NOT `line.trim()`-first —
-/// each command's `arguments:` list nests its own `- name:` param entries four
-/// spaces in, and trimming first would treat every parameter as a command.
-/// Likewise only the two-space `  aliases:` line is the command's own shortcut
-/// list; the six-space `      aliases:` lines belong to its parameters.
+/// Deliberately matches each line by its exact indent, NOT `line.trim()`-first:
+/// a column-0 `- name:` line is a command, and each command's `arguments:` list
+/// nests its own `- name:` param entries four spaces in, so trimming first would
+/// treat every parameter as a command. Likewise the two-space `  aliases:` line
+/// is the command's own shortcut list, the six-space `      aliases:` lines its
+/// parameters'.
 ///
 /// # Panics
 ///
-/// Panics if `unilang.commands.yaml` cannot be read, or an `aliases:` line
-/// appears before any `- name:` line.
+/// Panics if `unilang.commands.yaml` cannot be read, or an `aliases:` or
+/// parameter line appears before the line that declares its owner.
 #[ allow( dead_code ) ]
-pub fn yaml_commands() -> Vec< ( String, Vec< String > ) >
+pub fn yaml_command_specs() -> Vec< YamlCommand >
 {
   let yaml_path = std::path::PathBuf::from( env!( "CARGO_MANIFEST_DIR" ) ).join( "unilang.commands.yaml" );
   let yaml_content = std::fs::read_to_string( &yaml_path )
     .unwrap_or_else( | e | panic!( "Failed to read {}: {e}", yaml_path.display() ) );
 
-  let mut commands : Vec< ( String, Vec< String > ) > = Vec::new();
+  let mut commands : Vec< YamlCommand > = Vec::new();
   for line in yaml_content.lines()
   {
     if let Some( rest ) = line.strip_prefix( "- name:" )
     {
-      commands.push( ( rest.trim().trim_matches( '"' ).to_string(), Vec::new() ) );
+      commands.push( YamlCommand { name : yaml_scalar( rest ), aliases : Vec::new(), params : Vec::new() } );
     }
     else if let Some( rest ) = line.strip_prefix( "  aliases:" )
     {
-      let list = rest.trim().trim_start_matches( '[' ).trim_end_matches( ']' );
-      let aliases = list.split( ',' )
-        .map( | a | a.trim().trim_matches( '"' ).to_string() )
-        .filter( | a | !a.is_empty() );
-      commands.last_mut().expect( "command-level aliases: before any - name:" ).1.extend( aliases );
+      let command = commands.last_mut().expect( "command-level aliases: before any - name:" );
+      command.aliases.extend( yaml_list( rest ) );
+    }
+    else if let Some( rest ) = line.strip_prefix( "    - name:" )
+    {
+      let command = commands.last_mut().expect( "parameter before any - name:" );
+      command.params.push( ( yaml_scalar( rest ), Vec::new() ) );
+    }
+    else if let Some( rest ) = line.strip_prefix( "      aliases:" )
+    {
+      let command = commands.last_mut().expect( "parameter aliases: before any - name:" );
+      let param = command.params.last_mut().expect( "parameter aliases: before any parameter" );
+      param.1.extend( yaml_list( rest ) );
     }
   }
   commands
+}
+
+/// Read every command declared in `unilang.commands.yaml` as `( name, aliases )`,
+/// in declaration order; see [`yaml_command_specs`].
+///
+/// # Panics
+///
+/// Panics as [`yaml_command_specs`] does.
+#[ allow( dead_code ) ]
+pub fn yaml_commands() -> Vec< ( String, Vec< String > ) >
+{
+  yaml_command_specs().into_iter().map( | command | ( command.name, command.aliases ) ).collect()
+}
+
+/// A YAML scalar's text, without its quotes.
+fn yaml_scalar( raw : &str ) -> String
+{
+  raw.trim().trim_matches( '"' ).to_string()
+}
+
+/// The items of a one-line YAML list such as `[".status", ".st"]`, without their quotes.
+fn yaml_list( raw : &str ) -> impl Iterator< Item = String > + '_
+{
+  raw.trim().trim_start_matches( '[' ).trim_end_matches( ']' ).split( ',' )
+    .map( yaml_scalar )
+    .filter( | item | !item.is_empty() )
+}
+
+/// Every doc the crate ships, in path order: `readme.md`, and each `.md` file
+/// under `docs/` and `tests/docs/`, leaving out temporary `-` files.
+///
+/// # Panics
+///
+/// Panics if a doc directory can't be read.
+#[ allow( dead_code ) ]
+pub fn doc_files() -> Vec< std::path::PathBuf >
+{
+  let root = std::path::PathBuf::from( env!( "CARGO_MANIFEST_DIR" ) );
+  let mut docs = vec![ root.join( "readme.md" ) ];
+  files_with_extension( &root.join( "docs" ), "md", &mut docs );
+  files_with_extension( &root.join( "tests" ).join( "docs" ), "md", &mut docs );
+  docs.sort();
+  docs
+}
+
+/// Every Rust source the crate holds, in path order: each `.rs` file under
+/// `src/` and `tests/`, leaving out temporary `-` files.
+///
+/// # Panics
+///
+/// Panics if a source directory can't be read.
+#[ allow( dead_code ) ]
+pub fn source_files() -> Vec< std::path::PathBuf >
+{
+  let root = std::path::PathBuf::from( env!( "CARGO_MANIFEST_DIR" ) );
+  let mut sources = Vec::new();
+  files_with_extension( &root.join( "src" ), "rs", &mut sources );
+  files_with_extension( &root.join( "tests" ), "rs", &mut sources );
+  sources.sort();
+  sources
+}
+
+/// Every file under `dir` whose extension is `extension`, recursively, leaving
+/// out temporary `-` files.
+#[ allow( dead_code ) ]
+fn files_with_extension( dir : &std::path::Path, extension : &str, found : &mut Vec< std::path::PathBuf > )
+{
+  let entries = std::fs::read_dir( dir )
+    .unwrap_or_else( | e | panic!( "Failed to read {}: {e}", dir.display() ) );
+  for entry in entries
+  {
+    let path = entry.unwrap_or_else( | e | panic!( "Failed to read {}: {e}", dir.display() ) ).path();
+    if path.file_name().is_some_and( | name | name.to_string_lossy().starts_with( '-' ) )
+    {
+      continue;
+    }
+    if path.is_dir()
+    {
+      files_with_extension( &path, extension, found );
+    }
+    else if path.extension().is_some_and( | ext | ext == extension )
+    {
+      found.push( path );
+    }
+  }
+}
+
+/// How many backticks run from byte `from` of `text`.
+#[ allow( dead_code ) ]
+pub fn backtick_run( text : &str, from : usize ) -> usize
+{
+  text.as_bytes()[ from.. ].iter().take_while( | &&byte | byte == b'`' ).count()
+}
+
+/// Where the run of exactly `ticks` backticks closing a code span opened before
+/// byte `from` starts, if `text` has one; a run of any other length inside the
+/// span is text, as `CommonMark` reads it.
+#[ allow( dead_code ) ]
+pub fn closing_run( text : &str, from : usize, ticks : usize ) -> Option< usize >
+{
+  let mut at = from;
+  while let Some( next ) = text[ at.. ].find( '`' ).map( | offset | at + offset )
+  {
+    let run = backtick_run( text, next );
+    if run == ticks
+    {
+      return Some( next );
+    }
+    at = next + run;
+  }
+  None
 }
 
 /// Run the binary in `--repl` mode with piped stdin, returning captured output.

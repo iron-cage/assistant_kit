@@ -1,5 +1,7 @@
 # Parameter :: 16. `target::`
 
+<!-- BUG-667 — the target message names every target -->
+
 ### Scope
 
 - **Purpose**: Specify the `target::` CLI parameter.
@@ -33,7 +35,7 @@ target::entries        # Count entries in a session
 target::conversations  # Count conversations in a project
 
 # Invalid values
-target::files      # "Invalid target: files"
+target::files      # "target must be projects|sessions|entries|conversations, got files"
 ```
 
 ### Referenced Type

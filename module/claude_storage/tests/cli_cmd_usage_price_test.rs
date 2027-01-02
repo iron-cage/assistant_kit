@@ -8,7 +8,7 @@
 //!
 //! ## Coverage
 //!
-//! INT-1 through INT-14 per `tests/docs/cli/command/15_usage_price.md` — default
+//! INT-1 through INT-16 per `tests/docs/cli/command/15_usage_price.md` — default
 //! current-conversation resolution (single row, no TOTAL), multi-conversation
 //! selection with the TOTAL row, exact/prefix session ID resolution across
 //! projects (ambiguous and unknown IDs rejected), agent fold-in across BOTH
@@ -18,7 +18,8 @@
 //! unknown-TTL fallback, multi-model summation, `<synthetic>` skip,
 //! compaction count, max context), the unpriced-model footnote, `path::`
 //! anchoring, duplicate-request collapse, and the cross-project
-//! duplicate-ID richest-copy tie-break (`Fix(BUG-528)` convention).
+//! duplicate-ID richest-copy tie-break (`Fix(BUG-528)` convention), and the
+//! three misses of the default resolution, each exiting 2.
 //!
 //! Core aggregation arithmetic (dedup by `message.id`, TTL clamping, model
 //! bucket ordering) is covered line-by-line in
@@ -43,6 +44,10 @@
 //! | INT-12 | `cost_int_12_path_parameter_selects_project` | Default Resolution |
 //! | INT-13 | `cost_int_13_duplicate_requests_collapse` | ID Resolution |
 //! | INT-14 | `cost_int_14_cross_project_duplicate_picks_richest` | ID Resolution |
+//! | INT-15 | `cost_int_15_project_without_session_exits_2` | Exit Codes |
+//! | INT-16 | `cost_int_16_unresolvable_path_exits_2` | Exit Codes |
+// BUG-662 — INT-15 and INT-16 pin two of the misses that exit 2 one-shot
+// BUG-668 — INT-8: `agents::` is an Integer checked for `0` or `1`
 
 mod common;
 
@@ -506,7 +511,7 @@ fn cost_int_7_agents_zero_root_only()
 /// INT-8: `agents::` outside `0`/`1` is rejected.
 ///
 /// ## Purpose
-/// Validates boolean-parameter validation (Finding #010 convention):
+/// Validates the `0`/`1` check of an Integer toggle (Finding #010 convention):
 /// defaults do not exempt a parameter from explicit range checking.
 ///
 /// ## Coverage
@@ -810,4 +815,85 @@ fn cost_int_14_cross_project_duplicate_picks_richest()
   let expected = row( "ffff6666", "0", "3", "30", "15", "0", "0", "45", "10", "0", "$0.00" );
   assert!( s.contains( &expected ), "INT-14: richest copy's exact row expected:\n{expected}\ngot:\n{s}" );
   assert_eq!( data_rows( &s ), 1, "INT-14: exactly one body row expected; got:\n{s}" );
+}
+
+/// INT-15: A `path::` project holding no session exits 2.
+///
+/// ## Purpose
+/// Validates the default resolution's last miss: `path::`'s project is
+/// found, but holds no session to price.
+///
+/// ## Coverage
+/// Exit 2; stderr is exactly the no-session message; stdout empty.
+///
+/// ## Validation Strategy
+/// A project directory with no session file in an otherwise empty storage;
+/// run `.usage.price path::<project>`; assert the exit code and stderr.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/15_usage_price.md` — INT-15
+#[ test ]
+fn cost_int_15_project_without_session_exits_2()
+{
+  let root = TempDir::new().unwrap();
+  let storage_root = root.path().join( ".claude" );
+  let project = root.path().join( "empty" );
+  std::fs::create_dir_all( &project ).unwrap();
+  let encoded = claude_storage_core::encode_path( &project ).expect( "encode project path" );
+  std::fs::create_dir_all( storage_root.join( "projects" ).join( encoded ) ).unwrap();
+
+  let out = common::clg_cmd()
+    .current_dir( root.path() )
+    .env( "HOME", root.path().to_str().unwrap() )
+    .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
+    .arg( ".usage.price" )
+    .arg( format!( "path::{}", project.display() ) )
+    .output()
+    .unwrap();
+
+  common::assert_exit( &out, 2 );
+  assert_eq!(
+    common::stderr( &out ), "No session found in project\n",
+    "INT-15: stderr must say the project holds no session, and nothing else"
+  );
+  assert!( common::stdout( &out ).is_empty(), "INT-15: stdout must be empty on exit 2" );
+}
+
+/// INT-16: A `path::` that can't be resolved exits 2.
+///
+/// ## Purpose
+/// Validates the default resolution's first miss: without `HOME`, `~` can't
+/// be expanded, so no project can be looked up for `path::`.
+///
+/// ## Coverage
+/// Exit 2; stderr names the path as given and why it couldn't be resolved.
+///
+/// ## Validation Strategy
+/// Run `.usage.price path::~/x` with `HOME` removed; assert the exit code and
+/// the one-line stderr.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/15_usage_price.md` — INT-16
+#[ test ]
+fn cost_int_16_unresolvable_path_exits_2()
+{
+  let root = TempDir::new().unwrap();
+  let storage_root = root.path().join( ".claude" );
+  std::fs::create_dir_all( storage_root.join( "projects" ) ).unwrap();
+
+  let out = common::clg_cmd()
+    .current_dir( root.path() )
+    .env_remove( "HOME" )
+    .env( "CLAUDE_STORAGE_ROOT", storage_root.to_str().unwrap() )
+    .arg( ".usage.price" )
+    .arg( "path::~/x" )
+    .output()
+    .unwrap();
+
+  common::assert_exit( &out, 2 );
+  let err = common::stderr( &out );
+  assert!(
+    err.starts_with( "No project found for path: ~/x (Failed to get HOME directory: " ) && err.lines().count() == 1,
+    "INT-16: stderr must name the path and why it couldn't be resolved, on one line; got: {err}"
+  );
 }

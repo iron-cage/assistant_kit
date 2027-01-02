@@ -1,6 +1,7 @@
 # Pitfall: Vacuous Assertions Mask Stub Implementations
 
 <!-- BUG-002 — new pitfall generalizing the hardcoded-stub-concealed-by-vacuous-tests defect pattern -->
+<!-- BUG-664 — its source citations name an item and its file, not a line -->
 
 ### Scope
 
@@ -40,5 +41,5 @@ This is a mechanical review step, not optional: any test whose only assertion is
 
 ### Sources
 
-- `src/cli/tail.rs:32` — real `tail_routine`, replacing the prior hardcoded stub
+- `tail_routine()` (`src/cli/tail.rs`) — the real routine, replacing the prior hardcoded stub
 - `tests/cli_cmd_session_tail_test.rs` — real assertions replacing the vacuous liveness-only checks

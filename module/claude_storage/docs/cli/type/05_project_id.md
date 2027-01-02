@@ -1,5 +1,8 @@
 # Type :: 5. `ProjectId`
 
+<!-- BUG-658 — every command that reads a `ProjectId` rejects an empty or spaces-only value as documented -->
+<!-- BUG-661 — the message for a project that doesn't exist -->
+
 ### Scope
 
 - **Purpose**: Specify the `ProjectId` semantic type.
@@ -21,18 +24,19 @@
 - Debug form, as the removed `.list` printed it: `Path("/home/alice/projects/my-app")`
 
 **Constraints:**
-- Non-empty string
-- Error if project not found after resolution: `"project not found: {value}"`
+- Non-empty string; spaces only counts as empty: `"project must be non-empty"`
+- Error if project not found after resolution: `"Failed to load project {value}: Project not found: {dir}"`, naming the value as given;
+  `{dir}` is the directory looked for under `projects/`
 
 **Parsing:**
 ```
 Detect format and resolve to internal key:
+  Input empty or spaces   → Error("project must be non-empty")
   Input starts with "/"  → treat as absolute path, encode to path ID
   Input starts with "-"  → treat as path-encoded ID directly
   Input is UUID pattern  → treat as UUID project name
   Input starts with "Path(" → extract path from Path(...) form, encode
-  Input empty            → Error("project must be non-empty")
-  Resolve → Error("project not found: " + input) if not in storage
+  Resolve → Error("Failed to load project {input}: Project not found: {dir}") if not in storage
 ```
 
 **Methods:**

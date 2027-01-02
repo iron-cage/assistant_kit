@@ -1,5 +1,7 @@
 # Parameter :: `show_tree::`
 
+<!-- BUG-668 — EC-3 expects what unilang's Boolean parse does -->
+
 Edge case tests for the `show_tree::` parameter. Tests validate boolean acceptance, default behavior, and display mode switching.
 
 **Source:** [param/24_show_tree.md](../../../../docs/cli/param/24_show_tree.md)
@@ -58,9 +60,9 @@ Edge case tests for the `show_tree::` parameter. Tests validate boolean acceptan
 ### EC-3: Non-boolean value rejected
 
 - **Commands:** `.project.list`
-- **Given:** clean environment
-- **When:** `clg .project.list detail::sessions show_tree::yes`
-- **Then:** Error message indicating boolean expected (0 or 1)
+- **Given:** an empty storage root
+- **When:** `clg .project.list detail::sessions show_tree::abc`
+- **Then:** stderr is `Argument Error: Cannot coerce value for argument 'show_tree' to Boolean. Invalid boolean value`
 - **Exit:** 1
 - **Source:** [param/24_show_tree.md](../../../../docs/cli/param/24_show_tree.md)
 

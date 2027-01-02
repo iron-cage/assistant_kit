@@ -1,5 +1,7 @@
 # Schema :: 1. `OverviewRow`
 
+<!-- BUG-664 — its source citations name an item and its file, not a line -->
+
 ### Scope
 
 - **Purpose**: Specify the `OverviewRow` output schema.
@@ -7,7 +9,7 @@
 - **In Scope**: Field definitions, stored-vs-computed provenance, `unilang::data::Kind` typing.
 - **Out of Scope**: Command invocation syntax (→ `command/`), parameter definitions (→ `param/`), type constraints (→ `type/`).
 
-One row of `.project.list`'s default (`detail::projects`) terse overview — one entry per project. The first four fields are the stored `OverviewRow` struct (`src/cli/projects_overview.rs:57`); the last three are computed at render time (via `Liveness`, `path_is_present()`, and a cwd comparison — see `src/cli/liveness.rs`, `src/cli/projects_overview.rs`) rather than stored on the row, but are part of the output a reader sees and so are included here. Named and typed in `unilang`'s `Kind` vocabulary (the same vocabulary `unilang::data::OutputSchema`/`OutputFieldDefinition` use):
+One row of `.project.list`'s default (`detail::projects`) terse overview — one entry per project. The first four fields are the stored struct `OverviewRow` (`src/cli/projects_overview.rs`); the last three are computed at render time (via `Liveness`, `path_is_present()`, and a cwd comparison — see `src/cli/liveness.rs`, `src/cli/projects_overview.rs`) rather than stored on the row, but are part of the output a reader sees and so are included here. Named and typed in `unilang`'s `Kind` vocabulary (the same vocabulary `unilang::data::OutputSchema`/`OutputFieldDefinition` use):
 
 | Field | Kind | Optional | Stored on `OverviewRow`? | Description |
 |-------|------|----------|--------------------------|--------------|

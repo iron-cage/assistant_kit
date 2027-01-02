@@ -32,6 +32,7 @@
 //! - EC-8 (last): `l::N` alias produces byte-identical output to `last::N`
 //! - F3b: a nonexistent `project::` renders the plain identifier, never the `ProjectId` Debug format
 //! - INT-24: a user entry holding only a successful tool result says so
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -100,7 +101,7 @@ fn int_1_no_args_shows_current_project_sessions()
 /// Alpha's own path appears; beta's path absent; cwd is unrelated; exit 0.
 ///
 /// ## Validation Strategy
-/// Write projects alpha and beta. Run `.project.show ``project::alph``a` from a cwd that
+/// Write projects alpha and beta. Run `.project.show project::alpha` from a cwd that
 /// matches neither. Assert alpha's path segment appears and beta's is absent —
 /// per-session IDs no longer appear in default output (task 526: moved behind
 /// `detail::sessions`), so project identity is proven via the summary block's
@@ -187,7 +188,7 @@ fn int_7_exit_code_1_when_cwd_has_no_project()
 ///
 /// ## Validation Strategy
 /// Write a project whose path encodes to a known ID (e.g. a temp dir path).
-/// Run `.project.show ``project::``{encoded_id}`. Assert session appears in output.
+/// Run `.project.show project::{encoded_id}`. Assert session appears in output.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/command/03_project_show.md` — INT-8

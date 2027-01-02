@@ -16,6 +16,8 @@
 //! - INT-8: `path::.` resolves to cwd
 //! - INT-9: Empty `topic::` rejected
 //! - INT-10: `topic::` with slash rejected
+// BUG-659 — INT-9 gives `topic::""`, which reaches the check
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -111,7 +113,7 @@ fn int_3_topic_appended_as_suffix_to_encoded_path()
 
 /// INT-4: `path::` with `topic::` combines both.
 ///
-/// `path::~/projects/myapp ```topic::wor```k` must produce an encoded path with `--work` suffix.
+/// `path::~/projects/myapp topic::work` must produce an encoded path with `--work` suffix.
 #[ test ]
 fn int_4_path_with_topic_combines_both()
 {
@@ -223,7 +225,7 @@ fn int_7_tilde_expanded_in_path()
 
 /// INT-8: `path::.` resolves to cwd.
 ///
-/// `clg .project.locate ```path::```.` from the same directory as bare `clg .project.locate`
+/// `clg .project.locate path::.` from the same directory as bare `clg .project.locate`
 /// must produce identical output.
 #[ test ]
 fn int_8_path_dot_resolves_to_cwd()
@@ -259,7 +261,8 @@ fn int_8_path_dot_resolves_to_cwd()
 
 /// INT-9: Empty `topic::` rejected.
 ///
-/// `topic::` (empty value) must produce an error on stderr and exit 1.
+/// `topic::""` must exit 1 with `topic must be non-empty` on stderr; a bare `topic::` is
+/// the parser's error, which never reaches the check.
 #[ test ]
 fn int_9_empty_topic_rejected()
 {
@@ -268,15 +271,15 @@ fn int_9_empty_topic_rejected()
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
     .arg( ".project.locate" )
-    .arg( "topic::" )
+    .arg( "topic::\"\"" )
     .output()
     .unwrap();
 
   common::assert_exit( &out, 1 );
-  let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
+  let stderr = common::stderr( &out );
   assert!(
-    !combined.is_empty(),
-    "must produce error output for empty topic::"
+    stderr.contains( "topic must be non-empty" ),
+    "INT-9: `topic::\"\"` must give the documented error; got: {stderr}"
   );
 }
 

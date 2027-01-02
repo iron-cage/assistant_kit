@@ -1,5 +1,7 @@
 # Invariant: Entry Type Format
 
+<!-- BUG-664 — its source citations name an item and its file, not a line -->
+
 ### Scope
 
 - **Purpose**: Define the JSONL entry type field contract.
@@ -79,8 +81,8 @@ with value `"user"` or `"assistant"`. The `"role"` field exists but is nested in
 
 | File | Relationship |
 |------|--------------|
-| `tests/cli_commands.rs:85` | Known Pitfalls section documenting the type-vs-role bug fix; the cited production-session figures (4792 entries etc.) are narrative only, with no reproducible fixture in this repo |
+| `tests/cli_commands.rs` | Its module doc's Known Pitfalls, documenting the type-vs-role bug fix; the cited production-session figures (4792 entries etc.) are narrative only, with no reproducible fixture in this repo |
 | `claude_storage_core/src/entry.rs` | Entry parser; errors on unrecognized `"type"`, caught silently by `Session::load_entries()`'s `if let Ok(...)` in `session.rs` |
 | `claude_storage_core/tests/count_entries_bug.rs` | Synthetic fixture exercising `"queue-operation"`/`"system"`/`"summary"` mixed with conversation entries |
-| `claude_storage_core/tests/export.rs:335-360` | Opportunistic scan for `"queue-operation"`/`"summary"`/`"file-history-snapshot"`; since commit `d11c1641` it is rooted at a synthetic empty tmp directory, not real user storage, and gracefully skips when nothing is found — not a confirmation of real-world presence |
+| `claude_storage_core/tests/export.rs` (`export_with_metadata_entries`) | A synthetic five-line session: `"queue-operation"`, `"summary"` and `"file-history-snapshot"` entries around one user and one assistant entry; the export keeps the two and none of the metadata |
 | `tests/invariant_contracts_test.rs` (IN-3, IN-4) | Confirms parser skips `"queue-operation"`/`"summary"` even when a `uuid` is present |

@@ -8,10 +8,12 @@
 //!
 //! - EC-1: Value 0 uses case-insensitive matching
 //! - EC-2: Value 1 enables case-sensitive matching
-//! - EC-3: String "true" rejected
+//! - EC-3: String "true" accepted as on
 //! - EC-4: Omitted defaults to 0 (case-insensitive)
 //! - EC-5: `case_sensitive::1` misses case-different matches
 //! - EC-6: `case_sensitive::0` finds case-different matches
+// BUG-668 — `true` is accepted, as unilang's Boolean parse takes it
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -106,23 +108,23 @@ fn ec_2_case_sensitive_exact_match()
   );
 }
 
-/// EC-3: String "true" accepted as truthy boolean.
+/// EC-3: String "true" accepted as on.
 ///
 /// ## Purpose
-/// Validates that `case_sensitive::true` is accepted by the unilang boolean
-/// parser as a truthy value (equivalent to `case_sensitive::1`).
+/// Validates that `case_sensitive::true` turns case-sensitive matching on, as unilang's
+/// Boolean parse takes `true` for `1`.
 ///
 /// ## Coverage
-/// Exit 0; command runs without type validation error.
+/// Exit 0; the output equals `case_sensitive::1`'s and differs from `case_sensitive::0`'s.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.session.search ``query::test`` ``case_sensitive::true`` project::`.
-/// Assert exit 0 (accepted by boolean parser).
+/// One session whose last message is `test value`, searched for `TEST`: only a
+/// case-insensitive search finds it, so a `true` read as off gives `0`'s output.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/02_case_sensitive.md` — EC-3
 #[ test ]
-fn ec_3_case_sensitive_true_rejected()
+fn ec_3_case_sensitive_true_accepted()
 {
   let root = TempDir::new().unwrap();
   common::write_test_session_with_last_message(
@@ -132,22 +134,25 @@ fn ec_3_case_sensitive_true_rejected()
     2,
     "test value",
   );
+  let run = | value : &str |
+  {
+    common::clg_cmd()
+      .env( "CLAUDE_STORAGE_ROOT", root.path() )
+      .arg( ".session.search" )
+      .arg( "query::TEST" )
+      .arg( "project::proj-cs3" )
+      .arg( format!( "case_sensitive::{value}" ) )
+      .output()
+      .unwrap()
+  };
 
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".session.search" )
-    .arg( "query::test" )
-    .arg( "case_sensitive::true" )
-    .arg( "project::proj-cs3" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out, 0 );
-  let err = common::stderr( &out );
-  assert!(
-    !err.contains( "Invalid boolean" ) && !err.contains( "Type Error" ),
-    "EC-3: case_sensitive::true must not cause a type validation error; got: {err}"
-  );
+  let ( word, one, zero ) = ( run( "true" ), run( "1" ), run( "0" ) );
+  for out in [ &word, &one, &zero ]
+  {
+    common::assert_exit( out, 0 );
+  }
+  assert_ne!( common::stdout( &one ), common::stdout( &zero ), "EC-3: the fixture must tell `1` from `0`" );
+  assert_eq!( common::stdout( &word ), common::stdout( &one ), "EC-3: `true` must run as `1`" );
 }
 
 /// EC-4: Omitted defaults to 0 (case-insensitive).

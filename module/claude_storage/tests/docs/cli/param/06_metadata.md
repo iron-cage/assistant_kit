@@ -1,5 +1,7 @@
 # Parameter :: `show_metadata::`
 
+<!-- BUG-668 — EC-3 expects what unilang's Boolean parse does -->
+
 Edge case tests for the `show_metadata::` parameter. Tests validate boolean enforcement and content suppression in `.session.show`.
 
 **Source:** [param/06_metadata.md](../../../../docs/cli/param/06_metadata.md)
@@ -10,7 +12,7 @@ Edge case tests for the `show_metadata::` parameter. Tests validate boolean enfo
 |----|-----------|----------|
 | EC-1 | Value 0 shows conversation content | Behavior |
 | EC-2 | Value 1 suppresses content, shows metadata | Behavior |
-| EC-3 | Value "true" rejected | Type Validation |
+| EC-3 | Value "true" accepted as on | Type Validation |
 | EC-4 | Omitted defaults to 0 (show content) | Default |
 | EC-5 | show_metadata::1 output includes entry count | Output Format |
 | EC-6 | show_metadata::1 output includes session timestamps | Output Format |
@@ -52,13 +54,13 @@ Edge case tests for the `show_metadata::` parameter. Tests validate boolean enfo
 
 ---
 
-### EC-3: Value "true" rejected
+### EC-3: Value "true" accepted as on
 
 - **Commands:** `.session.show`
-- **Given:** clean environment
-- **When:** `clg .session.show session_id::-default_topic show_metadata::true`
-- **Then:** stderr contains an error indicating `metadata` must be 0 or 1.; error message indicating non-boolean value rejected
-- **Exit:** 1
+- **Given:** one session in `proj-md3`
+- **When:** `clg .session.show session_id::-default_topic project::proj-md3 show_metadata::true`
+- **Then:** the output of `show_metadata::1`, the technical metadata, where `show_metadata::0` shows the conversation
+- **Exit:** 0
 - **Source:** [param/06_metadata.md](../../../../docs/cli/param/06_metadata.md)
 
 ---

@@ -1,5 +1,10 @@
 # Command :: 3. `.project.show`
 
+<!-- BUG-661 — the show routines share `parse_projection()` and `load_project_for_param()` -->
+<!-- BUG-664 — its source citations name an item and its file, not a line -->
+<!-- BUG-665 — the Exit line gives 2 for a storage read error -->
+<!-- BUG-666 — the scan skips, with a warning, a project or session it can't read -->
+
 ### Scope
 
 - **Purpose**: Specify the `.project.show` CLI command.
@@ -17,7 +22,7 @@ Show a project overview: a compact summary block — session counts, total entri
 
 `fields::` (default: unset) and `index::` (default: unset) give attribute-level projection and single-message selection within the `last::`-windowed tail (see [`fields::`](../param/32_fields.md), [`index::`](../param/33_index.md)). `fields::` swaps the default chat-log content format for an explicit field-by-field block naming exactly the requested attributes (any of 18 canonical names, or `all` for every attribute the entry carries, including ones the default view never shows — `parent_uuid`, `cwd`, `version`, `git_branch`, user thinking-settings `thinking_level`/`thinking_disabled`, tool-call IDs and full input, successful tool results, thinking signatures). `index::` narrows the windowed slice down to exactly the message at that 1-based position. Both are purely additive — omitting them leaves the default rendering unchanged in content, and neither affects the summary block itself.
 
-**Exit:** `0` success | `1` error (invalid arguments, storage read failure, or no project in cwd)
+**Exit:** `0` success | `1` error (invalid arguments, or no project in cwd) | `2` storage read error
 
 **Syntax:**
 ```bash
@@ -43,7 +48,7 @@ claude_storage .project.show [last::N] fields::FIELD[,FIELD...]|all [index::N]
 **Algorithm (5 steps):**
 1. Parse and validate parameters — validate `fields::` tokens against the canonical vocabulary and `index::` as a positive integer (see [`FieldSelector`](../type/15_field_selector.md)), `last::` as non-negative, and `detail::` as `projects`|`sessions` — all before any storage access
 2. Resolve the project — the one `project::` names, else the current directory's project
-3. Load the project's sessions and find the most-recently-active one
+3. Load the project's sessions and find the most-recently-active one; a session it can't read is skipped, with a warning
 4. Format the overview — compact key:val summary block (path, storage dir, session counts, total entries, first/last timestamp) followed by the last `last::` messages (default `10`) from the most-recently-active session; `show_entries::1` renders that window as a raw index/type/uuid/timestamp list instead of formatted content; `detail::sessions` additionally appends the full per-session list (default `detail::projects` omits it)
 5. Apply `fields::`/`index::` projection to the tail window — `index::N` narrows it to position `N` (1-based, counted after `last::` windowing); `fields::` replaces that rendering with an explicit field-by-field block for exactly the requested attributes, `all` covering every attribute the entry carries. Both are no-ops when omitted.
 
@@ -98,8 +103,8 @@ claude_storage .project.show fields::all index::3
 
 Singleton group 3, evaluated under the strict [command_group](../command_group/readme.md) identity test (same dispatch function, same parameter set) against its two nearest commands — qualifies with neither:
 
-- **`.session.show`** — the other half of the former `.show`, split by subject under the `.subject.verb` naming rule. `project_show_routine()` (`src/cli/show.rs:35`) and `session_show_routine()` (`src/cli/show.rs:66`) never call each other; they share only private helpers (`parse_projection()`, `format_project_id()`), ordinary code reuse rather than command identity (fails criterion 1). Their parameter sets overlap on `project::`, `show_entries::`, `fields::`, and `index::` only — `last::`/`detail::` exist only here, `session_id::`/`show_metadata::`/`show_stat::`/`show_tokens::`/`scope::`/`path::` only on `.session.show` (fails criterion 2). Command Group Minimization outcome: **(2) Keep separate, documented** — re-absorbing either half as a Preset of the other would bring back the two-subject overload the split removed.
-- **`.session.tail`** — `tail_routine()` (`src/cli/tail.rs:120`) has zero cross-calls with `project_show_routine()`. Both validate `last::` the same way — `parse_tail_count()`'s own doc comment says it mirrors `.session.tail`'s validation shape "independently" — and both render content blocks through the shared renderer in `src/cli/format.rs`, ordinary code reuse (fails criterion 1). Parameter sets overlap on `last::`, `fields::`, and `index::`; `project::`/`show_entries::`/`detail::` exist only here and `path::`/`topic::`/`full::`/`compact::` only on `.session.tail` (fails criterion 2). Command Group Minimization outcome: **(2) Keep separate, documented**.
+- **`.session.show`** — the other half of the former `.show`, split by subject under the `.subject.verb` naming rule. `project_show_routine()` (`src/cli/show.rs`) and `session_show_routine()` (`src/cli/show.rs`) never call each other; they share only private helpers (`parse_projection()`, `load_project_for_param()`), ordinary code reuse rather than command identity (fails criterion 1). Their parameter sets overlap on `project::`, `show_entries::`, `fields::`, and `index::` only — `last::`/`detail::` exist only here, `session_id::`/`show_metadata::`/`show_stat::`/`show_tokens::`/`scope::`/`path::` only on `.session.show` (fails criterion 2). Command Group Minimization outcome: **(2) Keep separate, documented** — re-absorbing either half as a Preset of the other would bring back the two-subject overload the split removed.
+- **`.session.tail`** — `tail_routine()` (`src/cli/tail.rs`) has zero cross-calls with `project_show_routine()`. Both validate `last::` the same way — `parse_tail_count()`'s own doc comment says it mirrors `.session.tail`'s validation shape "independently" — and both render content blocks through the shared renderer in `src/cli/format.rs`, ordinary code reuse (fails criterion 1). Parameter sets overlap on `last::`, `fields::`, and `index::`; `project::`/`show_entries::`/`detail::` exist only here and `path::`/`topic::`/`full::`/`compact::` only on `.session.tail` (fails criterion 2). Command Group Minimization outcome: **(2) Keep separate, documented**.
 
 See [`../command_group/readme.md`](../command_group/readme.md) Evaluated, Not Qualifying for the full analysis.
 

@@ -1,10 +1,21 @@
 //! `.session.search` command — full-text search across session content.
 // BUG-650 — match excerpts are neutralised before they are printed
+// BUG-654 — an ambiguous prefix is an error, never "not in this project"
+// BUG-657 — a blank `session::` is rejected, not searched
+// BUG-658 — a blank `project::` or `path::` is rejected, not searched
+// BUG-665 — a storage read error exits 2, given by `storage_error` from its cause
+// BUG-666 — a scan warns of a project or session it skips
+// BUG-667 — `entry_type::` is matched in any case, with the documented message
 
 use core::fmt::Write as FmtWrite;
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
-use super::storage::{ create_storage, load_project_for_param, find_session_mut };
+use super::storage::
+{
+  SessionMatch, ambiguous_session_error, create_storage, load_project_for_param, session_id_param,
+  session_match, project_id_param, storage_error, storage_path_param, warn_skipped_project,
+};
 use super::scope::{ validate_scope, resolve_scoped_projects };
+use super::format::terminal_safe;
 
 /// One search match, tagged with the project and session it was found in.
 type SearchHit = ( claude_storage_core::ProjectId, String, claude_storage_core::SearchMatch );
@@ -42,14 +53,14 @@ pub fn search_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
     return Err( ErrorData::new( ErrorCode::InternalError, "query must be non-empty".to_string() ) );
   }
 
-  let project_id = cmd.get_string( "project" );
-  let session_id = cmd.get_string( "session" );
+  let project_id = project_id_param( &cmd )?;
+  let session_id = session_id_param( &cmd, "session" )?;
   let case_sensitive = cmd.get_boolean( "case_sensitive" ).unwrap_or( false );
   let entry_type = cmd.get_string( "entry_type" );
   // scope::/path:: only apply to the two "no project::" branches below — an
   // explicit project:: is already fully scoped.
   let scope_raw = cmd.get_string( "scope" );
-  let path_raw = cmd.get_string( "path" );
+  let path_raw = storage_path_param( &cmd, "path" )?;
 
   // Create storage instance
   let storage = create_storage()?;
@@ -69,14 +80,28 @@ pub fn search_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   // Pitfall: Enumerated parameter match arms must cover every value listed in the
   // YAML spec description. Check the YAML spec when adding match arms, not just
   // what you remember implementing.
+  //
+  // Fix(BUG-667): the value is matched in any case, and a bad one fails with the
+  //   message the `entry_type::` docs give.
+  // Root cause: the match compared the value as given, so `USER` fell to the
+  //   error arm, whose `Invalid entry_type: …` no doc gives.
+  // Pitfall: a test written to the binary pins its bug: EC-4, named `…_rejected`,
+  //   asserted the rejection its own spec rules out.
   if let Some( et ) = entry_type
   {
-    match et
+    match et.to_lowercase().as_str()
     {
       "user" => filter = filter.match_entry_type( claude_storage_core::EntryType::User ),
       "assistant" => filter = filter.match_entry_type( claude_storage_core::EntryType::Assistant ),
       "all" => { /* no type filter — same as omitting entry_type */ }
-      _ => return Err( ErrorData::new( ErrorCode::InternalError, format!( "Invalid entry_type: {et}. Valid values: user, assistant, all" ) ) ),
+      _ =>
+      {
+        return Err( ErrorData::new
+        (
+          ErrorCode::InternalError,
+          format!( "entry_type must be user|assistant|all, got {et}" ),
+        ));
+      }
     }
   }
 
@@ -114,7 +139,8 @@ pub fn search_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
       // candidate" is the expected, common outcome of scanning N projects for 1 session
       // and stays silent (Ok(None)); only genuine per-candidate errors (I/O, corrupted
       // session) are logged, matching the eprintln! convention already used by the
-      // "no project, no session" branch below.
+      // "no project, no session" branch below. An id that is a prefix of several of
+      // one project's sessions is the caller's error, and reported as one (BUG-654).
       let mut hits : Vec< ( claude_storage_core::ProjectId, Vec< SearchHit > ) > = Vec::new();
       for project in &scoped_projects
       {
@@ -122,7 +148,12 @@ pub fn search_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
         {
           Ok( Some( matches ) ) => hits.push( ( project.id().clone(), matches ) ),
           Ok( None ) => {}
-          Err( e ) => eprintln!( "warning: search skipped project {:?} while resolving session {sess_id}: {e}", project.id() ),
+          Err( SessionSearchError::Ambiguous( e ) ) => return Err( e ),
+          Err( SessionSearchError::Failed( message, _ ) ) => eprintln!
+          (
+            "warning: search skipped project {:?} while resolving session {sess_id}: {message}",
+            project.id(),
+          ),
         }
       }
 
@@ -167,7 +198,7 @@ pub fn search_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
     let project = load_project_for_param( &storage, proj_id )?;
 
     let mut sessions = project.sessions()
-      .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to list sessions: {e}" ) ) )?;
+      .map_err( | e | storage_error( format!( "Failed to list sessions: {e}" ), &e ) )?;
 
     for session in &mut sessions
     {
@@ -192,8 +223,15 @@ pub fn search_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
 
     for project in &projects
     {
-      let mut sessions = project.sessions()
-        .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to list sessions for {:?}: {e}", project.id() ) ) )?;
+      let mut sessions = match project.sessions()
+      {
+        Ok( sessions ) => sessions,
+        Err( e ) =>
+        {
+          warn_skipped_project( project, &e );
+          continue;
+        }
+      };
 
       for session in &mut sessions
       {
@@ -219,14 +257,15 @@ pub fn search_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
 
   for ( _proj_id, sess_id, m ) in &all_matches
   {
-    // Standard: session + excerpt
+    // Standard: session + excerpt, neutralised like every other print of
+    // session text (see `format::terminal_safe`, BUG-650)
     writeln!
     (
       output,
       "[{}] [{:?}] {}",
       sess_id,
       m.entry_type(),
-      m.excerpt()
+      terminal_safe( m.excerpt() )
     ).unwrap();
   }
 
@@ -263,8 +302,26 @@ fn search_session_in_project(
   filter  : &claude_storage_core::SearchFilter,
 ) -> core::result::Result< Vec< SearchHit >, ErrorData >
 {
-  try_search_session_in_project( project, sess_id, filter )?
-    .ok_or_else( || ErrorData::new( ErrorCode::InternalError, format!( "Session not found: {sess_id}" ) ) )
+  match try_search_session_in_project( project, sess_id, filter )
+  {
+    Ok( Some( matches ) ) => Ok( matches ),
+    Ok( None ) =>
+      Err( ErrorData::new( ErrorCode::InternalError, format!( "Session not found: {sess_id}" ) ) ),
+    Err( SessionSearchError::Ambiguous( e ) ) => Err( e ),
+    Err( SessionSearchError::Failed( message, cause ) ) => Err( storage_error( message, &cause ) ),
+  }
+}
+
+/// Why searching one project for one session id failed.
+enum SessionSearchError
+{
+  /// The id is a prefix of several of the project's sessions and equals none —
+  /// the caller's error, whatever the other candidate projects hold
+  Ambiguous( ErrorData ),
+  /// The project's sessions could not be listed, or the search itself failed:
+  /// the message and its cause, for the caller that returns it to build its
+  /// error from, since building one records its exit code (BUG-665)
+  Failed( String, claude_storage_core::Error ),
 }
 
 /// Search `sess_id` within a single `project`, distinguishing "not present here"
@@ -273,33 +330,37 @@ fn search_session_in_project(
 /// Returns `Ok(None)` when `sess_id` does not resolve in `project` — the expected,
 /// non-exceptional outcome when scanning multiple candidate projects for one
 /// session id (see the multi-project loop above), so callers there must not log
-/// it as a warning. Returns `Err` only for genuine failures: sessions unlistable,
-/// or the search itself fails.
+/// it as a warning. Returns `Err` only for genuine failures: an ambiguous id,
+/// sessions unlistable, or the search itself fails.
 ///
 /// # Errors
 ///
-/// Returns error if sessions cannot be listed in `project`, or the search itself
-/// fails — never for "`sess_id` not found here".
+/// Returns `Ambiguous` if `sess_id` is a prefix of several sessions in `project`
+/// and equals none; `Failed` if sessions cannot be listed, or the search itself
+/// fails — never an error for "`sess_id` not found here".
 fn try_search_session_in_project(
   project : &claude_storage_core::Project,
   sess_id : &str,
   filter  : &claude_storage_core::SearchFilter,
-) -> core::result::Result< Option< Vec< SearchHit > >, ErrorData >
+) -> core::result::Result< Option< Vec< SearchHit > >, SessionSearchError >
 {
   let mut sessions = project.all_sessions()
-    .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to list sessions: {e}" ) ) )?;
+    .map_err( | e | SessionSearchError::Failed( format!( "Failed to list sessions: {e}" ), e ) )?;
 
   // Reuse the shared lookup (storage.rs) instead of inlining the same predicate a
   // second time — see BUG-490's pitfall comment (count.rs) on duplicated session-
-  // matching predicates silently drifting from their sibling.
-  let Ok( session ) = find_session_mut( &mut sessions, sess_id )
-  else
+  // matching predicates silently drifting from their sibling. Only `Missing` means
+  // "not in this project" (BUG-654).
+  let session = match session_match( &sessions, sess_id )
   {
-    return Ok( None );
+    SessionMatch::Found( index ) => &mut sessions[ index ],
+    SessionMatch::Missing => return Ok( None ),
+    SessionMatch::Ambiguous( ids ) =>
+      return Err( SessionSearchError::Ambiguous( ambiguous_session_error( sess_id, &ids ) ) ),
   };
 
   let matches = session.search( filter )
-    .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Search failed: {e}" ) ) )?;
+    .map_err( | e | SessionSearchError::Failed( format!( "Search failed: {e}" ), e ) )?;
 
   Ok( Some( matches.into_iter().map( | m | ( project.id().clone(), sess_id.to_string(), m ) ).collect() ) )
 }

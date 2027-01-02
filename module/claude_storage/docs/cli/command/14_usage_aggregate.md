@@ -1,5 +1,8 @@
 # Command :: 14. `.usage.aggregate`
 
+<!-- BUG-664 — the depth walk is cited in `src/cli/rollup.rs`, a copy of `.usage.list`'s -->
+<!-- BUG-666 — the scan skips, with a warning, a project or session it can't read -->
+
 ### Scope
 
 - **Purpose**: Specify the `.usage.aggregate` CLI command.
@@ -115,8 +118,8 @@ Either way: every count/token metric, including `max_context` (the "window size"
 **Algorithm (9 steps):**
 1. Validate parameters, in order — `depth::` (default `3`, non-negative), `limit::` (default `0`, non-negative), `group::` (default `session`), `sort::` (default `total`), `order::` (default `desc`), `columns::` (default: the `group::`-dependent set above — 10 columns under `group::session`, 9 otherwise, out of 15 valid keys total), `model::` (no validation — any string), `scope::` (default `local`), `path::` (default cwd) — identical parsing/error-message contract to [`.usage.list`](13_usage_list.md) for the four shared parameters
 2. Resolve candidate projects — reuses `resolve_scoped_projects()` unchanged from [`.usage.list`](13_usage_list.md); `scope::local` with zero resolved projects exits 2 immediately (before any further work), matching [`.usage.list`](13_usage_list.md)'s own bypass
-3. Apply the depth filter (`under`/`relevant`/`around` only) — reuses `beyond_depth()`/`component_distance()` unchanged from [`.usage.list`](13_usage_list.md); ignored for `local`/`global`
-4. Walk every candidate project's non-agent sessions into `RollupInput`s — one per session, carrying `session_id`, `project_label` (the session's own recorded `cwd`, falling back to `"unknown"` — never the lossy-encoded storage directory name), and its already-deduplicated `SessionStats`
+3. Apply the depth filter (`under`/`relevant`/`around` only) — `beyond_depth()`/`component_distance()` in `src/cli/rollup.rs`, a copy of [`.usage.list`](13_usage_list.md)'s own kept local by design; ignored for `local`/`global`
+4. Walk every candidate project's non-agent sessions into `RollupInput`s, skipping with a warning a project whose sessions can't be listed or a session that can't be read — one per session, carrying `session_id`, `project_label` (the session's own recorded `cwd`, falling back to `"unknown"` — never the lossy-encoded storage directory name), and its already-deduplicated `SessionStats`
 5. Filter by `model::` (if set) — a session whose `stats.model` doesn't match (or is absent while a filter is set) is dropped before it can contribute to any row
 6. Group the surviving sessions by `group::`'s dimension, summing `sessions`/`calls`/`input`/`output`/`cache_read`/`cache_creation` counts, tracking the running max of `max_context`, and widening each row's `first`/`last` timestamp span
 7. Compute `percent` per row against the grand total of the **entire filtered** result set (every group that survives `model::`, before `limit::` truncates rows) — see Notes

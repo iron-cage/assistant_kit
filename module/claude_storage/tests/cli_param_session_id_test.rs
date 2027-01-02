@@ -13,6 +13,9 @@
 //! - EC-5: Required in .session.export — missing exits with 1
 //! - EC-6: Required in `.session.show` — absent is rejected
 //! - EC-7: Whitespace-only value rejected
+// BUG-659 — EC-3 gives `session_id::""`; EC-3 and EC-7 assert the check's own message
+// BUG-661 — EC-4's message for a missing session
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -30,7 +33,7 @@ use tempfile::TempDir;
 /// Exit 0; content from -`default_topic` session displayed.
 ///
 /// ## Validation Strategy
-/// Create session "-`default_topic`". Run `.session.show ``session_id::``-default_topic`.
+/// Create session "-`default_topic`". Run `.session.show session_id::-default_topic`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -66,7 +69,7 @@ fn ec_1_session_id_named_accepted()
 /// Exit 0; content from UUID session displayed.
 ///
 /// ## Validation Strategy
-/// Create session with UUID name. Run `.session.show ``session_id::``{uuid}`.
+/// Create session with UUID name. Run `.session.show session_id::{uuid}`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -100,27 +103,31 @@ fn ec_2_session_id_uuid_accepted()
 /// Validates that `session_id::` with empty value is rejected.
 ///
 /// ## Coverage
-/// Exit 1; error about empty `session_id` value.
+/// Exit 1; error message "`session_id` must be non-empty".
 ///
 /// ## Validation Strategy
-/// Run `.session.show session_id::`. Assert exit 1.
+/// Run `.session.show` with `session_id::""`, which reaches the check; a bare `session_id::`
+/// is the parser's own error. Assert exit 1 and the message.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/14_session_id.md` — EC-3
 #[ test ]
 fn ec_3_session_id_empty_rejected()
 {
+  let root = TempDir::new().unwrap();
+
   let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .arg( ".session.show" )
-    .arg( "session_id::" )
+    .arg( "session_id::\"\"" )
     .output()
     .unwrap();
 
   common::assert_exit( &out, 1 );
-  let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
+  let stderr = common::stderr( &out );
   assert!(
-    combined.contains( "session" ),
-    "EC-3: error must mention 'session'; got: {combined}"
+    stderr.contains( "session_id must be non-empty" ),
+    "EC-3: `session_id::\"\"` must give the documented error; got: {stderr}"
   );
 }
 
@@ -130,10 +137,11 @@ fn ec_3_session_id_empty_rejected()
 /// Validates that an unknown `session_id` produces a not-found error.
 ///
 /// ## Coverage
-/// Exit 1; error message "session not found: -nonexistent-session-zzz".
+/// Exit 1; stderr is exactly `Session not found: -nonexistent-session-zzz`.
 ///
 /// ## Validation Strategy
-/// Run `.session.show ``session_id::``-nonexistent-session-zzz`. Assert exit 1 and error.
+/// Run `.session.show session_id::-nonexistent-session-zzz` in project `proj-sid4`.
+/// Assert exit 1 and the message.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/14_session_id.md` — EC-4
@@ -152,10 +160,9 @@ fn ec_4_session_id_unknown_exits_with_error()
     .unwrap();
 
   common::assert_exit( &out, 1 );
-  let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
-  assert!(
-    combined.contains( "session" ) && ( combined.contains( "not found" ) || combined.contains( "nonexistent" ) ),
-    "EC-4: error must mention session not found; got: {combined}"
+  assert_eq!(
+    common::stderr( &out ), "Session not found: -nonexistent-session-zzz\n",
+    "EC-4: the message must name the session as given"
   );
 }
 
@@ -168,7 +175,7 @@ fn ec_4_session_id_unknown_exits_with_error()
 /// Exit 1; error about missing `session_id::` for .session.export.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.session.export ``output::``...` with no `session_id`.
+/// Create fixture. Run `.session.export output::...` with no `session_id`.
 /// Assert exit 1 and error mentions `session_id`.
 ///
 /// ## Related Requirements
@@ -239,27 +246,30 @@ fn ec_6_session_id_required_in_session_show()
 /// Validates that a whitespace-only `session_id` value is rejected.
 ///
 /// ## Coverage
-/// Exit 1; error about whitespace-only `session_id` value.
+/// Exit 1; error message "`session_id` must be non-empty".
 ///
 /// ## Validation Strategy
-/// Run `.session.show ``session_id::``   ` (spaces only). Assert exit 1.
+/// Run `.session.show` with `session_id::` given three spaces, against an empty storage root of
+/// its own. Assert exit 1 and the check's message: a failed lookup also names the session.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/14_session_id.md` — EC-7
 #[ test ]
 fn ec_7_session_id_whitespace_only_rejected()
 {
+  let root = TempDir::new().unwrap();
+
   let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .arg( ".session.show" )
     .arg( "session_id::   " )
     .output()
     .unwrap();
 
   common::assert_exit( &out, 1 );
-  let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
-  let combined_lower = combined.to_lowercase();
+  let stderr = common::stderr( &out );
   assert!(
-    combined_lower.contains( "session" ) || combined_lower.contains( "empty" ),
-    "EC-7: error must mention session or empty; got: {combined}"
+    stderr.contains( "session_id must be non-empty" ),
+    "EC-7: a spaces-only `session_id::` must give the documented error; got: {stderr}"
   );
 }

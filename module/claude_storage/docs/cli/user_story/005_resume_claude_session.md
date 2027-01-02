@@ -1,5 +1,7 @@
 # User Story :: 5. Resume Claude Session
 
+<!-- BUG-663 — the examples' binary -->
+
 **Persona:** developer
 **Goal:** Compute the correct session working directory path and ensure it exists before resuming or starting a Claude Code session.
 **Benefit:** Automate the session setup ceremony — checking project history, computing paths, and creating the session directory — with a single reliable sequence of commands.
@@ -42,27 +44,27 @@
 
 **Step 1: Check if the project has conversation history**
 ```bash
-cls .project.exists path::/home/user/myproject
+clg .project.exists path::/home/user/myproject
 # sessions exist
 ```
 
 **Step 2: Compute the Claude storage path**
 ```bash
-storage_path=$(cls .project.locate path::/home/user/myproject)
+storage_path=$(clg .project.locate path::/home/user/myproject)
 echo "Storage path: $storage_path"
 # Storage path: /home/user/.claude/projects/-home-user-myproject/
 ```
 
 **Step 3: Compute the session working directory**
 ```bash
-session_dir=$(cls .session_dir.locate path::/home/user/myproject topic::auth)
+session_dir=$(clg .session_dir.locate path::/home/user/myproject topic::auth)
 echo "Session dir: $session_dir"
 # Session dir: /home/user/.claude/projects/-home-user-myproject/-auth/
 ```
 
 **Step 4: Ensure session directory exists**
 ```bash
-cls .session_dir.ensure path::/home/user/myproject topic::auth
+clg .session_dir.ensure path::/home/user/myproject topic::auth
 # /home/user/.claude/projects/-home-user-myproject/-auth/
 # resume
 ```
@@ -71,14 +73,14 @@ cls .session_dir.ensure path::/home/user/myproject topic::auth
 
 **Project has no history (exit 1 from .project.exists):**
 ```bash
-if ! cls .project.exists path::/home/user/myproject; then
+if ! clg .project.exists path::/home/user/myproject; then
   echo "No history — starting fresh session"
 fi
 ```
 
 **Strategy override when auto-detection is wrong:**
 ```bash
-cls .session_dir.ensure path::/home/user/myproject topic::auth strategy::fresh
+clg .session_dir.ensure path::/home/user/myproject topic::auth strategy::fresh
 # Forces fresh session even if prior session exists
 ```
 
@@ -87,13 +89,13 @@ cls .session_dir.ensure path::/home/user/myproject topic::auth strategy::fresh
 **Full session setup in one script:**
 ```bash
 PROJECT=/home/user/myproject
-SESSION_ID=$(cls .project.list project::$PROJECT ids::1 | head -1)
-cls .session_dir.ensure path::$PROJECT topic::auth
+SESSION_ID=$(clg .project.list project::$PROJECT ids::1 | head -1)
+clg .session_dir.ensure path::$PROJECT topic::auth
 ```
 
 **Inspect computed paths without creating anything:**
 ```bash
-cls .project.locate path::$PROJECT
-cls .session_dir.locate path::$PROJECT topic::auth
+clg .project.locate path::$PROJECT
+clg .session_dir.locate path::$PROJECT topic::auth
 # Both are read-only — only .session_dir.ensure writes to disk
 ```

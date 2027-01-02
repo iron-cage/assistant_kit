@@ -1,7 +1,9 @@
+# BUG-649 — the edge from user story 006 to `session_id::`
+# BUG-668 — node `param/45` and its edge from user story 006
 meta:
   description: Cross-reference graph for all NNN-identified doc instances in claude_storage
-  node_count: 100
-  edge_count: 126
+  node_count: 101
+  edge_count: 128
   component_count: 25
   generated: 2026-12-31
   derivation: "Nodes are every NNN-identified instance under feature/, operation/, algorithm/,
@@ -147,7 +149,7 @@ nodes:
     file: cli/format/03_text.md
     label: Text
     entity: format
-  # cli/param/ entity (43)
+  # cli/param/ entity (44)
   - id: param/01
     file: cli/param/01_agent.md
     label: Agent
@@ -319,6 +321,10 @@ nodes:
   - id: param/44
     file: cli/param/44_live.md
     label: Live
+    entity: param
+  - id: param/45
+    file: cli/param/45_show_results.md
+    label: Show Results
     entity: param
   # cli/param_group/ entity (5)
   - id: param_group/01
@@ -760,6 +766,12 @@ edges:
   - from: user_story/006
     to: param/43
     via: cross_references
+  - from: user_story/006
+    to: param/45
+    via: cross_references
+  - from: user_story/006
+    to: param/14
+    via: cross_references
   # from cli/command/
   - from: command/07
     to: algorithm/001
@@ -815,7 +827,7 @@ edges:
 components:
   - id: 1
     label: Feature + Operation + Algorithm + Invariant + User Story + Command + Format + Param + Param Group + Type + Pitfall
-    size: 76
+    size: 77
     isolated: false
     nodes:
       - feature/001
@@ -884,6 +896,7 @@ components:
       - param/42
       - param/43
       - param/44
+      - param/45
       - param_group/01
       - param_group/02
       - param_group/03

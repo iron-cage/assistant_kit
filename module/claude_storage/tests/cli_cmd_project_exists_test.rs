@@ -16,6 +16,7 @@
 //! - INT-8: `topic::` no history exits 1
 //! - INT-9: Nonexistent path exits 1 (not error)
 //! - INT-10: Empty `topic::` rejected with exit 1
+// BUG-659 — INT-10 gives `topic::""`, which reaches the check
 
 mod common;
 
@@ -282,6 +283,9 @@ fn int_9_nonexistent_path_exits_1()
 // ─── INT-10 ───────────────────────────────────────────────────────────────────
 
 /// INT-10: Empty `topic::` rejected with exit 1.
+///
+/// Gives `topic::""`, which reaches the check; a bare `topic::` is the parser's error,
+/// and `.project.exists` exits 1 for a plain "no" too, so only the message tells them apart.
 #[ test ]
 fn int_10_empty_topic_rejected_with_exit_1()
 {
@@ -290,14 +294,14 @@ fn int_10_empty_topic_rejected_with_exit_1()
   let out = common::clg_cmd()
     .env( "HOME", home.path() )
     .arg( ".project.exists" )
-    .arg( "topic::" )
+    .arg( "topic::\"\"" )
     .output()
     .unwrap();
 
   common::assert_exit( &out, 1 );
-  let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
+  let stderr = common::stderr( &out );
   assert!(
-    !combined.is_empty(),
-    "must produce error output for empty topic::"
+    stderr.contains( "topic must be non-empty" ),
+    "INT-10: `topic::\"\"` must give the documented error; got: {stderr}"
   );
 }

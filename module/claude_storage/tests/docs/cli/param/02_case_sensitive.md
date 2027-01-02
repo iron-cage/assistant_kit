@@ -1,5 +1,7 @@
 # Parameter :: `case_sensitive::`
 
+<!-- BUG-668 — EC-3 expects what unilang's Boolean parse does -->
+
 Edge case tests for the `case_sensitive::` parameter. Tests validate boolean enforcement and search behavior impact.
 
 **Source:** [param/02_case_sensitive.md](../../../../docs/cli/param/02_case_sensitive.md)
@@ -10,7 +12,7 @@ Edge case tests for the `case_sensitive::` parameter. Tests validate boolean enf
 |----|-----------|----------|
 | EC-1 | Value 0 uses case-insensitive matching | Behavior |
 | EC-2 | Value 1 enables case-sensitive matching | Behavior |
-| EC-3 | String "true" rejected | Type Validation |
+| EC-3 | String "true" accepted as on | Type Validation |
 | EC-4 | Omitted defaults to 0 (case-insensitive) | Default |
 | EC-5 | case_sensitive::1 misses case-different matches | Behavior |
 | EC-6 | case_sensitive::0 finds case-different matches | Behavior |
@@ -51,13 +53,13 @@ Edge case tests for the `case_sensitive::` parameter. Tests validate boolean enf
 
 ---
 
-### EC-3: String "true" rejected
+### EC-3: String "true" accepted as on
 
 - **Commands:** `.session.search`
-- **Given:** clean environment
-- **When:** `clg .session.search query::test case_sensitive::true`
-- **Then:** stderr contains an error indicating `case_sensitive` must be 0 or 1.; error message `case_sensitive must be 0 or 1`
-- **Exit:** 1
+- **Given:** one session in `proj-cs3` whose last message is `test value`
+- **When:** `clg .session.search query::TEST case_sensitive::true project::proj-cs3`
+- **Then:** the output of `case_sensitive::1`, no match, where `case_sensitive::0` finds the message
+- **Exit:** 0
 - **Source:** [param/02_case_sensitive.md](../../../../docs/cli/param/02_case_sensitive.md)
 
 ---

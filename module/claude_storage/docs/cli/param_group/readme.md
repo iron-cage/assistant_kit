@@ -1,5 +1,8 @@
 # Parameter Groups
 
+<!-- BUG-649 — Session Identification's command count gains `.session.tail` -->
+<!-- BUG-668 — Output Control's members and command count gain `show_results::` -->
+
 ### Scope
 
 - **Purpose**: Document shared parameter sets reused across command roots.
@@ -26,8 +29,8 @@ See [param/readme.md](../param/readme.md) for individual parameter specs and [co
 
 | # | Group | Parameters | Used By |
 |---|-------|-----------|---------|
-| 1 | [Output Control](01_output_control.md) | `show_stat::`, `show_tokens::`, `show_tree::`, `show_topic::` | 3 commands |
+| 1 | [Output Control](01_output_control.md) | `show_stat::`, `show_tokens::`, `show_tree::`, `show_topic::`, `show_results::` | 4 commands |
 | 2 | [Project Scope](02_project_scope.md) | `project::` | 6 commands |
-| 3 | [Session Identification](03_session_identification.md) | `session_id::` | 2 commands |
+| 3 | [Session Identification](03_session_identification.md) | `session_id::` | 3 commands |
 | 4 | [Session Filter](04_session_filter.md) | `session::`, `agent::`, `min_entries::` | 1 command |
 | 5 | [Scope Configuration](05_scope_configuration.md) | `scope::`, `path::` | 7 commands |

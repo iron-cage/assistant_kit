@@ -1,5 +1,7 @@
 # Command :: `.session.show`
 
+<!-- BUG-664 — cites `push_content_field` in the file that declares it -->
+
 Integration tests for the `.session.show` command. Tests verify session lookup (scope-resolved from the cwd, or in an explicit `project::`), display modes, field projection, and message selection.
 
 **Source:** [command/17_session_show.md](../../../../docs/cli/command/17_session_show.md)
@@ -226,7 +228,7 @@ CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.show session_id::sess fields:
 
 **Expected behavior:**
 - Fixture: a two-entry session — an assistant `tool_use` entry, then a *separate* user entry carrying the `tool_result` answering it (the shape every real Claude Code session actually has, distinct from INT-15's synthetic same-message fixture)
-- Output shows `content · <flattened result text>` for the user entry; none of the `content.tool_result.tool_use_id`/`content.tool_result.content`/`content.tool_result.is_error` sub-field keys appear anywhere — that breakout is wired to the assistant-entry branch only (`src/cli/show.rs`'s `push_content_field`), and a real tool_result never arrives on an assistant entry
+- Output shows `content · <flattened result text>` for the user entry; none of the `content.tool_result.tool_use_id`/`content.tool_result.content`/`content.tool_result.is_error` sub-field keys appear anywhere — that breakout is wired to the assistant-entry branch only (`src/cli/field_selector.rs`'s `push_content_field`), and a real tool_result never arrives on an assistant entry
 - Exit code: 0
 - Found during task 529 Round 3's live DX walkthrough: `docs/cli/param/32_fields.md` previously promised `tool_use_id`/`is_error` breakout for "tool-result" without this role qualifier; corrected to match `docs/cli/type/15_field_selector.md`'s already-correct wording
 - **Source:** [command/17_session_show.md](../../../../docs/cli/command/17_session_show.md); [param/32_fields.md](../param/32_fields.md) EC-14

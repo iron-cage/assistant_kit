@@ -27,7 +27,9 @@
 //! The spec says `path::` is required (exit 1 when absent). Issue-037 changed
 //! the implementation to default to cwd. INT-1 documents the spec requirement;
 //! a divergence is expected and intentional.
+// BUG-669 — code spans in its doc comments showed stray backticks
 #![ cfg( unix ) ]
+// BUG-659 — INT-12 gives `topic::""`, which reaches the check
 
 mod common;
 
@@ -214,7 +216,7 @@ fn int_5_auto_detects_fresh_when_no_history()
 
 /// INT-6: Output line 1 is absolute session dir path.
 ///
-/// `path::/home/user/project ``topic::wor``k` → line 1 is `/home/user/project/-work`.
+/// `path::/home/user/project topic::work` → line 1 is `/home/user/project/-work`.
 #[ test ]
 fn int_6_line_1_is_absolute_session_dir_path()
 {
@@ -410,6 +412,8 @@ fn int_11_custom_topic_produces_topic_dir()
 // ─── INT-12 ───────────────────────────────────────────────────────────────────
 
 /// INT-12: Empty `topic::` rejected.
+///
+/// Gives `topic::""`, which reaches the check; a bare `topic::` is the parser's error.
 #[ test ]
 fn int_12_empty_topic_rejected()
 {
@@ -421,15 +425,15 @@ fn int_12_empty_topic_rejected()
     .env( "HOME", home.path() )
     .arg( ".session_dir.ensure" )
     .arg( format!( "path::{base}" ) )
-    .arg( "topic::" )
+    .arg( "topic::\"\"" )
     .output()
     .unwrap();
 
   common::assert_exit( &out, 1 );
-  let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
+  let stderr = common::stderr( &out );
   assert!(
-    !combined.is_empty(),
-    "must produce error output for empty topic::"
+    stderr.contains( "topic must be non-empty" ),
+    "INT-12: `topic::\"\"` must give the documented error; got: {stderr}"
   );
 }
 

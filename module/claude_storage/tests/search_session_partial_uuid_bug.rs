@@ -35,12 +35,13 @@
 //! `.session.show` accepts 8-char prefixes but `.session.search` requires the full UUID,
 //! users who discover the shortcut in one command will waste time debugging
 //! why the identical input fails in another.
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
 use tempfile::TempDir;
 
-/// Test `.session.search ``session::PREFI``X` finds matches using a partial UUID (issue-020)
+/// Test `.session.search session::PREFIX` finds matches using a partial UUID (issue-020)
 ///
 /// ## Root Cause
 ///

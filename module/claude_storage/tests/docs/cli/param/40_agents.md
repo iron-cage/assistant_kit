@@ -1,6 +1,8 @@
 # Parameter :: `agents::`
 
-Edge case tests for the `agents::` parameter. Tests validate `.usage.price`'s agent fold-in toggle — whether a conversation's row aggregates its family's agent sessions or reports the root alone — across both storage layouts, plus Boolean validation.
+<!-- BUG-668 — `agents::` is an Integer, `0` or `1`, not a Boolean -->
+
+Edge case tests for the `agents::` parameter. Tests validate `.usage.price`'s agent fold-in toggle — whether a conversation's row aggregates its family's agent sessions or reports the root alone — across both storage layouts, plus validation of its `0`/`1` values.
 
 **Not a reuse of [`agent::`](01_agent.md):** that parameter is a session-*type filter* on `.project.list`. Here `0`/`1` means exclude/include subordinate sessions in an aggregate — a different semantic, which is why the plural name exists.
 

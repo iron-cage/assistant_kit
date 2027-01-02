@@ -22,6 +22,7 @@
 //! Every other `claude_storage` command's `topic::` means the legacy dir-suffix
 //! `{base}/-{topic}`. THIS command's `topic::` means the fork-mode `UUIDv5`
 //! session file inside the BASE dir's storage. SP-6 pins the fork sense.
+// BUG-659 — SP-8 gives `topic::""` and `session::""`, which reach the checks
 
 mod common;
 
@@ -289,14 +290,23 @@ fn sp_7_selectors_mutually_exclusive()
 // ─── SP-8 ────────────────────────────────────────────────────────────────────
 
 /// SP-8: empty or slash-containing `topic::` / `session::` rejected with exit 1.
+///
+/// The empty values are `""`, which reach the checks; a bare `topic::` is the parser's error.
 #[ test ]
 fn sp_8_selector_validation()
 {
+  const SESSION : &str = "session must be a non-empty UUID (no path separators)";
   let home    = TempDir::new().unwrap();
   let project = TempDir::new().unwrap();
   let base    = project.path().to_str().unwrap().to_owned();
 
-  for bad in [ "topic::", "topic::sub/dir", "session::", "session::a/b" ]
+  for ( bad, message ) in
+  [
+    ( "topic::\"\"", "topic must be non-empty" ),
+    ( "topic::a/b", "topic must not contain path separators" ),
+    ( "session::\"\"", SESSION ),
+    ( "session::a/b", SESSION ),
+  ]
   {
     let out = cmd_with_home( home.path() )
       .arg( ".session.locate" )
@@ -305,11 +315,11 @@ fn sp_8_selector_validation()
       .output()
       .unwrap();
 
-    common::assert_exit( &out, 1 );
-    let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
+    let stderr = common::stderr( &out );
     assert!(
-      !combined.is_empty(),
-      "must produce error output for {bad}"
+      out.status.code() == Some( 1 ) && stderr.contains( message ),
+      "SP-8: `{bad}` must exit 1 with `{message}`, got {:?}: {stderr}",
+      out.status.code()
     );
   }
 }

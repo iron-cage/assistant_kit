@@ -1,5 +1,7 @@
 # Command :: `.project.list`
 
+<!-- BUG-668 — INT-52 lists the six spellings a Boolean takes -->
+
 Integration tests for the `.project.list` command. Tests verify summary mode output (default), scope semantics, path anchoring, filter behavior, and exit code contracts.
 
 **Source:** [command/07_project_list.md](../../../../docs/cli/command/07_project_list.md)
@@ -991,7 +993,7 @@ clg .project.list agent::invalid
 ```
 
 **Expected behavior:**
-- `invalid` is not a valid boolean value for `agent::` (accepted: `0`, `1`)
+- `invalid` is not a valid boolean value for `agent::` (accepted: `1`, `true`, `yes`, `0`, `false`, `no`, in any case)
 - Error message on stderr describing the argument error
 - No project output on stdout
 - Exit code: 1

@@ -1,5 +1,7 @@
 # Pitfall: Test Data Must Match Production Format
 
+<!-- BUG-664 — its source citations name an item and its file, not a line -->
+
 ### Scope
 
 - **Purpose**: Document the test data format pitfall.
@@ -108,6 +110,6 @@ top-level field fails the whole entry — see `parse_content_block` in
 
 ### Sources
 
-- `tests/cli_commands.rs:85` — Known Pitfalls section with production format validation
-- `changelog.md:106` — pitfall documented after issue-011
+- `tests/cli_commands.rs` — its module doc's Known Pitfalls, with production format validation
+- `changelog.md` — the Pitfall recorded under Finding #011
 - [`../../invariant/003_entry_type_format.md`](../../invariant/003_entry_type_format.md) — formal entry type contract

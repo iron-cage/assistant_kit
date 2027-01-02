@@ -17,6 +17,7 @@
 //! - EC-9: Invalid value rejected with the documented error-message word order
 //! - EC-10: Value "AROUND" accepted (case-insensitive, default value's own casing)
 //! - EC-11: Global help describes `scope::` with the real value set
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -34,7 +35,7 @@ use tempfile::TempDir;
 /// Exit 0; output scoped to current project only.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.project.list ``scope::loca``l` from a project directory.
+/// Create fixture. Run `.project.list scope::local` from a project directory.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -66,7 +67,7 @@ fn ec_1_scope_local_accepted()
 /// Exit 0; output includes ancestor-level sessions.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.project.list ``scope::relevan``t` from a directory.
+/// Create fixture. Run `.project.list scope::relevant` from a directory.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -98,7 +99,7 @@ fn ec_2_scope_relevant_accepted()
 /// Exit 0; sessions from descendant projects shown.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.project.list ``scope::under`` ``path::``...`. Assert exit 0.
+/// Create fixture. Run `.project.list scope::under path::...`. Assert exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/12_scope.md` — EC-3
@@ -128,7 +129,7 @@ fn ec_3_scope_under_accepted()
 /// Exit 0; all sessions across all projects in storage.
 ///
 /// ## Validation Strategy
-/// Create multiple projects. Run `.project.list ``scope::globa``l`. Assert exit 0.
+/// Create multiple projects. Run `.project.list scope::global`. Assert exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/12_scope.md` — EC-4
@@ -158,7 +159,7 @@ fn ec_4_scope_global_accepted()
 /// Exit 0; output identical to lowercase `scope::relevant`.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.project.list ``scope::RELEVAN``T` from a project directory.
+/// Create fixture. Run `.project.list scope::RELEVANT` from a project directory.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -190,7 +191,7 @@ fn ec_5_scope_uppercase_accepted()
 /// Exit 1; error message contains "scope must be relevant|local|under|global, got all".
 ///
 /// ## Validation Strategy
-/// Run `.project.list ``scope::al``l`. Assert exit 1 and error text.
+/// Run `.project.list scope::all`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/12_scope.md` — EC-6
@@ -264,7 +265,7 @@ fn ec_7_scope_omitted_defaults_to_under()
 /// Exit 0; output unaffected by path parameter when scope is global.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.project.list ``scope::global`` ``path::``/tmp/nonexistent-subpath`.
+/// Create fixture. Run `.project.list scope::global path::/tmp/nonexistent-subpath`.
 /// Assert exit 0 and sessions returned.
 ///
 /// ## Related Requirements

@@ -5,10 +5,12 @@
 //! Extracted from `.project.list`'s original private implementation — see
 //! `docs/cli/param/12_scope.md` and `docs/cli/param/09_path.md` for the
 //! user-facing contract this module implements.
+// BUG-658 — `scope::global` never resolves the anchor; every other scope encodes it
+// BUG-665 — a storage read error exits 2, given by `storage_error` from its cause
 
 use unilang::{ ErrorData, ErrorCode };
 use claude_storage_core::{ Project, Storage };
-use super::storage::resolve_path_parameter;
+use super::storage::{ resolve_path_parameter, storage_error };
 
 // ─── path decode helpers ───────────────────────────────────────────────────
 
@@ -1815,7 +1817,7 @@ pub( crate ) fn resolve_scoped_projects(
 ) -> core::result::Result< Vec< Project >, ErrorData >
 {
   let all_projects = storage.list_projects()
-    .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to list projects: {e}" ) ) )?;
+    .map_err( | e | storage_error( format!( "Failed to list projects: {e}" ), &e ) )?;
 
   if scope == "global"
   {

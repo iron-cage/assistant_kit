@@ -1,5 +1,10 @@
 # Command :: 15. `.usage.price`
 
+<!-- BUG-660 — a failed project listing exits 2 too -->
+<!-- BUG-665 — the Exit line gives 2 for a storage read error -->
+<!-- BUG-666 — the scan skips, with a warning, a project or session it can't read -->
+<!-- BUG-668 — `agents::` is an Integer, `0` or `1`, not a Boolean -->
+
 ### Scope
 
 - **Purpose**: Specify the `.usage.price` CLI command.
@@ -17,7 +22,7 @@ Print a per-conversation cost accounting table: exact token counts (fresh input,
 
 **Parameters:** `session_ids::`, `path::`, `agents::`
 
-**Exit:** `0` success | `1` argument error (`agents::` outside `0`/`1`; `session_ids::` splitting to zero IDs) or resolution/read error (an ID matching no session, an ambiguous prefix, an unreadable ROOT session file) | `2` default resolution failure (`session_ids::` omitted and the current directory or `path::` has no project, or the project has no session — the [`.usage.list`](13_usage_list.md)/[`.usage.aggregate`](14_usage_aggregate.md) "not found = usage error" convention)
+**Exit:** `0` success | `1` argument error (`agents::` outside `0`/`1`; `session_ids::` splitting to zero IDs) or resolution error (an ID matching no session, an ambiguous prefix) | `2` storage read error (an unreadable projects directory or ROOT session file), or default resolution failure (`session_ids::` omitted and the current directory or `path::` has no project, or the project has no session — the [`.usage.list`](13_usage_list.md)/[`.usage.aggregate`](14_usage_aggregate.md) "not found = usage error" convention)
 
 **Syntax:**
 ```bash
@@ -33,11 +38,11 @@ claude_storage .usage.price path::/data/repos/myproject
 |-----------|------|----------|---------|-------------|
 | `session_ids::` | String (comma list) | optional | most recent session of the current directory's project | Comma-separated session IDs or unique ID prefixes, searched across ALL projects |
 | `path::` | [`StoragePath`](../type/10_storage_path.md) | optional | cwd | Directory whose project anchors the default resolution when `session_ids::` is omitted |
-| `agents::` | Boolean | optional | `1` | `1` folds each conversation's agent sessions into its row; `0` reports the root session alone |
+| `agents::` | Integer | optional | `1` | `1` folds each conversation's agent sessions into its row; `0` reports the root session alone |
 
 **Conversation semantics:** A row is a *conversation* — a root session plus, at `agents::1`, every agent session in its family per the [Session Family invariant](../../invariant/002_session_family.md): hierarchical-layout agents (every `*.jsonl` under `{uuid}/subagents/` — membership by directory structure, never by `sessionId` field) and flat-layout agents (top-level `agent-*.jsonl` whose FIRST entry's `sessionId` matches the root). Both layouts fold in simultaneously. An unreadable agent session is skipped with a stderr warning and the rest of the family still reports (per-session graceful degradation, the `Fix(BUG-506)` convention); an unreadable ROOT is a hard error, since the user asked for exactly that conversation.
 
-**`session_ids::` semantics:** Each requested ID is resolved against every non-agent session across ALL projects (agent sessions are not directly addressable — they are constituents of their root's row). An exact match wins; otherwise the request is treated as an ID prefix, which must be unique — a prefix matching several distinct sessions is an error listing every match, and a request matching nothing is an error naming the request. A session ID physically present in several project directories (git-worktree-style forked history) resolves to the copy with the greatest entry count — the same `Fix(BUG-528)` tie-break [`.usage.aggregate`](14_usage_aggregate.md) applies. Duplicate requests for one conversation collapse to the first occurrence; row order follows request order.
+**`session_ids::` semantics:** Each requested ID is resolved against every non-agent session across ALL projects (agent sessions are not directly addressable — they are constituents of their root's row). An exact match wins; otherwise the request is treated as an ID prefix, which must be unique — a prefix matching several distinct sessions is an error listing every match, and a request matching nothing is an error naming the request. A session ID physically present in several project directories (git-worktree-style forked history) resolves to the copy with the greatest entry count — the same `Fix(BUG-528)` tie-break [`.usage.aggregate`](14_usage_aggregate.md) applies; a copy that can't be read is skipped with a warning, and when none can be, the read fails (exit 2). Duplicate requests for one conversation collapse to the first occurrence; row order follows request order.
 
 **`agents::` semantics:** `1` (default) — the row aggregates the root and every family agent session; the `Agents` column counts the agent files folded in. `0` — the row is the root session alone; `Agents` shows `0`. Deliberately named `agents::`, not [`agent::`](../param/01_agent.md): that existing parameter is a session-type *filter* (main-vs-agent) on listing commands, a different semantic this command must not overload — see [`../param/40_agents.md`](../param/40_agents.md).
 
@@ -45,7 +50,7 @@ claude_storage .usage.price path::/data/repos/myproject
 
 **Algorithm (7 steps):**
 1. Validate arguments before any storage access — `agents::` must be `0`/`1`; `session_ids::`, when given, must split (on `,`, trimmed) to at least one non-empty ID
-2. Resolve the conversation set: `session_ids::` given → resolve each request per the semantics above (one walk over all projects' non-agent sessions; per-project read failures skipped gracefully); omitted → the most recent non-agent session of the project owning `path::` (or cwd), exiting `2` when no project or no session exists
+2. Resolve the conversation set: `session_ids::` given → resolve each request per the semantics above (one walk over all projects' non-agent sessions; per-project read failures skipped with a warning); omitted → the most recent non-agent session of the project owning `path::` (or cwd), exiting `2` when no project or no session exists
 3. For each conversation, resolve its family (`find_family()`): root path plus agent paths from both layouts, agent list sorted for determinism
 4. Scan the root (`cost_report()`) — hard error if unreadable — and, at `agents::1`, each agent session (unreadable agents warn on stderr and are skipped)
 5. Fold the family's reports into one `ConversationUsage` (`aggregate_reports()`): model buckets merge by name in first-appearance order, compactions sum, `max_context_tokens` takes the largest single value, `agent_count` counts agent reports
@@ -102,7 +107,7 @@ Cost: estimated at API list prices (2026-08-21); tokens are exact.
 |---|-----------|------|----------|
 | 9 | [`path::`](../param/09_path.md) | [`StoragePath`](../type/10_storage_path.md) | optional |
 | 39 | [`session_ids::`](../param/39_session_ids.md) | String (comma list) | optional |
-| 40 | [`agents::`](../param/40_agents.md) | Boolean | optional |
+| 40 | [`agents::`](../param/40_agents.md) | Integer | optional |
 
 ### Referenced User Stories
 

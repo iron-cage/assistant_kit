@@ -12,6 +12,7 @@
 //! - EC-4: `limit::` empty value → rejected
 //! - EC-5: `limit::100` when project has fewer sessions → all shown
 //! - EC-6: `limit::` non-integer value → rejected
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -29,7 +30,7 @@ use tempfile::TempDir;
 /// Exit 0; at most 5 sessions shown per project; excess omitted.
 ///
 /// ## Validation Strategy
-/// Create project with 10 sessions. Run `.project.list ```limit::```5`. Assert exit 0
+/// Create project with 10 sessions. Run `.project.list limit::5`. Assert exit 0
 /// and at most 5 sessions appear per project.
 ///
 /// ## Related Requirements
@@ -80,7 +81,7 @@ fn ec_1_limit_5_caps_sessions()
 /// Exit 0; all sessions shown per project; no capping applied.
 ///
 /// ## Validation Strategy
-/// Create project with 10 sessions. Run `.project.list ```limit::```0`. Assert exit 0
+/// Create project with 10 sessions. Run `.project.list limit::0`. Assert exit 0
 /// and output is at least as long as the `limit::5` output.
 ///
 /// ## Related Requirements
@@ -137,7 +138,7 @@ fn ec_2_limit_0_no_cap()
 /// Exit 1; error indicating limit must be a non-negative integer.
 ///
 /// ## Validation Strategy
-/// Run `.project.list ```limit::```-1`. Assert exit 1.
+/// Run `.project.list limit::-1`. Assert exit 1.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/22_limit.md` — EC-3
@@ -199,7 +200,7 @@ fn ec_4_limit_empty_rejected()
 /// Exit 0; all sessions shown (limit not reached); no error.
 ///
 /// ## Validation Strategy
-/// Create project with 3 sessions. Run `.project.list ```limit::10```0`. Assert exit 0
+/// Create project with 3 sessions. Run `.project.list limit::100`. Assert exit 0
 /// and all 3 sessions appear.
 ///
 /// ## Related Requirements
@@ -249,7 +250,7 @@ fn ec_5_limit_exceeds_session_count_shows_all()
 /// Exit 1; error indicating limit requires a non-negative integer.
 ///
 /// ## Validation Strategy
-/// Run `.project.list ```limit::fiv```e`. Assert exit 1.
+/// Run `.project.list limit::five`. Assert exit 1.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/22_limit.md` — EC-6

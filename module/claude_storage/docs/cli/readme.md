@@ -2,6 +2,7 @@
 
 <!-- BUG-650 — output conventions: transcript text is neutralised before it is printed -->
 <!-- BUG-651 — the fixed render width is 76 display columns, not 76 characters -->
+<!-- BUG-668 — the param count gains `show_results::` -->
 
 ### Scope
 
@@ -37,7 +38,7 @@ Reference documentation for the `claude_storage` CLI binary — a tool for explo
 | `command/readme.md` | ➖ | ➖ | ✅ | ✅ | ✅ | L5 |
 | `command/*.md` (16 files) | ➖ | ➖ | ✅ | ✅ | ✅ | L5 |
 | `param/readme.md` | ➖ | ➖ | ✅ | ✅ | ✅ | L5 |
-| `param/*.md` (43 files) | ➖ | ➖ | ✅ | ✅ | ✅ | L5 |
+| `param/*.md` (44 files) | ➖ | ➖ | ✅ | ✅ | ✅ | L5 |
 | [001_dictionary.md](001_dictionary.md) | ➖ | ✅ | ✅ | ✅ | ✅ | L5 |
 | `type/readme.md` | ➖ | ➖ | ✅ | ✅ | ✅ | L5 |
 | `type/*.md` (15 files) | ➖ | ➖ | ✅ | ✅ | ✅ | L5 |

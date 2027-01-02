@@ -1,5 +1,7 @@
 # Parameter :: 11. `query::`
 
+<!-- BUG-659 — the empty-query example is `'query::""'`; a bare `query::` is the parser's error -->
+
 ### Scope
 
 - **Purpose**: Specify the `query::` CLI parameter.
@@ -33,7 +35,7 @@ query::"session management"         # Phrase (shell-quoted)
 q::version_bump                     # Using alias
 
 # Invalid values
-query::                             # "query must be non-empty"
+'query::""'                         # "query must be non-empty"; a bare query:: is a parse error
 ```
 
 ### Referenced Type

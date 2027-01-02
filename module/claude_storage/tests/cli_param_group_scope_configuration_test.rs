@@ -12,6 +12,7 @@
 //! - CC-4: `scope::global` ignores `path::` value
 //! - CC-5: `scope::under` without `path::` defaults to cwd
 //! - CC-6: `path::` without `scope::` defaults to under scope
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -23,7 +24,7 @@ use tempfile::TempDir;
 /// CC-1: `scope::local` uses `path::` as directory anchor.
 ///
 /// ## Purpose
-/// Verify that `scope::local ``path::``/a/b/c` returns only the project at
+/// Verify that `scope::local path::/a/b/c` returns only the project at
 /// exactly `/a/b/c` and excludes ancestor projects at `/a/b` and `/a`.
 ///
 /// ## Coverage
@@ -81,7 +82,7 @@ fn cc_1_scope_local_uses_path_as_directory_anchor()
 /// CC-2: `scope::relevant` starts ancestor walk from `path::`.
 ///
 /// ## Purpose
-/// Verify that `scope::relevant ``path::``/a/b/c` returns all ancestor projects:
+/// Verify that `scope::relevant path::/a/b/c` returns all ancestor projects:
 /// `/a/b/c`, `/a/b`, and `/a`.
 ///
 /// ## Coverage
@@ -134,7 +135,7 @@ fn cc_2_scope_relevant_starts_ancestor_walk_from_path()
 /// CC-3: `scope::under` searches subtree rooted at `path::`.
 ///
 /// ## Purpose
-/// Verify that `scope::under ``path::``/a/b` returns projects at `/a/b`, `/a/b/c`,
+/// Verify that `scope::under path::/a/b` returns projects at `/a/b`, `/a/b/c`,
 /// and `/a/b/c/d` but excludes an unrelated project at `/z`.
 ///
 /// ## Coverage
@@ -184,7 +185,7 @@ fn cc_3_scope_under_searches_subtree_rooted_at_path()
 /// CC-4: `scope::global` ignores `path::` value.
 ///
 /// ## Purpose
-/// Verify that `scope::global ``path::``/a/b` returns ALL projects in storage
+/// Verify that `scope::global path::/a/b` returns ALL projects in storage
 /// regardless of the `path::` value.
 ///
 /// ## Coverage

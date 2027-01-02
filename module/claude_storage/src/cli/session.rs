@@ -1,8 +1,13 @@
 //! `.project.locate`, `.project.exists`, `.session_dir.locate`, `.session_dir.ensure`,
 //! `.session.locate` commands.
+// BUG-656 — `validate_topic` is shared with `.session.tail`
+// BUG-657 — `.session.locate` trims `session::` before checking it
+// BUG-658 — a blank `path::` is rejected, never a base directory
+// BUG-662 — how a miss gets its exit code 2
 
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
-use super::storage::resolve_path_parameter;
+use super::storage::{ resolve_path_parameter, storage_path_param };
+use super::exit_code::exit_2_error;
 
 /// Default session topic when no `topic::` param is supplied.
 const DEFAULT_TOPIC : &str = "default_topic";
@@ -11,11 +16,11 @@ const DEFAULT_TOPIC : &str = "default_topic";
 
 /// Resolve the `path::` argument (or cwd) to an absolute `PathBuf`.
 ///
-/// Returns `Err(ErrorData)` when `path::` is present but cannot be resolved,
-/// or when `path::` is absent and `current_dir()` fails.
+/// Returns `Err(ErrorData)` when `path::` is blank or cannot be resolved, or
+/// when `path::` is absent and `current_dir()` fails.
 fn resolve_cmd_path( cmd : &VerifiedCommand ) -> core::result::Result< std::path::PathBuf, ErrorData >
 {
-  let resolved = cmd.get_string( "path" )
+  let resolved = storage_path_param( cmd, "path" )?
     .map( | p | resolve_path_parameter( p )
       .map_err( | e | ErrorData::new( ErrorCode::InternalError, e ) )
     )
@@ -36,7 +41,9 @@ fn resolve_cmd_path( cmd : &VerifiedCommand ) -> core::result::Result< std::path
 }
 
 /// Validate a `topic::` value: non-empty and no path separators.
-fn validate_topic( topic : &str ) -> core::result::Result< (), ErrorData >
+///
+/// Shared by every command that takes `topic::`, `.session.tail` included.
+pub( super ) fn validate_topic( topic : &str ) -> core::result::Result< (), ErrorData >
 {
   if topic.is_empty()
   {
@@ -286,7 +293,11 @@ fn resolve_storage_for_cmd(
 pub fn session_path_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   -> core::result::Result< OutputData, ErrorData >
 {
-  let session = cmd.get_string( "session" );
+  // Fix(BUG-657): the value is trimmed before it is checked.
+  // Root cause: the check below tested `is_empty()` on the raw value, so
+  //   `session::"   "` passed it and printed `{storage}/   .jsonl`.
+  // Pitfall: `"   ".is_empty()` is false; trim a value before testing it for blankness.
+  let session = cmd.get_string( "session" ).map( str::trim );
   let topic = cmd.get_string( "topic" );
   let latest = cmd.get_boolean( "latest" ).unwrap_or( false );
 
@@ -332,8 +343,7 @@ pub fn session_path_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   let Some( id ) = claude_storage_core::continuation::most_recent_session_in_dir( &storage )
   else
   {
-    eprintln!( "no sessions in {}", storage.display() );
-    std::process::exit( 2 );
+    return Err( exit_2_error( format!( "no sessions in {}", storage.display() ) ) );
   };
 
   let file = storage.join( format!( "{}.jsonl", id.as_str() ) );

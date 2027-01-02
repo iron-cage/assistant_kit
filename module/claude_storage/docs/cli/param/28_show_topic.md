@@ -1,5 +1,7 @@
 # Parameter :: 28. `show_topic::`
 
+<!-- BUG-668 — a Boolean takes `1`/`true`/`yes` and `0`/`false`/`no`, in any case -->
+
 ### Scope
 
 - **Purpose**: Specify the `show_topic::` CLI parameter.
@@ -12,6 +14,9 @@ Append each conversation's topic — the first user message text — to its sess
 **Type:** Boolean
 
 **Fundamental Type:** Boolean
+
+**Constraints:**
+- Valid values: `1`, `true` or `yes` turn it on; `0`, `false` or `no` turn it off, in any case; anything else is an argument error (exit 1)
 
 **Default:** `0`
 
@@ -34,12 +39,12 @@ show_topic::1    # Append first user message (flattened, max 90 chars)
 ### Referenced Type
 | Type | Kind | Fundamental | Key Constraint |
 |------|------|-------------|----------------|
-| Boolean | Base type | Boolean flag | `0` (false) or `1` (true) |
+| Boolean | Base type | Boolean flag | `1`, `true`, `yes` on; `0`, `false`, `no` off |
 
 ### Referenced Parameter Groups
 | # | Group | Membership | Co-members |
 |---|-------|------------|------------|
-| 1 | [Output Control](../param_group/01_output_control.md) | Full | `show_stat::`, `show_tokens::`, `show_tree::` |
+| 1 | [Output Control](../param_group/01_output_control.md) | Full | `show_stat::`, `show_tokens::`, `show_tree::`, `show_results::` |
 
 ### Referenced Commands
 | # | Command | Default | Notes |

@@ -1,5 +1,9 @@
 # Parameter :: 10. `project::`
 
+<!-- BUG-658 — a blank value is rejected by every command that takes `project::` -->
+<!-- BUG-659 — the empty example is quoted, `'project::""'`; the shell leaves a bare `project::` otherwise -->
+<!-- BUG-661 — the message for a project that doesn't exist -->
+
 ### Scope
 
 - **Purpose**: Specify the `project::` CLI parameter.
@@ -15,7 +19,8 @@ Project identifier for scoping operations to a specific project.
 
 **Constraints:**
 - Accepts multiple formats (see type definition)
-- Error if project not found: `"project not found: {value}"`
+- Non-empty: an empty or spaces-only value is the error `"project must be non-empty"`
+- Error if project not found: `"Failed to load project {value}: Project not found: {dir}"`, `{dir}` being the directory looked for
 
 **Default:** resolves to the project for the current working directory
 
@@ -37,7 +42,8 @@ project::-home-alice-projects-my-app
 project::feed0001-0000-4000-8000-000000000001
 
 # Invalid
-project::               # Empty path error
+'project::""'           # Empty project error; unquoted, the shell passes a bare project::
+project::"   "          # Spaces-only project error
 project::nonexistent    # Project not found error
 ```
 

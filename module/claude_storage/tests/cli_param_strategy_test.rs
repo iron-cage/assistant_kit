@@ -15,6 +15,7 @@
 //! - EC-7: Absent defaults to auto-detect (resume when history exists)
 //! - EC-8: resume forced overrides auto-detect fresh
 //! - EC-9: fresh forced overrides auto-detect resume
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -42,7 +43,7 @@ fn setup_history( home : &std::path::Path, session_dir : &std::path::Path )
 /// Exit 0; two lines output; line 2 is "resume".
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.ensure ``path::``... ``strategy::resum``e` with fresh HOME.
+/// Run `.session_dir.ensure path::... strategy::resume` with fresh HOME.
 /// Assert exit 0 and line 2 is "resume".
 ///
 /// ## Related Requirements
@@ -77,7 +78,7 @@ fn ec_1_strategy_resume_accepted()
 /// Exit 0; two lines output; line 2 is "fresh".
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.ensure ``path::``... ``strategy::fres``h` with fresh HOME.
+/// Run `.session_dir.ensure path::... strategy::fresh` with fresh HOME.
 /// Assert exit 0 and line 2 is "fresh".
 ///
 /// ## Related Requirements
@@ -112,7 +113,7 @@ fn ec_2_strategy_fresh_accepted()
 /// Exit 1; error message containing "strategy must be resume|fresh".
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.ensure ``path::``... ``strategy::aut``o`. Assert exit 1 and error text.
+/// Run `.session_dir.ensure path::... strategy::auto`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/20_strategy.md` — EC-3
@@ -145,7 +146,7 @@ fn ec_3_strategy_invalid_rejected()
 /// Exit 0; line 2 is "resume" (normalized to lowercase).
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.ensure ``path::``... ``strategy::Resum``e`. Assert exit 0 and line 2 = "resume".
+/// Run `.session_dir.ensure path::... strategy::Resume`. Assert exit 0 and line 2 = "resume".
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/20_strategy.md` — EC-4
@@ -179,7 +180,7 @@ fn ec_4_strategy_resume_case_insensitive()
 /// Exit 0; line 2 is "fresh".
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.ensure ``path::``... ``strategy::FRES``H`. Assert exit 0 and line 2 = "fresh".
+/// Run `.session_dir.ensure path::... strategy::FRESH`. Assert exit 0 and line 2 = "fresh".
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/20_strategy.md` — EC-5
@@ -213,7 +214,7 @@ fn ec_5_strategy_fresh_case_insensitive()
 /// Exit 0; line 2 is "fresh" (no history → auto-detect → fresh).
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.ensure ``path::``...` with empty HOME (no history).
+/// Run `.session_dir.ensure path::...` with empty HOME (no history).
 /// Assert line 2 is "fresh".
 ///
 /// ## Related Requirements
@@ -247,7 +248,7 @@ fn ec_6_strategy_absent_fresh_when_no_history()
 /// Exit 0; line 2 is "resume" (history found → auto-detect → resume).
 ///
 /// ## Validation Strategy
-/// Create storage history for the session dir. Run `.session_dir.ensure ``path::``...` with no strategy.
+/// Create storage history for the session dir. Run `.session_dir.ensure path::...` with no strategy.
 /// Assert line 2 is "resume".
 ///
 /// ## Related Requirements

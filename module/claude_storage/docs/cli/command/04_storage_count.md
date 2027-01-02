@@ -1,5 +1,7 @@
 # Command :: 4. `.storage.count`
 
+<!-- BUG-664 — its source citations name an item and its file, not a line -->
+
 ### Scope
 
 - **Purpose**: Specify the `.storage.count` CLI command.
@@ -88,7 +90,7 @@ claude_storage .storage.count target::projects scope::local
 
 ### Referenced Command Group
 
-Evaluated against `.project.show` under the strict [command_group](../command_group/readme.md) identity test (same dispatch function, same parameter set) — does not qualify. `count_routine()` (`src/cli/count.rs:24`) has zero cross-calls with `project_show_routine()` (`src/cli/show.rs:35`). The "matches `.project.show` default" language above (Algorithm step 1) refers to `count_routine()`'s own doc comment stating its zero-parameter default was deliberately engineered to reproduce that CWD-detection default "for UX consistency" (`Fix(issue-003a)`, `src/cli/count.rs:27-34`, written when the default belonged to the former `.show`) — a behavioral-parity design decision independently implemented in each routine (`count_routine()` calls `storage.load_project_for_cwd()` directly at dispatch time; `project_show_routine()` does the same via its own internal helper), not implementation sharing. Their parameter sets also differ (`target::`/`session::`/`scope::`/`path::` vs `show_entries::`/`last::`/`detail::`/`fields::`/`index::`). See [`../command_group/readme.md`](../command_group/readme.md) Evaluated, Not Qualifying for the full analysis.
+Evaluated against `.project.show` under the strict [command_group](../command_group/readme.md) identity test (same dispatch function, same parameter set) — does not qualify. `count_routine()` (`src/cli/count.rs`) has zero cross-calls with `project_show_routine()` (`src/cli/show.rs`). The "matches `.project.show` default" language above (Algorithm step 1) refers to `count_routine()`'s own doc comment stating its zero-parameter default was deliberately engineered to reproduce that CWD-detection default "for UX consistency" (`Fix(issue-003a)`, in `count_routine()`, written when the default belonged to the former `.show`) — a behavioral-parity design decision independently implemented in each routine (`count_routine()` calls `storage.load_project_for_cwd()` directly at dispatch time; `project_show_routine()` does the same via its own internal helper), not implementation sharing. Their parameter sets also differ (`target::`/`session::`/`scope::`/`path::` vs `show_entries::`/`last::`/`detail::`/`fields::`/`index::`). See [`../command_group/readme.md`](../command_group/readme.md) Evaluated, Not Qualifying for the full analysis.
 
 ### Referenced User Stories
 

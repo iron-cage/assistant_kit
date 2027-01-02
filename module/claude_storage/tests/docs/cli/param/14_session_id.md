@@ -1,6 +1,10 @@
 # Parameter :: `session_id::`
 
-Edge case tests for the `session_id::` parameter (direct identifier, not filter). Tests validate required enforcement and not-found handling.
+<!-- BUG-649 — EC-8: `.session.tail` takes `session_id::`, optional, and not with `topic::` -->
+<!-- BUG-659 — EC-3 gives `session_id::""`; EC-3 and EC-7 name the check's message -->
+<!-- BUG-661 — EC-4's message for a missing session -->
+
+Edge case tests for the `session_id::` parameter (direct identifier, not filter). Tests validate required enforcement, not-found handling, and its optional use in `.session.tail`.
 
 **Source:** [param/14_session_id.md](../../../../docs/cli/param/14_session_id.md) | [type/09_session_id.md](../../../../docs/cli/type/09_session_id.md)
 
@@ -15,6 +19,7 @@ Edge case tests for the `session_id::` parameter (direct identifier, not filter)
 | EC-5 | Required in .session.export — missing exits with 1 | Required Enforcement |
 | EC-6 | Required in .session.show — missing exits with 1 | Required Behavior |
 | EC-7 | Whitespace-only value rejected | Boundary Values |
+| EC-8 | Optional in .session.tail — selects by ID or prefix; with topic:: rejected | Optional Behavior |
 
 ## Test Coverage Summary
 
@@ -23,8 +28,9 @@ Edge case tests for the `session_id::` parameter (direct identifier, not filter)
 - Error Handling: 1 test (EC-4)
 - Required Enforcement: 1 test (EC-5)
 - Required Behavior: 1 test (EC-6)
+- Optional Behavior: 1 test (EC-8)
 
-**Total:** 7 edge cases
+**Total:** 8 edge cases
 
 **Behavioral Divergence Pair:** EC-1 (named session ID format) ↔ EC-2 (UUID session ID format)
 
@@ -58,8 +64,8 @@ Edge case tests for the `session_id::` parameter (direct identifier, not filter)
 
 - **Commands:** `.session.show`
 - **Given:** clean environment
-- **When:** `clg .session.show session_id::`
-- **Then:** Error about empty session ID value (e.g., `session_id must be non-empty`).; + error about empty session_id value
+- **When:** `clg .session.show 'session_id::""'`
+- **Then:** error message `session_id must be non-empty`; a bare `session_id::` is a parse error instead
 - **Exit:** 1
 - **Source:** [param/14_session_id.md](../../../../docs/cli/param/14_session_id.md)
 
@@ -68,9 +74,9 @@ Edge case tests for the `session_id::` parameter (direct identifier, not filter)
 ### EC-4: Unknown session ID exits with error
 
 - **Commands:** `.session.show`
-- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
-- **When:** `clg .session.show session_id::-nonexistent-session-zzz`
-- **Then:** `session not found: -nonexistent-session-zzz`; + error message `session not found: -nonexistent-session-zzz`
+- **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`, holding project `proj-sid4` with one session
+- **When:** `clg .session.show session_id::-nonexistent-session-zzz project::proj-sid4`
+- **Then:** stderr is exactly `Session not found: -nonexistent-session-zzz`
 - **Exit:** 1
 - **Source:** [param/14_session_id.md](../../../../docs/cli/param/14_session_id.md)
 
@@ -101,8 +107,20 @@ Edge case tests for the `session_id::` parameter (direct identifier, not filter)
 ### EC-7: Whitespace-only value rejected
 
 - **Commands:** `.session.show`
-- **Given:** clean environment
-- **When:** `clg .session.show session_id::   ` (value is spaces only)
-- **Then:** Error about invalid or empty session ID value.; + error about whitespace-only session_id value
+- **Given:** an empty storage root
+- **When:** `clg .session.show 'session_id::   '` (value is spaces only)
+- **Then:** error message `session_id must be non-empty`; a failed lookup names the session too, so only the message shows the check ran
 - **Exit:** 1
+- **Source:** [param/14_session_id.md](../../../../docs/cli/param/14_session_id.md)
+
+---
+
+### EC-8: Optional in .session.tail — selects by ID or prefix; with topic:: rejected
+
+- **Commands:** `.session.tail`
+- **Given:** an older session `aaaaaaaa-…` and a newer session `bbbbbbbb-…` in the cwd's project
+- **When:** `clg .session.tail session_id::aaaaaaaa`, then `clg .session.tail session_id::aaaaaaaa topic::work`
+- **Then:** the first prints the older session, though recency alone picks the newer one; the second fails naming both parameters:
+  `session_id:: and topic:: both name a session; give only one`
+- **Exit:** 0, then 1
 - **Source:** [param/14_session_id.md](../../../../docs/cli/param/14_session_id.md)

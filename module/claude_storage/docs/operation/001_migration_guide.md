@@ -1,5 +1,7 @@
 # Operation: Migration Guide
 
+<!-- BUG-663 — the binaries' names -->
+
 ### Scope
 
 - **Purpose**: Guide library consumers through migrating from `claude_storage` (monolithic) to `claude_storage_core` (extracted library).
@@ -9,7 +11,7 @@
 
 ### Procedure Steps
 
-This migration applies to **library users only** — code that imported `claude_storage` types programmatically. CLI users (`cls` binary users) are not affected.
+This migration applies to **library users only** — code that imported `claude_storage` types programmatically. CLI users, of the `claude_storage` and `clg` binaries, are not affected.
 
 1. Update `Cargo.toml`: replace `claude_storage = { path = "../claude_storage" }` with `claude_storage_core = { path = "../claude_storage_core" }`.
 2. Update all `use claude_storage::` imports to `use claude_storage_core::`.
@@ -22,7 +24,7 @@ This migration applies to **library users only** — code that imported `claude_
 
 ### Expected Outcome
 
-All compilation errors of the form `could not find module claude_storage` are resolved. The binary continues to work as `claude_storage` CLI (`cls`) depends on `claude_storage_core` internally.
+All compilation errors of the form `could not find module claude_storage` are resolved. The `claude_storage` and `clg` binaries keep working: they depend on `claude_storage_core` internally.
 
 ### Rollback Procedure
 

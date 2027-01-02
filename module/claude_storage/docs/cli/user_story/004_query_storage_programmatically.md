@@ -1,5 +1,7 @@
 # User Story :: 4. Query Storage Programmatically
 
+<!-- BUG-663 — the examples' binary -->
+
 **Persona:** developer
 **Goal:** Query Claude Code storage from a script to get machine-readable output for integration with other tools.
 **Benefit:** Embed storage statistics and session data in dashboards, monitoring scripts, or data pipelines without parsing human-readable terminal output.
@@ -49,7 +51,7 @@
 
 **Step 1: Get storage summary**
 ```bash
-cls .storage.show
+clg .storage.show
 # Storage: ~/.claude/
 # Projects: 42 (UUID: 10, Path: 32)
 # Sessions: 187 (Main: 164, Agent: 23)
@@ -57,7 +59,7 @@ cls .storage.show
 
 **Step 2: Count sessions for a threshold check**
 ```bash
-session_count=$(cls .storage.count target::sessions)
+session_count=$(clg .storage.count target::sessions)
 if [ "$session_count" -gt 100 ]; then
   echo "Warning: large session count"
 fi
@@ -68,7 +70,7 @@ fi
 
 **Step 3: Iterate over projects in a script**
 ```bash
-cls .project.list detail::projects | grep '^/' | while read -r project_line; do
+clg .project.list detail::projects | grep '^/' | while read -r project_line; do
   echo "Processing: $project_line"
 done
 # Processing: /home/user/projects/my_app (14)
@@ -80,7 +82,7 @@ done
 
 **Non-zero exit on error:**
 ```bash
-if ! cls .storage.show path::/custom; then
+if ! clg .storage.show path::/custom; then
   echo "Storage read failed (exit $?)"
   exit 1
 fi
@@ -91,12 +93,12 @@ fi
 **Use environment variable instead of path:: flag:**
 ```bash
 export CLAUDE_STORAGE_ROOT=/custom/.claude
-cls .storage.show
-cls .storage.count target::sessions
+clg .storage.show
+clg .storage.count target::sessions
 ```
 
 **Export sessions as JSON for pipeline:**
 ```bash
-cls .session.export session_id::abc123 format::json output::/tmp/session.json
+clg .session.export session_id::abc123 format::json output::/tmp/session.json
 jq '.messages | length' /tmp/session.json
 ```

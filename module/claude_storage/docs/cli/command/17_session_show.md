@@ -1,6 +1,10 @@
 # Command :: 17. `.session.show`
 
 <!-- BUG-652 — the header's entry count and `index::`'s range count different units (unit undecided) -->
+<!-- BUG-661 — the show routines share `parse_projection()` and `load_project_for_param()` -->
+<!-- BUG-664 — its source citations name an item and its file, not a line -->
+<!-- BUG-665 — the Exit line gives 2 for a storage read error -->
+<!-- BUG-668 — Output Control's excluded params gain `show_results::` -->
 
 ### Scope
 
@@ -17,7 +21,7 @@ Display one session's entries. Without `project::`, the session is looked up in 
 
 `fields::` (default: unset) and `index::` (default: unset) give attribute-level projection and single-message selection over the session's entries (see [`fields::`](../param/32_fields.md), [`index::`](../param/33_index.md)). `fields::` swaps the default chat-log content format for an explicit field-by-field block naming exactly the requested attributes (any of 18 canonical names, or `all` for every attribute the entry carries, including ones the default view never shows — `parent_uuid`, `cwd`, `version`, `git_branch`, user thinking-settings `thinking_level`/`thinking_disabled`, tool-call IDs and full input, successful tool results, thinking signatures). `index::` narrows the session's entries down to exactly the message at that 1-based position. Both are purely additive — omitting them leaves every mode's default rendering unchanged in content. `fields::`/`index::` have no effect on the `show_metadata::1` summary block itself, only on any per-entry rendering it includes.
 
-**Exit:** `0` success | `1` error (missing or blank `session_id::`, invalid arguments, storage read failure, or session not found)
+**Exit:** `0` success | `1` error (missing or blank `session_id::`, invalid arguments, or session not found) | `2` storage read error
 
 **Syntax:**
 ```bash
@@ -87,7 +91,7 @@ claude_storage .session.show session_id::abc123 fields::all index::3
 
 | # | Group | Membership | Excluded Params |
 |---|-------|------------|-----------------|
-| 1 | [Output Control](../param_group/01_output_control.md) | Partial | `show_tree::`, `show_topic::` |
+| 1 | [Output Control](../param_group/01_output_control.md) | Partial | `show_tree::`, `show_topic::`, `show_results::` |
 | 2 | [Project Scope](../param_group/02_project_scope.md) | Full | — |
 | 3 | [Session Identification](../param_group/03_session_identification.md) | Full | — |
 | 5 | [Scope Configuration](../param_group/05_scope_configuration.md) | Full | — |
@@ -111,9 +115,9 @@ claude_storage .session.show session_id::abc123 fields::all index::3
 
 Singleton group 17. This command was added by splitting `.show` by subject under the `.subject.verb` naming rule (`l0_gov.rulebook.md § CV034`), so the mandatory pre-addition Representation Absorption Test was run against its three nearest commands under the strict [command_group](../command_group/readme.md) identity test (same dispatch function, same parameter set) — it qualifies with none:
 
-- **`.project.show`** — the other half of the former `.show`. `session_show_routine()` (`src/cli/show.rs:66`) and `project_show_routine()` (`src/cli/show.rs:35`) never call each other; they share only private helpers (`parse_projection()`, `format_project_id()`), ordinary code reuse rather than command identity (fails criterion 1). Parameter sets overlap on `project::`, `show_entries::`, `fields::`, and `index::` only (fails criterion 2). Command Group Minimization outcome: **(2) Keep separate, documented** — re-absorbing either half as a Preset of the other would bring back the two-subject overload the split removed, with `session_id::` once again a mode switch instead of a required identifier.
-- **`.session.export`** — the same session lookup: required `session_id::`, then `project::`, else `scope::` (default `local`) resolved from `path::` through the shared `resolve_scoped_projects()`. But `export_routine()` (`src/cli/export.rs:16`) and `session_show_routine()` never call each other (fails criterion 1), and the parameter sets diverge beyond the lookup — `format::`/`output::` exist only on `.session.export`, the `show_*`/`fields::`/`index::` display controls only here (fails criterion 2). Command Group Minimization outcome: **(2) Keep separate, documented** — one writes a whole session to a file in a chosen format, the other renders it to stdout with display controls; a shared Preset would couple two output contracts.
-- **`.session.tail`** — `tail_routine()` (`src/cli/tail.rs:120`) has zero cross-calls with `session_show_routine()`; they share only the content-block renderer in `src/cli/format.rs` (fails criterion 1). Parameter sets overlap on `path::`, `fields::`, and `index::`, and `path::` is a false cognate: here it anchors `scope::` resolution via `resolve_scoped_projects()`, while `.session.tail`'s `path::` selects a project directly via `resolve_path_parameter()`, and `.session.tail` has no `scope::` at all (fails criterion 2). Command Group Minimization outcome: **(2) Keep separate, documented** — the `path::` role divergence is load-bearing.
+- **`.project.show`** — the other half of the former `.show`. `session_show_routine()` (`src/cli/show.rs`) and `project_show_routine()` (`src/cli/show.rs`) never call each other; they share only private helpers (`parse_projection()`, `load_project_for_param()`), ordinary code reuse rather than command identity (fails criterion 1). Parameter sets overlap on `project::`, `show_entries::`, `fields::`, and `index::` only (fails criterion 2). Command Group Minimization outcome: **(2) Keep separate, documented** — re-absorbing either half as a Preset of the other would bring back the two-subject overload the split removed, with `session_id::` once again a mode switch instead of a required identifier.
+- **`.session.export`** — the same session lookup: required `session_id::`, then `project::`, else `scope::` (default `local`) resolved from `path::` through the shared `resolve_scoped_projects()`. But `export_routine()` (`src/cli/export.rs`) and `session_show_routine()` never call each other (fails criterion 1), and the parameter sets diverge beyond the lookup — `format::`/`output::` exist only on `.session.export`, the `show_*`/`fields::`/`index::` display controls only here (fails criterion 2). Command Group Minimization outcome: **(2) Keep separate, documented** — one writes a whole session to a file in a chosen format, the other renders it to stdout with display controls; a shared Preset would couple two output contracts.
+- **`.session.tail`** — `tail_routine()` (`src/cli/tail.rs`) has zero cross-calls with `session_show_routine()`; they share only the content-block renderer in `src/cli/format.rs` (fails criterion 1). Parameter sets overlap on `path::`, `fields::`, and `index::`, and `path::` is a false cognate: here it anchors `scope::` resolution via `resolve_scoped_projects()`, while `.session.tail`'s `path::` selects a project directly via `resolve_path_parameter()`, and `.session.tail` has no `scope::` at all (fails criterion 2). Command Group Minimization outcome: **(2) Keep separate, documented** — the `path::` role divergence is load-bearing.
 
 See [`../command_group/readme.md`](../command_group/readme.md) Evaluated, Not Qualifying for the full analysis.
 

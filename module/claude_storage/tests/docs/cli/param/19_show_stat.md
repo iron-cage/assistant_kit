@@ -1,5 +1,7 @@
 # Parameter :: `show_stat::`
 
+<!-- BUG-668 — EC-3 expects what unilang's Boolean parse does -->
+
 Edge case tests for the `show_stat::` parameter. Tests validate boolean acceptance, default behavior, and mode interaction.
 
 **Source:** [param/19_show_stat.md](../../../../docs/cli/param/19_show_stat.md)
@@ -54,9 +56,9 @@ Edge case tests for the `show_stat::` parameter. Tests validate boolean acceptan
 ### EC-3: Non-boolean value rejected
 
 - **Commands:** `.session.show`
-- **Given:** clean environment
-- **When:** `clg .session.show session_id::session-test show_stat::yes`
-- **Then:** Error message indicating boolean expected (0 or 1)
+- **Given:** an empty storage root
+- **When:** `clg .session.show session_id::any show_stat::abc`
+- **Then:** stderr is `Argument Error: Cannot coerce value for argument 'show_stat' to Boolean. Invalid boolean value`
 - **Exit:** 1
 - **Source:** [param/19_show_stat.md](../../../../docs/cli/param/19_show_stat.md)
 

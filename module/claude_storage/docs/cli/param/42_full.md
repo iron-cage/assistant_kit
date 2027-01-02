@@ -1,6 +1,7 @@
 # Parameter :: 42. `full::`
 
 <!-- BUG-649 — the fold hint this parameter answers now names `.session.tail … full::1` -->
+<!-- BUG-668 — a Boolean takes `1`/`true`/`yes` and `0`/`false`/`no`, in any case -->
 
 ### Scope
 
@@ -16,7 +17,7 @@ Print every body line of every turn instead of folding long turns behind a conti
 **Fundamental Type:** Boolean
 
 **Constraints:**
-- Accepts `1`/`0` (unilang Boolean parsing)
+- Valid values: `1`, `true` or `yes` turn it on; `0`, `false` or `no` turn it off, in any case; anything else is an argument error (exit 1)
 - Absent is equivalent to `full::0`
 
 **Default:** unset (folding active)
@@ -25,7 +26,7 @@ Print every body line of every turn instead of folding long turns behind a conti
 
 **Alias:** none
 
-**Purpose:** `.session.tail` folds any turn longer than 8 body lines, printing the first 8 and replacing the remainder with `⋯ N more lines · clg .session.show session_id::… index::…`. That keeps one long answer from pushing the rest of the window off screen, but it is the wrong default when the long turn is precisely what is being read. `full::1` lifts the cap for every turn in the window.
+**Purpose:** `.session.tail` folds any turn longer than 8 body lines, printing the first 8 and replacing the remainder with `⋯ N more lines · clg .session.tail session_id::… last::0 index::N full::1`, the call that prints the turn whole. That keeps one long answer from pushing the rest of the window off screen, but it is the wrong default when the long turn is precisely what is being read. `full::1` lifts the cap for every turn in the window.
 
 The fold counts **body lines as written**, not as wrapped by the terminal — a single 900-character paragraph is one line and is never folded. `full::1` therefore changes nothing for prose-heavy turns and everything for list-, diff-, or code-heavy ones.
 
@@ -46,7 +47,7 @@ The fold counts **body lines as written**, not as wrapped by the terminal — a 
 ### Referenced Type
 | Type | Kind | Fundamental | Key Constraint |
 |------|------|-------------|----------------|
-| Boolean | Base type | Boolean | `1` enables; absent or `0` disables |
+| Boolean | Base type | Boolean | `1`, `true`, `yes` enable; absent, `0`, `false`, `no` disable |
 
 ### Referenced Commands
 | # | Command | Default | Notes |

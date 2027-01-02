@@ -13,6 +13,8 @@
 //! - EC-5: Alias `q::` accepted same as `query::`
 //! - EC-6: Whitespace-only value rejected
 //! - EC-7: Query with special chars (e.g., ::) accepted
+// BUG-659 — EC-2 gives `query::""`, which reaches the check
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -63,24 +65,28 @@ fn ec_1_query_required_missing_exits_1()
 /// Exit 1; error message "query must be non-empty".
 ///
 /// ## Validation Strategy
-/// Run `.session.search query::`. Assert exit 1.
+/// Run `.session.search` with `query::""`, which reaches the check; a bare `query::` is
+/// the parser's own error. Assert exit 1 and the message.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/11_query.md` — EC-2
 #[ test ]
 fn ec_2_query_empty_rejected()
 {
+  let root = TempDir::new().unwrap();
+
   let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .arg( ".session.search" )
-    .arg( "query::" )
+    .arg( "query::\"\"" )
     .output()
     .unwrap();
 
   common::assert_exit( &out, 1 );
-  let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
+  let stderr = common::stderr( &out );
   assert!(
-    combined.contains( "query" ) || combined.contains( "empty" ),
-    "EC-2: error must mention query or empty; got: {combined}"
+    stderr.contains( "query must be non-empty" ),
+    "EC-2: `query::\"\"` must give the documented error; got: {stderr}"
   );
 }
 
@@ -93,7 +99,7 @@ fn ec_2_query_empty_rejected()
 /// Exit 0; search results returned for single-word query.
 ///
 /// ## Validation Strategy
-/// Write session with "error" in a message. Run `.session.search ```query::error``` ```project::proj```-q3`.
+/// Write session with "error" in a message. Run `.session.search query::error project::proj-q3`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -135,7 +141,7 @@ fn ec_3_query_single_word_accepted()
 /// Exit 0; query matches content from multi-word message without format error.
 ///
 /// ## Validation Strategy
-/// Write session containing "session management topic". Run `.session.search ```query::management``` ```project::proj```-q4`.
+/// Write session containing "session management topic". Run `.session.search query::management project::proj-q4`.
 /// Assert exit 0. Note: unilang parameter values cannot contain spaces; the query uses
 /// a distinctive single word ("management") that only appears in the target session.
 ///
@@ -225,7 +231,7 @@ fn ec_5_query_alias_q_accepted()
 /// unbounded search if validation does not fire.
 ///
 /// ## Validation Strategy
-/// Create an empty isolated storage root. Run `.session.search ```query::```   ` (spaces only)
+/// Create an empty isolated storage root. Run `.session.search query::   ` (spaces only)
 /// with `CLAUDE_STORAGE_ROOT` pointing to the empty root. Assert exit 1 and
 /// error mentions "query" or "empty".
 ///
@@ -260,7 +266,7 @@ fn ec_6_query_whitespace_only_rejected()
 /// Exit 0; `::` within query not treated as a second parameter delimiter.
 ///
 /// ## Validation Strategy
-/// Write session containing "`param::value`". Run `.session.search ```query::param```::value ```project::proj```-q7`.
+/// Write session containing "`param::value`". Run `.session.search query::param::value project::proj-q7`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements

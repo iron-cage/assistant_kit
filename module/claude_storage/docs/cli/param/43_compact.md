@@ -1,5 +1,7 @@
 # Parameter :: 43. `compact::`
 
+<!-- BUG-668 — a Boolean takes `1`/`true`/`yes` and `0`/`false`/`no`, in any case -->
+
 ### Scope
 
 - **Purpose**: Specify the `compact::` CLI parameter.
@@ -14,7 +16,7 @@ Print one line per turn — ordinal, age, speaker, and an elided first line — 
 **Fundamental Type:** Boolean
 
 **Constraints:**
-- Accepts `1`/`0` (unilang Boolean parsing)
+- Valid values: `1`, `true` or `yes` turn it on; `0`, `false` or `no` turn it off, in any case; anything else is an argument error (exit 1)
 - Absent is equivalent to `compact::0`
 
 **Default:** unset (full turn bodies)
@@ -44,7 +46,7 @@ Each row is `ordinal · age · speaker · first line`, held to the same 76-colum
 ### Referenced Type
 | Type | Kind | Fundamental | Key Constraint |
 |------|------|-------------|----------------|
-| Boolean | Base type | Boolean | `1` enables; absent or `0` disables |
+| Boolean | Base type | Boolean | `1`, `true`, `yes` enable; absent, `0`, `false`, `no` disable |
 
 ### Referenced Commands
 | # | Command | Default | Notes |

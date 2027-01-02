@@ -1,5 +1,7 @@
 # Environment Parameters
 
+<!-- BUG-663 — the example's binary -->
+
 ### Scope
 
 - **Purpose**: Catalog environment variables influencing CLI behavior.
@@ -45,6 +47,6 @@ Environment variables that influence `claude_storage` CLI behavior. These are re
 **Example:**
 ```bash
 export CLAUDE_STORAGE_ROOT=/backup/.claude
-cls .storage.show
+clg .storage.show
 # Reads from /backup/.claude instead of ~/.claude/
 ```

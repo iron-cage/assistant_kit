@@ -1,5 +1,7 @@
 # Command :: `.storage.show`
 
+<!-- BUG-668 — INT-9 lists the six spellings a Boolean takes -->
+
 Integration tests for the `.storage.show` command. Tests verify storage overview, statistics output, and show_tokens behavior.
 
 **Source:** [command/01_storage_show.md](../../../../docs/cli/command/01_storage_show.md)
@@ -159,7 +161,7 @@ CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .storage.show show_tokens::invalid
 ```
 
 **Expected behavior:**
-- `show_tokens::invalid` is not a valid boolean value (accepted: `0`, `1`)
+- `show_tokens::invalid` is not a valid boolean value (accepted: `1`, `true`, `yes`, `0`, `false`, `no`, in any case)
 - Error message on stderr describing the argument error
 - No storage output on stdout
 - Exit code: 1

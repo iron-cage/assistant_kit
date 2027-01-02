@@ -22,6 +22,8 @@
 //! - T04:    `scope::bogus` rejected with the canonical `validate_scope()` error
 //! - T05:    `project::` given → `scope::` is ignored
 //! - T06:    `path::` anchors scope resolution without an explicit `scope::`
+// BUG-660 — INT-8 asserts the exit code its name and spec give
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -39,7 +41,7 @@ use tempfile::TempDir;
 /// Exit code 1; error on stderr; no file written.
 ///
 /// ## Validation Strategy
-/// Run `clg .session.export ``output::``{tempfile}` without `session_id::`. Assert exit 1
+/// Run `clg .session.export output::{tempfile}` without `session_id::`. Assert exit 1
 /// and stderr contains "session" or "required".
 ///
 /// ## Related Requirements
@@ -81,7 +83,7 @@ fn int_1_session_id_required_missing_arg_exits_1()
 /// Exit code 1; error on stderr mentioning output; no file written.
 ///
 /// ## Validation Strategy
-/// Write a session in temp storage. Run `clg .session.export ``session_id::``-default_topic`.
+/// Write a session in temp storage. Run `clg .session.export session_id::-default_topic`.
 /// Assert exit 1 and stderr mentions "output" or "required".
 ///
 /// ## Related Requirements
@@ -372,8 +374,8 @@ fn int_7_output_file_is_overwritten_if_exists()
 /// Exit code 2; error on stderr; no file created.
 ///
 /// ## Validation Strategy
-/// Write session. Run `.session.export ``output::``/nonexistent-dir-exp8-xyz/out.md`.
-/// Assert exit 2 and stderr non-empty.
+/// Write session. Run `.session.export output::/nonexistent-dir-exp8-xyz/out.md`.
+/// Assert exit 2 and the `Export failed:` message.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/command/06_session_export.md` — INT-8
@@ -395,11 +397,11 @@ fn int_8_exit_code_2_when_output_parent_dir_does_not_exist()
     .output()
     .unwrap();
 
-  common::assert_exit( &out, 1 );
+  common::assert_exit( &out, 2 );
   let err = common::stderr( &out );
   assert!(
-    !err.is_empty(),
-    "INT-8: nonexistent output dir must produce error on stderr; got silence"
+    err.starts_with( "Export failed: " ),
+    "INT-8: a nonexistent output dir must fail the export, on stderr; got: {err}"
   );
 }
 

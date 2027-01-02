@@ -1,5 +1,7 @@
 # Command :: `.project.locate`
 
+<!-- BUG-659 — INT-9 gives `topic::""`, which reaches the check -->
+
 Integration tests for the `.project.locate` command. Tests verify storage path computation, topic suffix handling, and path resolution.
 
 **Source:** [command/08_project_locate.md](../../../../docs/cli/command/08_project_locate.md)
@@ -150,11 +152,11 @@ clg .project.locate path::.
 
 **Command:**
 ```
-clg .project.locate topic::
+clg .project.locate 'topic::""'
 ```
 
 **Expected behavior:**
-- Error message on stderr about empty topic
+- Error message `topic must be non-empty` on stderr; a bare `topic::` is a parse error instead
 - Exit code: 1
 - **Source:** [command/08_project_locate.md](../../../../docs/cli/command/08_project_locate.md)
 

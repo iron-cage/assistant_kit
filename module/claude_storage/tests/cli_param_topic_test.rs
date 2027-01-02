@@ -16,7 +16,9 @@
 //! - EC-8: Absent in .project.exists checks base path storage
 //! - EC-9: Value with hyphen accepted
 //! - EC-10: Value with underscore accepted
+// BUG-669 — code spans in its doc comments showed stray backticks
 #![ cfg( unix ) ]
+// BUG-659 — EC-2 gives `topic::""`, which reaches the check
 
 mod common;
 
@@ -34,7 +36,7 @@ use tempfile::TempDir;
 /// Exit 0; correct path suffix with leading hyphen.
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.locate ``path::``/tmp/base ``topic::wor``k`. Assert output ends with `/-work`.
+/// Run `.session_dir.locate path::/tmp/base topic::work`. Assert output ends with `/-work`.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/17_topic.md` — EC-1
@@ -64,30 +66,33 @@ fn ec_1_topic_simple_name_accepted()
 /// Validates that `topic::` with empty value is rejected.
 ///
 /// ## Coverage
-/// Exit 1; error about empty topic.
+/// Exit 1; error message "topic must be non-empty".
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.locate ``path::``... topic::`. Assert exit 1.
+/// Run `.session_dir.locate` with `topic::""`, which reaches the check; a bare `topic::` is
+/// the parser's own error. Assert exit 1 and the message.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/17_topic.md` — EC-2
 #[ test ]
 fn ec_2_topic_empty_rejected()
 {
+  let home = TempDir::new().unwrap();
   let base = TempDir::new().unwrap();
 
   let out = common::clg_cmd()
+    .env( "HOME", home.path() )
     .arg( ".session_dir.locate" )
     .arg( format!( "path::{}", base.path().display() ) )
-    .arg( "topic::" )
+    .arg( "topic::\"\"" )
     .output()
     .unwrap();
 
   common::assert_exit( &out, 1 );
-  let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
+  let stderr = common::stderr( &out );
   assert!(
-    combined.contains( "topic" ) || combined.contains( "empty" ),
-    "EC-2: error must mention topic or empty; got: {combined}"
+    stderr.contains( "topic must be non-empty" ),
+    "EC-2: `topic::\"\"` must give the documented error; got: {stderr}"
   );
 }
 
@@ -100,7 +105,7 @@ fn ec_2_topic_empty_rejected()
 /// Exit 1; error about path separators.
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.locate ``path::``... ``topic::sub``/dir`. Assert exit 1.
+/// Run `.session_dir.locate path::... topic::sub/dir`. Assert exit 1.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/17_topic.md` — EC-3
@@ -133,7 +138,7 @@ fn ec_3_topic_slash_rejected()
 /// Exit 0; backslash accepted as valid topic character on Unix.
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.locate ``path::``... ``topic::sub``\\dir`. Assert exit code is not > 1
+/// Run `.session_dir.locate path::... topic::sub\\dir`. Assert exit code is not > 1
 /// (0 = accepted, 1 = per-impl choice; not a format-validation crash).
 ///
 /// ## Related Requirements
@@ -169,7 +174,7 @@ fn ec_4_topic_backslash_accepted_on_unix()
 /// Exit 0; path ends with `/-default_topic`.
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.locate ``path::``...` with no topic. Assert output ends with `/-default_topic`.
+/// Run `.session_dir.locate path::...` with no topic. Assert output ends with `/-default_topic`.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/17_topic.md` — EC-5
@@ -201,7 +206,7 @@ fn ec_5_topic_default_in_session_dir()
 /// Exit 0; line 1 ends with `/-default_topic`.
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.ensure ``path::``...` with no topic and fresh HOME.
+/// Run `.session_dir.ensure path::...` with no topic and fresh HOME.
 /// Assert line 1 ends with `/-default_topic`.
 ///
 /// ## Related Requirements
@@ -237,7 +242,7 @@ fn ec_6_topic_default_in_session_ensure()
 /// Exit 0; no topic suffix in output path.
 ///
 /// ## Validation Strategy
-/// Run `.project.locate ``path::``...` with no topic. Assert output does not
+/// Run `.project.locate path::...` with no topic. Assert output does not
 /// contain a `/-` suffix pattern.
 ///
 /// ## Related Requirements
@@ -271,7 +276,7 @@ fn ec_7_topic_absent_in_project_path_no_suffix()
 ///
 /// ## Validation Strategy
 /// Create storage for the base path (no topic) via HOME redirect.
-/// Run `.project.exists ``path::``...`. Assert exit 0 (history found).
+/// Run `.project.exists path::...`. Assert exit 0 (history found).
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/17_topic.md` — EC-8
@@ -308,7 +313,7 @@ fn ec_8_topic_absent_in_exists_checks_base()
 /// Exit 0; path ends with `/-my-topic`.
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.locate ``path::``... ``topic::my``-topic`. Assert output ends with `/-my-topic`.
+/// Run `.session_dir.locate path::... topic::my-topic`. Assert output ends with `/-my-topic`.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/17_topic.md` — EC-9
@@ -341,7 +346,7 @@ fn ec_9_topic_with_hyphen_accepted()
 /// Exit 0; path ends with `/-default_topic`.
 ///
 /// ## Validation Strategy
-/// Run `.session_dir.locate ``path::``... ``topic::default_topi``c`. Assert output ends with `/-default_topic`.
+/// Run `.session_dir.locate path::... topic::default_topic`. Assert output ends with `/-default_topic`.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/17_topic.md` — EC-10

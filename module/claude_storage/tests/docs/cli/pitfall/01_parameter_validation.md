@@ -1,5 +1,7 @@
 # Pitfall :: Parameter Validation Not Implied By Default
 
+<!-- BUG-668 — PF-1: a Boolean rejects what isn't one of its six spellings -->
+
 Contract tests verifying that every constrained parameter type performs explicit validation.
 
 **Source:** [cli/pitfall/01_parameter_validation.md](../../../../docs/cli/pitfall/01_parameter_validation.md)
@@ -8,7 +10,7 @@ Contract tests verifying that every constrained parameter type performs explicit
 
 | ID | Test Name | Category |
 |----|-----------|----------|
-| PF-1 | Boolean param rejects values other than `"0"` and `"1"` | Boolean Validation |
+| PF-1 | Boolean param rejects a value other than its six spellings | Boolean Validation |
 | PF-2 | Integer param rejects non-integer and negative input | Integer Validation |
 | PF-3 | Enum param has exhaustive match with catch-all error arm | Enum Validation |
 | PF-4 | Non-empty string param trims and rejects whitespace-only value | String Validation |
@@ -28,9 +30,9 @@ Contract tests verifying that every constrained parameter type performs explicit
 
 ---
 
-### PF-1: Boolean param rejects values other than `"0"` and `"1"`
+### PF-1: Boolean param rejects a value other than its six spellings
 
-- **Given:** a command accepting a boolean parameter (e.g., `agent::`, `case_sensitive::`) invoked with value `"banana"`
+- **Given:** a command accepting a boolean parameter (e.g., `agent::`, `case_sensitive::`) invoked with value `"banana"`, none of `1`/`true`/`yes` or `0`/`false`/`no` in any case
 - **When:** the command routine processes the parameter
 - **Then:** command returns an argument error; no partial result is produced
 

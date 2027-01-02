@@ -22,6 +22,7 @@
 //! ## Related Requirements
 //!
 //! .storage.show path parameter documentation (spec.md:272-276)
+// BUG-658 — `test_status_empty_path` gives `path::""`, which reaches the routine
 
 mod common;
 
@@ -175,34 +176,31 @@ fn test_status_nonexistent_path()
 /// with clear error message.
 ///
 /// ## Validation Strategy
-/// Execute .storage.show with `path::` (empty value). Assert:
-/// - Command fails (non-zero exit)
-/// - Error mentions "path" or "expected value"
+/// Execute .storage.show with `path::""` (empty value; a bare `path::` is a
+/// parse error, which never reaches the routine). Assert:
+/// - Command fails with exit 1
+/// - Error is the routine's "path must be non-empty"
 ///
 /// ## Related Requirements
 /// .storage.show path parameter: rejects empty path values
 #[ test ]
 fn test_status_empty_path()
 {
+  let root = TempDir::new().unwrap();
   let output = common::clg_cmd()
-    .args( [ ".storage.show", "path::" ] )
+    .args( [ ".storage.show", "path::\"\"" ] )
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
 
   let stderr = String::from_utf8_lossy( &output.stderr );
-  let stdout = String::from_utf8_lossy( &output.stdout );
-  let combined = format!( "{stderr}{stdout}" );
+
+  assert_eq!( output.status.code(), Some( 1 ), "Should fail with empty path. Got: {stderr}" );
 
   assert!(
-    !output.status.success(),
-    "Should fail with empty path. Got: {combined}"
-  );
-
-  assert!(
-    combined.to_lowercase().contains( "path" ) ||
-    combined.to_lowercase().contains( "expected value" ),
-    "Error should mention path validation. Got: {combined}"
+    stderr.contains( "path must be non-empty" ),
+    "Error should be the routine's path validation. Got: {stderr}"
   );
 }
 

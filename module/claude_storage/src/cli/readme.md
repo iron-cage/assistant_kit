@@ -27,3 +27,4 @@ navigable.
 | `usage.rs` | `.usage.list` command — per-session usage table (turns, tokens, duration, dir) |
 | `rollup.rs` | `.usage.aggregate` command — flexible grouped/filtered/sorted/projected token-usage rollup |
 | `cost.rs` | `.usage.price` command — per-conversation cost table with agent fold-in and pricing |
+| `exit_code.rs` | The exit code a failed one-shot command ends with |

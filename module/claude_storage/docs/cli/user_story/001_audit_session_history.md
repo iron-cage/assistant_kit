@@ -1,5 +1,7 @@
 # User Story :: 1. Audit Session History
 
+<!-- BUG-663 — the examples' binary -->
+
 **Persona:** developer
 **Goal:** Get an at-a-glance overview of all Claude Code projects and session counts in local storage.
 **Benefit:** Quickly understand storage usage and verify the storage root is working correctly without manually browsing the filesystem.
@@ -48,7 +50,7 @@
 
 **Step 1: Check overall storage summary**
 ```bash
-cls .storage.show
+clg .storage.show
 # Storage: ~/.claude/
 # Projects: 42 (UUID: 10, Path: 32)
 # Sessions: 187 (Main: 164, Agent: 23)
@@ -56,7 +58,7 @@ cls .storage.show
 
 **Step 2: View token usage**
 ```bash
-cls .storage.show show_tokens::1
+clg .storage.show show_tokens::1
 # Storage: ~/.claude/
 # Projects: 42 (UUID: 10, Path: 32)
 # Sessions: 187 (Main: 164, Agent: 23)
@@ -70,13 +72,13 @@ cls .storage.show show_tokens::1
 
 **Step 3: Count sessions precisely**
 ```bash
-cls .storage.count target::sessions
+clg .storage.count target::sessions
 # 187
 ```
 
 **Step 4: List all projects with sessions**
 ```bash
-cls .project.list
+clg .project.list
 # /home/user/projects/my_app
 #   2024-01-15T14-30-22-abc1 (24 entries)
 #   2024-01-16T09-01-33-def4 (18 entries)
@@ -90,26 +92,26 @@ cls .project.list
 
 **Inspect alternate storage location:**
 ```bash
-cls .storage.show path::/backup/.claude
-cls .storage.count target::projects path::/backup/.claude
+clg .storage.show path::/backup/.claude
+clg .storage.count target::projects path::/backup/.claude
 ```
 
 **Full token audit:**
 ```bash
-cls .storage.show show_tokens::1
+clg .storage.show show_tokens::1
 # Output: includes entry counts and token totals (slow — parses all JSONL)
 ```
 
 **Per-session usage audit (see [`.usage.list`](../command/13_usage_list.md)):**
 ```bash
-cls .usage.list scope::under path::/data/repos/yrd_review
+clg .usage.list scope::under path::/data/repos/yrd_review
 # Session   Command   Turns      In     Out   Cache      Dur  Dir
 # bf61b676  /role        31   44.8k  105.8k   4.8M    5m24s  /data/repos/yrd_review/2026_troy_venue_pipeline_dev/pr_101
 ```
 
 **Cost comparison across projects (see [`.usage.aggregate`](../command/14_usage_aggregate.md)):**
 ```bash
-cls .usage.aggregate scope::global group::project sort::total limit::10
+clg .usage.aggregate scope::global group::project sort::total limit::10
 # Group                     Sessions   Calls     Input    Output     Cache    MaxCtx     Total     Pct
 # /data/repos/yrd_review           1       4       500       300       200       700      1.0k   83.3%
 # /data/repos/other_app            1       2       100        50        50       150       200   16.7%

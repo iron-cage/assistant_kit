@@ -1,5 +1,7 @@
 # Types
 
+<!-- BUG-657 — `SessionFilter`'s row names `.project.list`, its only command -->
+
 ### Scope
 
 - **Purpose**: Document semantic newtypes constraining CLI parameter values.
@@ -43,7 +45,7 @@ See [param/readme.md](../param/readme.md) for which parameters use each type.
 | 5 | [`ProjectId`](05_project_id.md) | String (multi-format) | `project::` |
 | 6 | [`ProjectType`](06_project_type.md) | String enum | `type::` |
 | 7 | [`ScopeValue`](07_scope_value.md) | String enum | `scope::` |
-| 8 | [`SessionFilter`](08_session_filter.md) | String | `session::` |
+| 8 | [`SessionFilter`](08_session_filter.md) | String | `session::` in `.project.list` |
 | 9 | [`SessionId`](09_session_id.md) | String | `session_id::`, `session::` |
 | 10 | [`StoragePath`](10_storage_path.md) | String (filesystem) | `path::` (most), `output::` |
 | 11 | [`TargetType`](11_target_type.md) | String enum | `target::` |

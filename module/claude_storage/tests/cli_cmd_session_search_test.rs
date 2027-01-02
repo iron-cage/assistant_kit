@@ -24,6 +24,8 @@
 //! - T06:    `project::` given → `scope::` is ignored
 //! - T07:    `path::` anchors scope resolution without cwd involvement
 //! - T08:    `session::` matching 2+ scoped projects returns an `Ambiguous` error naming both
+// BUG-667 — `entry_type::`/`target::` take any case, and fail with the documented message
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -76,7 +78,7 @@ fn int_1_query_required_missing_arg_exits_1()
 ///
 /// ## Validation Strategy
 /// Write a session whose last message contains "`SessionManagement`".
-/// Run `.session.search ``query::sessionmanagemen``t`. Assert session appears in output.
+/// Run `.session.search query::sessionmanagement`. Assert session appears in output.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/command/05_session_search.md` — INT-2
@@ -119,7 +121,7 @@ fn int_2_case_insensitive_match_by_default()
 ///
 /// ## Validation Strategy
 /// Write a session whose only message contains "`SessionManagement`" (capital S, M).
-/// Run `.session.search ``query::sessionmanagement`` ``case_sensitive::``1`. Assert stdout
+/// Run `.session.search query::sessionmanagement case_sensitive::1`. Assert stdout
 /// shows no matches (empty or zero count).
 ///
 /// ## Related Requirements
@@ -167,7 +169,7 @@ fn int_3_case_sensitive_1_enables_exact_case_matching()
 /// Write a session where entry 0 (user) contains "implement-user-msg" and
 /// entry 1 (assistant) contains "implement-asst-msg". Use
 /// `write_test_session_with_last_message` for the user message.
-/// Run `.session.search ``query::implement`` ``entry_type::use``r`.
+/// Run `.session.search query::implement entry_type::user`.
 /// Assert user-entry snippet present and assistant-only snippet absent.
 ///
 /// ## Related Requirements
@@ -217,7 +219,7 @@ fn int_4_entry_type_user_limits_to_user_messages()
 /// ## Validation Strategy
 /// Write a session with 2 entries (entry 0 user: "user-only-text",
 /// entry 1 assistant: "entry 1" which contains the word "entry").
-/// Run `.session.search ``query::entry`` ``entry_type::assistan``t`.
+/// Run `.session.search query::entry entry_type::assistant`.
 /// Assert exit 0 and assistant content found.
 ///
 /// ## Related Requirements
@@ -246,7 +248,7 @@ fn int_5_entry_type_assistant_limits_to_assistant_messages()
   let s = common::stdout( &out );
   let err = common::stderr( &out );
   assert!(
-    !err.contains( "Invalid entry_type" ),
+    !err.contains( "entry_type must be" ),
     "INT-5: entry_type::assistant must not produce a validation error; stderr:\n{err}"
   );
   // Output may be empty if no match, but exit must be 0 and no param error
@@ -264,8 +266,8 @@ fn int_5_entry_type_assistant_limits_to_assistant_messages()
 ///
 /// ## Validation Strategy
 /// Write project alpha (path contains "alpha") and beta (path contains "beta"),
-/// both with sessions containing "error-keyword". Run `.session.search ``query::error``-keyword
-/// ``project::alph``a`. Assert result contains alpha reference; no beta reference.
+/// both with sessions containing "error-keyword". Run `.session.search query::error-keyword
+/// project::alpha`. Assert result contains alpha reference; no beta reference.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/command/05_session_search.md` — INT-6
@@ -316,7 +318,7 @@ fn int_6_project_restricts_search_to_one_project()
 ///
 /// ## Validation Strategy
 /// Write project alpha with sessions s1 and s2, both containing "refactor-term".
-/// Run `.session.search ``query::refactor``-term ``session::s1`` ``project::alph``a`.
+/// Run `.session.search query::refactor-term session::s1 project::alpha`.
 /// Assert output contains s1 reference and not s2.
 ///
 /// ## Related Requirements
@@ -367,7 +369,7 @@ fn int_7_session_restricts_search_to_one_session()
 ///
 /// ## Validation Strategy
 /// Write a session with content "`version_bump_unique_token`". Run both
-/// `.session.search ``query::version_bump_unique_toke``n` and `.session.search ``q::version_bump_unique_toke``n`.
+/// `.session.search query::version_bump_unique_token` and `.session.search q::version_bump_unique_token`.
 /// Assert both succeed and produce same stdout.
 ///
 /// ## Related Requirements
@@ -419,7 +421,7 @@ fn int_8_q_alias_works_same_as_query()
 ///
 /// ## Validation Strategy
 /// Write a session whose last message contains "session management".
-/// Run `.session.search ``query::session`` management` (phrase as single arg).
+/// Run `.session.search query::session management` (phrase as single arg).
 /// Assert session appears in output.
 ///
 /// ## Related Requirements
@@ -461,7 +463,7 @@ fn int_9_phrase_query_with_spaces_returns_results()
 /// One or more result entries on stdout; exit 0.
 ///
 /// ## Validation Strategy
-/// Write a session containing "error-found-token". Run `.session.search ``query::error``-found-token`.
+/// Write a session containing "error-found-token". Run `.session.search query::error-found-token`.
 /// Assert exit 0 and stdout non-empty.
 ///
 /// ## Related Requirements
