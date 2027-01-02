@@ -934,6 +934,42 @@ impl ClaudeCommand {
     cmd.spawn()
   }
 
+  /// Spawn the Claude Code process with TTY passthrough for stdin/stdout but a piped
+  /// stderr, returning the `Child` with stderr available for the caller to read/tee.
+  ///
+  /// Fix(BUG-648): `run_interactive()` (`claude_runner`) had no way to detect claude's own
+  /// resume-rejection ("No conversation found to continue") the way `run_print_mode()`'s
+  /// BUG-428 fallback does, because [`spawn_tty`](Self::spawn_tty) inherits stderr directly
+  /// with no interception point. Piping ONLY stderr (stdin/stdout stay fully inherited,
+  /// preserving the real interactive TTY rendering and keystroke input byte-for-byte) lets
+  /// the caller tee it: forward each line to the real stderr live while also inspecting it
+  /// for the rejection marker, enabling the same one-shot retry-without-`-c` fallback BUG-428
+  /// already established for print mode.
+  ///
+  /// # Errors
+  ///
+  /// Returns `io::Error` on spawn failure. Check `e.kind() == ErrorKind::NotFound` to
+  /// detect a missing `claude` binary.
+  #[ inline ]
+  pub fn spawn_tty_stderr_piped( &self ) -> std::io::Result< std::process::Child >
+  {
+    use std::process::Stdio;
+    let mut cmd = self.build_command();
+    if let Some( ref path ) = self.stdin_file
+    {
+      let file = std::fs::File::open( path )?;
+      cmd.stdin( Stdio::from( file ) );
+    }
+    else if let Some( ref content ) = self.stdin_content
+    {
+      cmd.stdin( Stdio::from( materialize_stdin_content( content )? ) );
+    }
+    // stdin/stdout inherit from parent (TTY passthrough); stderr is piped for the caller
+    // to tee — see this method's own doc comment.
+    cmd.stderr( Stdio::piped() );
+    cmd.spawn()
+  }
+
   /// Spawn the Claude Code process with a live, held-open bidirectional control channel.
   ///
   /// Unlike [`spawn_piped`](Self::spawn_piped) (write-once/read-at-exit) and

@@ -972,6 +972,78 @@ pub( super ) fn run_print_mode(
 /// `DEFAULT_PRINT_TIMEOUT_SECS` for non-TTY stdin (BUG-425) — itself 0 since
 /// TSK-503, so both branches are unlimited in production and the split only
 /// matters for the `_CLR_DEFAULT_TIMEOUT` test hook (TTY stays exempt from it).
+/// Runs `builder` interactively once, tee-ing its piped stderr live to the real stderr
+/// while watching for [`RESUME_REJECTED_MARKER`]; on a one-shot basis, if claude rejects
+/// the resume this way, retries with `-c` dropped — mirroring `run_print_mode()`'s
+/// BUG-428 fallback for the interactive path.
+///
+/// Fix(BUG-648): `run_interactive()`'s default (no `--timeout`) path ran
+/// `builder.execute_interactive()`, which inherits stdin/stdout/stderr directly with no
+/// interception point at all — claude's own content-aware resume-rejection surfaced raw to
+/// the user's terminal with no recovery, unlike `run_print_mode()`'s captured-output retry.
+///
+/// Root cause: BUG-428's fix was scoped to `run_print_mode()` only; `run_interactive()`
+/// (the single most common invocation shape — bare `clr`, no flags) was never given an
+/// equivalent, leaving the asymmetry this fix closes.
+///
+/// Pitfall: only stderr is intercepted ([`ClaudeCommand::spawn_tty_stderr_piped`] keeps
+/// stdin/stdout fully inherited) — piping stdout too would risk altering claude's own
+/// TTY-detection and interactive rendering, a far worse failure mode than occasionally
+/// missing a rejection that happens to print to stdout instead. BUG-428's print-mode check
+/// watches both streams because captured output there carries zero such risk; this
+/// narrower, stderr-only scope is a deliberate, documented tradeoff, not an oversight.
+/// Separately, the `--timeout > 0` path (`spawn_tty()` below) has the same theoretical gap
+/// but is out of scope here — no concrete report has demonstrated it is hit through that
+/// path, which is structurally different enough (non-blocking poll loop, watchdog-kill)
+/// that retrofitting tee-based interception there is a separate change.
+fn run_interactive_attempt( builder : &ClaudeCommand ) -> std::io::Result< std::process::ExitStatus >
+{
+  use std::io::{ BufRead, BufReader, Write };
+
+  let mut active = builder.clone();
+  let mut fallback_fired = false;
+
+  loop
+  {
+    let mut child = active.spawn_tty_stderr_piped()?;
+    let stderr = child.stderr.take().expect( "stderr is piped by spawn_tty_stderr_piped" );
+
+    let ( tx, rx ) = std::sync::mpsc::channel();
+    let tee = std::thread::spawn( move ||
+    {
+      let mut saw_marker = false;
+      let reader = BufReader::new( stderr );
+      let mut err = std::io::stderr();
+      for line in reader.lines()
+      {
+        let Ok( line ) = line else { break; };
+        if line.contains( RESUME_REJECTED_MARKER )
+        {
+          saw_marker = true;
+        }
+        let _ = writeln!( err, "{line}" );
+      }
+      let _ = tx.send( saw_marker );
+    } );
+
+    let status = child.wait()?;
+    let saw_marker = rx.recv().unwrap_or( false );
+    let _ = tee.join();
+
+    if !status.success() && !fallback_fired && saw_marker
+    {
+      eprintln!(
+        "clr: prior session was not resumable (claude rejected: \"{RESUME_REJECTED_MARKER}\") — starting a new session instead"
+      );
+      active = active.with_continue_conversation( false );
+      fallback_fired = true;
+      continue;
+    }
+
+    return Ok( status );
+  }
+}
+
 pub( super ) fn run_interactive(
   builder : &ClaudeCommand,
   cli     : &CliArgs,
@@ -1003,7 +1075,9 @@ pub( super ) fn run_interactive(
     // Fix(BUG-242): use signal_exit_code() for interactive signal propagation.
     // Root cause: status.code().unwrap_or(1) collapsed SIGTERM (143) and SIGKILL (137) to 1.
     // Pitfall: on Unix code() returns None for signal-killed processes; always use signal_exit_code().
-    let status = match builder.execute_interactive()
+    // Fix(BUG-648): run_interactive_attempt() replaces a bare execute_interactive() call —
+    //   see that function's own doc comment for the resume-rejection fallback it adds.
+    let status = match run_interactive_attempt( builder )
     {
       Ok( s )  => s,
       Err( e ) => { eprintln!( "Error: [Runner] {e}" ); std::process::exit( 1 ); }
