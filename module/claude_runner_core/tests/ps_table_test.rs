@@ -14,13 +14,21 @@
 //!
 //! Moved from an in-src `#[cfg(test)]` module in `src/ps_table.rs` — all tests
 //! live in `tests/` per this project's test-location convention.
+//!
+//! `bug_reproducer_646_falls_back_past_newer_no_form_a_session` (BUG-646) covers
+//! `resolve_task`/`try_jsonl_task` instead — previously zero coverage.
 
 #![ cfg( feature = "ps_table" ) ]
 
-use claude_runner_core::ps_table::render_ps_table;
+use claude_runner_core::ps_table::{ render_ps_table, resolve_task };
 use claude_runner_core::process::ProcessInfo;
 use claude_runner_core::OutputFormat;
 use std::path::PathBuf;
+
+/// Serializes tests that mutate `HOME` — under nextest each test runs in its own
+/// process (no lock needed), but under `cargo test` threads share a process.
+/// Matches `claude_storage_core`'s own `continuation_tests.rs::ENV_LOCK` convention.
+static ENV_LOCK : std::sync::Mutex< () > = std::sync::Mutex::new( () );
 
 fn sample_process( pid : u32, cwd : &str ) -> ProcessInfo
 {
@@ -101,4 +109,67 @@ fn t07_multiple_entries_all_present()
   let out = render_ps_table( &procs, OutputFormat::Text, 1 );
   assert!( out.contains( "111" ) && out.contains( "/a" ), "first row missing: {out}" );
   assert!( out.contains( "222" ) && out.contains( "/b" ), "second row missing: {out}" );
+}
+
+// `resolve_task()` (via `try_jsonl_task`) picked the single newest `.jsonl` in the
+// project dir by mtime, with only an extension filter, and returned "interactive"
+// outright if that one file had no extractable Form A user line — an older session
+// in the same dir with a genuine human turn was never tried. Display-only analogue
+// of `claude_storage_core::continuation`'s BUG-632/BUG-644 content-qualification fix.
+// test_kind: bug_reproducer(BUG-646)
+//
+// ## Root Cause
+// See `try_jsonl_task()`'s own Fix(BUG-646) doc comment in `src/ps_table.rs`.
+//
+// ## Why Not Caught
+// No existing test called `resolve_task`/`try_jsonl_task` at all (T01-T07 above only
+// exercise `render_ps_table`'s formatting, with fixtures that never touch `$HOME/
+// .claude/projects/`) — the function had zero coverage before this test.
+//
+// ## Fix Applied
+// `try_jsonl_task()` now collects every `.jsonl` candidate, sorts by mtime
+// descending, and returns the first that yields an extractable Form A line via the
+// new `extract_last_user_task()` helper — never just the single newest file.
+//
+// ## Prevention
+// See `claude_storage_core::continuation::most_recent_session_in_dir`'s own
+// Fix(BUG-632) doc comment — the general lesson applies identically here.
+//
+// ## Pitfall
+// Display-only (feeds only the `ps` Task column) — unlike BUG-632/BUG-644, nothing
+// here resumes or mutates a session, so there is no hang hazard to guard against,
+// only a silent-fallback-to-"interactive" hazard.
+#[ test ]
+fn bug_reproducer_646_falls_back_past_newer_no_form_a_session()
+{
+  let _guard = ENV_LOCK.lock().unwrap();
+  let home = tempfile::TempDir::new().unwrap();
+  std::env::set_var( "HOME", home.path() );
+
+  let cwd     = "/some/bug-646/project";
+  let encoded = claude_storage_core::encode_path( std::path::Path::new( cwd ) ).unwrap();
+  let dir     = home.path().join( ".claude" ).join( "projects" ).join( &encoded );
+  std::fs::create_dir_all( &dir ).unwrap();
+
+  std::fs::write(
+    dir.join( "uuid-older.jsonl" ),
+    r#"{"type":"user","message":{"role":"user","content":"real question"}}"#,
+  ).unwrap();
+  std::thread::sleep( core::time::Duration::from_millis( 10 ) );
+  // Newer, but the only "user" line is a Form B tool_result (array content) — no
+  // extractable Form A line at all, not even the wrong one.
+  std::fs::write(
+    dir.join( "uuid-newer.jsonl" ),
+    r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]}}"#,
+  ).unwrap();
+
+  let proc = sample_process( 1, cwd );
+  let task = resolve_task( &proc );
+
+  std::env::remove_var( "HOME" );
+
+  assert_eq!(
+    task, "real question",
+    "must skip the newer no-Form-A session and fall back to the older one: {task}",
+  );
 }

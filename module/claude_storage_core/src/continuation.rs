@@ -158,10 +158,17 @@ pub fn most_recent_session_in_dir( storage_path : &Path ) -> Option< SessionId >
     if meta.len() == 0 { continue; }
     // Fix(BUG-632): a directory can satisfy every check above it (an extension-matching
     // name, no `agent-` prefix, non-zero reported length) on common filesystems, but
-    // `has_model_turn()` below opens and line-reads the candidate — `File::open` succeeds
-    // on a directory fd on Linux, every subsequent read() then fails with the same error,
-    // and `BufReader::lines()` does not fuse after an `Err`, so an unguarded directory
-    // candidate here would spin forever rather than just failing to qualify.
+    // `has_model_turn()` below opens and line-reads the candidate — without a type guard
+    // an unguarded directory candidate here risked spinning forever rather than just
+    // failing to qualify (since `File::open` succeeds on a directory fd on Linux).
+    //
+    // Note (BUG-644): this check alone is NOT race-free — it runs at collection time,
+    // while `has_model_turn()` opens the path later, in a separate pass. It stays as a
+    // cheap early filter (skip obviously-bad candidates before even trying to open them).
+    // The actual current guarantee against the directory case (and the race case this
+    // check can't cover) is `has_model_turn()`'s own post-open metadata re-check, which
+    // rejects a non-regular file instantly rather than risking any hang — see that
+    // function's Fix(BUG-644) comment.
     if !meta.is_file() { continue; }
 
     let Some( stem ) = Path::new( filename )
@@ -193,32 +200,82 @@ pub fn most_recent_session_in_dir( storage_path : &Path ) -> Option< SessionId >
     .map( | ( _, stem, _ ) | SessionId::new( stem ) )
 }
 
+/// Raw Linux `O_NONBLOCK` value (see `fcntl.h`). Hardcoded rather than pulled from
+/// the `libc` crate: `claude_storage_core`'s `Cargo.toml` declares "ZERO runtime
+/// dependencies" as a core guarantee, and this ABI-stable flag's numeric value has
+/// been unchanged since early Linux; the crate's own container-only deployment
+/// (`family_assistant_kit/rulebook.md § Test Execution`) fixes the target platform
+/// for this specific flag's own usage below. `#[cfg(unix)]`-gated because it is only
+/// ever passed to the unix-only `OpenOptionsExt::custom_flags` (see
+/// `open_for_model_turn_scan` below) — matching the established convention for this
+/// same API elsewhere in the workspace (e.g.
+/// `claude_runner_core::isolated::write_creds_restricted`).
+#[ cfg( unix ) ]
+const O_NONBLOCK : i32 = 0o4000;
+
+/// Opens `path` for [`has_model_turn`]'s scan. On unix, adds `O_NONBLOCK` so opening
+/// a FIFO with no writer returns immediately instead of blocking inside `open(2)`
+/// itself (Fix(BUG-644)) — `custom_flags` is a unix-only `std` API, so non-unix opens
+/// plain; either way, `has_model_turn`'s own post-open `is_file()` re-check (on the
+/// opened fd's metadata, not the pre-open path) is what actually closes the
+/// directory-swap and symlink-to-device races on every platform.
+#[ cfg( unix ) ]
+fn open_for_model_turn_scan( path : &Path ) -> std::io::Result< std::fs::File >
+{
+  use std::os::unix::fs::OpenOptionsExt;
+  std::fs::OpenOptions::new()
+    .read( true )
+    .custom_flags( O_NONBLOCK )
+    .open( path )
+}
+
+#[ cfg( not( unix ) ) ]
+fn open_for_model_turn_scan( path : &Path ) -> std::io::Result< std::fs::File >
+{
+  std::fs::File::open( path )
+}
+
 /// Returns `true` if `path` contains at least one line recording a real user or
 /// assistant turn, early-exiting on the first match rather than scanning the whole
-/// file. Returns `false` on a read failure or if no qualifying line is found.
+/// file. Returns `false` on open/read failure, if the opened path is not a regular
+/// file, or if no qualifying line is found.
 ///
 /// Fix(BUG-632): content-qualification step for [`most_recent_session_in_dir`] —
 ///   see that function's own Fix(BUG-632) comment for the root cause.
 ///
-/// Root cause: see [`most_recent_session_in_dir`] above.
+/// Fix(BUG-644): open via [`open_for_model_turn_scan`] (adds `O_NONBLOCK` on unix)
+///   and re-check the file type on the *opened* handle, not just trust the caller's
+///   pre-open `DirEntry` metadata.
 ///
-/// Pitfall: a top-level `"type":"user"`/`"type":"assistant"` field can never appear,
-///   unescaped, inside a nested JSON string value (JSON escaping turns an embedded
-///   occurrence into `\"type\":\"user\"`), so this literal substring match is safe
-///   without a full JSON parse per line — the same safety invariant already
-///   established and proven at scale by `claude_storage_core::session::Session::
-///   count_entries()` (`session.rs`). Deliberately NOT reusing that function
-///   directly: it always scans every line to produce an exact count (the right
-///   contract for `.project.list min_entries::N`'s filtering), where this call site runs on
-///   every `clr` invocation's session-continuation lookup and only ever needs a
-///   boolean — reusing the proven invariant via this early-exiting sibling, not the
-///   function itself, avoids paying for a full-file scan when the first line already
-///   answers the question (the common case for any real session).
+/// Root cause: `most_recent_session_in_dir`'s `meta.is_file()` guard (BUG-632) is
+///   checked at candidate-collection time, but this function's `File::open` runs
+///   later, in a separate pass over the sorted candidates — a real TOCTOU window.
+///   An external process swapping the path for a directory, FIFO, or symlink to a
+///   device file inside that window reproduces the original BUG-632 hang (directory
+///   case) or worse: a FIFO with no writer blocks *inside* `open(2)` itself, before
+///   any metadata check is even possible, and a symlink to `/dev/zero` buffers an
+///   endless zero-byte stream (hang plus unbounded memory growth).
+///
+/// Pitfall: `O_NONBLOCK` alone only prevents the `FIFO`-blocks-at-`open()` case (unix
+///   only — POSIX defines it as a no-op for regular files and directories anyway, and
+///   it requires the unix-only `OpenOptionsExt::custom_flags`, so non-unix platforms
+///   don't get this specific guard). The directory-swap and symlink-to-non-regular-
+///   target cases are instead closed on every platform by re-checking `is_file()` on
+///   the *opened* `File`'s own metadata (`file.metadata()`, which stats the fd via
+///   `fstat`, not the path): once open, that fd can't be silently swapped by a later
+///   filesystem change the way a bare path can, so this check is immune to the same
+///   race the pre-open `DirEntry` check was vulnerable to. A symlink that resolves to
+///   a genuine regular file is allowed through (harmless path-resolution convenience,
+///   not a security boundary here) — only non-regular *final* targets are rejected.
 fn has_model_turn( path : &Path ) -> bool
 {
   use std::io::{ BufRead, BufReader };
 
-  let Ok( file ) = std::fs::File::open( path ) else { return false; };
+  let Ok( file ) = open_for_model_turn_scan( path ) else { return false; };
+
+  let Ok( meta ) = file.metadata() else { return false; };
+  if !meta.is_file() { return false; }
+
   let reader = BufReader::new( file );
 
   for line in reader.lines()

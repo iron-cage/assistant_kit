@@ -802,7 +802,24 @@ pub fn resolve_task( proc : &ProcessInfo ) -> String
 
 // Try to read the last user message from the session JSONL for this process's CWD.
 //
-// Returns None if no JSONL is found, the directory does not exist, or parsing fails.
+// Returns None if no JSONL is found, the directory does not exist, or no candidate
+// yields an extractable Form A user line.
+//
+// Fix(BUG-646): try every `.jsonl` candidate newest-to-oldest, not just the single
+//   newest — display-only analogue of `claude_storage_core::continuation`'s
+//   BUG-632/BUG-644 content-qualification fix.
+//
+// Root cause: the previous version picked the single newest `.jsonl` via
+//   `max_by_key` with only an extension filter (weaker than even pre-fix
+//   `continuation.rs` — no agent-prefix or size check at all), then returned `None`
+//   outright if THAT one file happened to record no extractable Form A line (e.g. a
+//   `-p` run, or a session that is all tool calls so far). An older session in the
+//   same project dir with a genuine human turn was never tried — `ps`'s Task column
+//   fell back to the literal "interactive" even though a real prior question existed.
+//
+// Pitfall: display-only (feeds only `resolve_task`'s `ps` Task column) — unlike
+//   BUG-632/BUG-644, nothing here resumes or mutates a session based on this
+//   selection, so the fix is a plain newest-to-oldest retry, not a hang hazard.
 fn try_jsonl_task( proc : &ProcessInfo ) -> Option< String >
 {
   let home    = std::env::var( "HOME" ).ok()?;
@@ -812,20 +829,24 @@ fn try_jsonl_task( proc : &ProcessInfo ) -> Option< String >
     .join( "projects" )
     .join( &encoded );
 
-  // Find the most-recently-modified JSONL file in the project dir.
-  let jsonl_path = std::fs::read_dir( &dir )
+  let mut candidates : Vec< ( std::time::SystemTime, std::path::PathBuf ) > = std::fs::read_dir( &dir )
     .ok()?
     .flatten()
-    .filter( | e |
-    {
-      e.path().extension().and_then( | x | x.to_str() ) == Some( "jsonl" )
-    } )
-    .max_by_key( | e |
-    {
-      e.metadata().and_then( | m | m.modified() ).ok()
-    } )?
-    .path();
+    .filter( | e | e.path().extension().and_then( | x | x.to_str() ) == Some( "jsonl" ) )
+    .filter_map( | e | e.metadata().and_then( | m | m.modified() ).ok().map( | t | ( t, e.path() ) ) )
+    .collect();
 
+  candidates.sort_by_key( | &( t, _ ) | core::cmp::Reverse( t ) );
+
+  candidates.into_iter().find_map( | ( _, path ) | extract_last_user_task( &path ) )
+}
+
+// Extract the last Form A user line's truncated text from one session JSONL file.
+//
+// Returns None if the file cannot be read or contains no extractable Form A user
+// line — the per-candidate check `try_jsonl_task` retries across, newest-to-oldest.
+fn extract_last_user_task( jsonl_path : &std::path::Path ) -> Option< String >
+{
   // Scan for the last Form A user line (string `"content"`, not array).
   //
   // Fix(BUG-297): require `"content":"` (string) and exclude `"content":[` (array).

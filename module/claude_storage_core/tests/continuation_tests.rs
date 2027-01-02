@@ -489,6 +489,103 @@ fn bug_reproducer_632_directory_candidate_skipped_not_hung()
   );
 }
 
+// `has_model_turn()`'s `meta.is_file()` re-check (added for BUG-644, see that
+// function's own Fix(BUG-644) comment) only matters in the window where a candidate
+// was a genuine regular file when `most_recent_session_in_dir()` collected it, then
+// stopped being one before `has_model_turn()`'s own later `File::open()` runs — a
+// real TOCTOU race, not reachable by presenting a bad file type up front (that is
+// caught earlier, at collection time, by the pre-existing BUG-632 guard instead).
+//
+// Widens that race into a reliably-hittable window rather than gambling on exact
+// timing: a large, newest-mtime "decoy" candidate with no qualifying line forces
+// `has_model_turn()` to scan millions of non-matching lines before returning `false`
+// and moving to the next candidate — during which a background thread has ample time
+// to swap the *next* (target) candidate for a FIFO. Collection for the target has
+// already happened (it was a genuine regular file at that point); only its later
+// open is raced, which is exactly the window the fix closes.
+// test_kind: bug_reproducer(BUG-644)
+//
+// ## Root Cause
+// See `has_model_turn()`'s own Fix(BUG-644) doc comment in `continuation.rs`.
+//
+// ## Why Not Caught
+// BUG-632's own directory test only proves the collection-time guard works when the
+// bad type is already in place before the scan starts. Nothing exercised the case
+// where the type changes mid-scan, because doing so requires genuine concurrency,
+// not a static fixture. An earlier version of this test tried a tight toggle-loop
+// race instead of a widened window and was empirically confirmed (by temporarily
+// reverting the fix) to pass in ~30ms even without the fix — a near-zero per-call
+// race window means blind toggling essentially never lands in it.
+//
+// ## Fix Applied
+// `has_model_turn()` now opens with `O_NONBLOCK` (so a FIFO with no writer returns
+// immediately instead of blocking inside `open(2)`) and re-checks `is_file()` on the
+// *opened* file's own metadata before reading — a check on an open fd cannot be
+// raced the way a bare path can.
+//
+// ## Prevention
+// Whenever a content-qualification step is added downstream of an existing
+// structural filter, ask whether the filter's own check and the content step's own
+// access happen in the same instant or are separated by any other work (sorting,
+// iterating prior candidates) — if separated, the structural filter alone cannot be
+// trusted and the content step must re-verify for itself. When testing a TOCTOU race
+// under a single-call, no-yield-point production function, widen the window with a
+// deliberately slow decoy step rather than hoping a blind toggle loop gets lucky.
+//
+// ## Pitfall
+// Like `bug_reproducer_632_directory_candidate_skipped_not_hung` above, this test's
+// real backstop against a regression is nextest's own per-test timeout: an
+// `O_NONBLOCK`-less regression here reads as an infrastructure hang, not a pointed
+// assertion failure, to anyone who hasn't already read this comment. `#[cfg(unix)]`
+// because it shells out to `mkfifo` (no portable equivalent) specifically to exercise
+// the unix-only `O_NONBLOCK` guard — matching `has_model_turn`'s own unix-only half.
+#[ cfg( unix ) ]
+#[ test ]
+fn bug_reproducer_644_candidate_swapped_for_fifo_mid_scan_not_hung()
+{
+  let storage = TempDir::new().unwrap();
+
+  std::fs::write( storage.path().join( "uuid-fallback.jsonl" ), ONE_TURN_FIXTURE ).unwrap();
+  std::thread::sleep( core::time::Duration::from_millis( 10 ) );
+
+  let target_path = storage.path().join( "uuid-target.jsonl" );
+  std::fs::write( &target_path, ONE_TURN_FIXTURE ).unwrap();
+  std::thread::sleep( core::time::Duration::from_millis( 10 ) );
+
+  // Newest candidate: no qualifying line anywhere, large enough that scanning it
+  // line-by-line takes a reliably-measurable amount of wall-clock time.
+  let mut decoy = String::with_capacity( 3_000_000 * 38 );
+  for _ in 0 .. 3_000_000
+  {
+    decoy.push_str( r#"{"type":"system","subtype":"noise"}"# );
+    decoy.push( '\n' );
+  }
+  std::fs::write( storage.path().join( "uuid-decoy.jsonl" ), decoy ).unwrap();
+
+  let target_for_thread = target_path.clone();
+  let swapper = std::thread::spawn( move ||
+  {
+    // Collection (a cheap stat-only pass over all 3 candidates) is long done by the
+    // time the decoy scan itself could plausibly finish; this only needs to land
+    // sometime during that scan, not at a precise instant.
+    std::thread::sleep( core::time::Duration::from_millis( 50 ) );
+    let _ = std::fs::remove_file( &target_for_thread );
+    let _ = std::process::Command::new( "mkfifo" ).arg( &target_for_thread ).status();
+  } );
+
+  let result = continuation::most_recent_session_in_dir( storage.path() );
+
+  swapper.join().unwrap();
+  let _ = std::fs::remove_file( &target_path );
+
+  assert_eq!(
+    result,
+    Some( SessionId::new( "uuid-fallback" ) ),
+    "a candidate swapped for a FIFO mid-scan must be skipped without hanging, falling \
+     back to the next genuinely qualifying candidate — got {result:?}",
+  );
+}
+
 // ============================================================================
 // most_recent_session_in_dir — candidate sort (BUG-640)
 // ============================================================================
