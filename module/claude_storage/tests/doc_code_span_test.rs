@@ -14,6 +14,7 @@
 //! |----|-----------|----------|
 //! | BUG-669 | `bug_669_code_spans_show_no_stray_backticks` | Docs |
 // BUG-669 — no doc-comment code span holds a backtick run longer than its own
+// BUG-672 — `stray_runs` reads fences through the shared `Fences`
 
 mod common;
 

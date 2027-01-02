@@ -1,5 +1,7 @@
 # Format :: 1. Markdown
 
+<!-- BUG-672 — the block showing the export's layout opens and closes with four backticks -->
+
 ### Scope
 
 - **Purpose**: Specify the Markdown export format.

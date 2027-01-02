@@ -29,6 +29,7 @@
 //! | BUG-664 | `bug_664_doc_citations_name_items_not_lines` | Docs |
 // BUG-664 — the docs' source citations name an item and its file, not a line
 // BUG-669 — pairs spans with the shared `backtick_run` and `closing_run`
+// BUG-672 — `prose_lines` reads fences through the shared `Fences`
 
 mod common;
 

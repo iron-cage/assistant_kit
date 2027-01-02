@@ -22,6 +22,7 @@
 //! | BUG-663 | `bug_663_doc_invocations_name_real_commands_and_parameters` | Docs |
 // BUG-663 — the docs' shell examples run a real binary with real parameters
 // BUG-664 — the doc files come from the shared `doc_files`
+// BUG-672 — `code_segments` reads fences through the shared `Fences`
 
 mod common;
 

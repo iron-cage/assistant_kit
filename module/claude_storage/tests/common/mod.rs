@@ -38,6 +38,7 @@
 // BUG-663 — `yaml_command_specs` reads each command's parameters for the doc check
 // BUG-664 — `doc_files` lists the docs both doc checks read
 // BUG-669 — `source_files`, `backtick_run` and `closing_run`, shared
+// BUG-672 — `Fences`, the doc checks' one reading of code fences
 
 /// Panic if not running inside a container (or escape hatch active).
 ///

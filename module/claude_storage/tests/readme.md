@@ -11,6 +11,7 @@
 <!-- BUG-666 — `cli_unreadable_storage_test.rs`'s entries -->
 <!-- BUG-668 — `doc_boolean_param_test.rs`'s entries, and the guideline for Booleans -->
 <!-- BUG-669 — `doc_code_span_test.rs`'s and `doc_boolean_param_test.rs`'s entries -->
+<!-- BUG-672 — a row for `doc_code_fence_test.rs` -->
 
 ## Overview
 

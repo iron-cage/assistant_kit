@@ -1,6 +1,7 @@
 # Parameter :: `scope::`
 
 <!-- BUG-664 — names the scope doc's invalid-value error instead of giving its line -->
+<!-- BUG-672 — EC-7's block opens on its own line, nested under its **Then:** -->
 
 Edge case tests for the `scope::` parameter. Tests validate enum parsing and per-variant behavior.
 

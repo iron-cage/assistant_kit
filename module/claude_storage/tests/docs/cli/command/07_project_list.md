@@ -1,6 +1,7 @@
 # Command :: `.project.list`
 
 <!-- BUG-668 — INT-52 lists the six spellings a Boolean takes -->
+<!-- BUG-672 — eight closing fences, each on its own line -->
 
 Integration tests for the `.project.list` command. Tests verify summary mode output (default), scope semantics, path anchoring, filter behavior, and exit code contracts.
 
