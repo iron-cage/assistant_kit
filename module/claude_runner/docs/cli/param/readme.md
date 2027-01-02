@@ -324,6 +324,7 @@ Positionals are likewise specified by the command that takes them — `kill <PID
 - [`--prefix`](094_prefix.md)
 - [`--setting-sources`](095_setting_sources.md)
 - [`--no-project-config`](096_no_project_config.md)
+- [`--profile`](097_profile.md)
 
 ### Quick Reference
 
@@ -333,4 +334,4 @@ Positionals are likewise specified by the command that takes them — `kill <PID
 
 **Most used parameters:** `--model` (model selection), `--dir` (project targeting), `--topic` (session isolation by task name), `--dry-run` (debugging), `--new-session` (fresh start), `--interactive` (TTY passthrough with prompt), `--file` (stdin from file), `--strip-fences` (extract code block content).
 
-**Commands by parameter count:** `run` = 69, `ask` = 69, `topic` = 69, `topics` = 4, `ps` = 5, `isolated` = 18, `refresh` = 8, `kill` = 0, `tools` = 5, `help` = 0.
+**Commands by parameter count:** `run` = 70, `ask` = 70, `topic` = 70, `topics` = 4, `ps` = 5, `isolated` = 18, `refresh` = 8, `kill` = 0, `tools` = 5, `help` = 0.

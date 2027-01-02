@@ -294,6 +294,47 @@ fn has_model_turn( path : &Path ) -> bool
   false
 }
 
+/// The entrypoint a session was started under: the first `entrypoint` field its
+/// transcript records — `"cli"` for an interactive start, `"sdk-cli"` for `claude -p`.
+/// `None` when `session_file` can't be opened as a regular file or records none.
+///
+/// This is the value Claude Code's interactive `-c` filters on: it skips every session
+/// started under an SDK entrypoint (`sdk-cli`, `sdk-ts`, `sdk-py`) and continues an older
+/// one instead, while print mode and `--resume <id>` apply no such filter. Claude reads the
+/// first occurrence in the transcript's head, so a session keeps the entrypoint it was born
+/// with however it is continued later.
+///
+/// Matching is on the raw line, as claude's own is: the key, compact or spaced, followed by
+/// a quoted value. Text quoting the field inside a message is escaped (`\"entrypoint\"`) in
+/// the raw line, so it never matches.
+///
+/// Opened through [`open_for_model_turn_scan`] and re-checked as a regular file on the open
+/// handle, for the same FIFO and swap hazards [`has_model_turn`] guards against (BUG-644).
+#[ inline ]
+#[ must_use ]
+pub fn session_entrypoint( session_file : &Path ) -> Option< String >
+{
+  use std::io::{ BufRead, BufReader };
+
+  let file = open_for_model_turn_scan( session_file ).ok()?;
+  if !file.metadata().ok()?.is_file() { return None; }
+
+  BufReader::new( file )
+    .lines()
+    .map_while( Result::ok )
+    .find_map( | line | entrypoint_in( &line ) )
+}
+
+/// The value of the first `entrypoint` field in one raw transcript line.
+fn entrypoint_in( line : &str ) -> Option< String >
+{
+  let start = [ r#""entrypoint":""#, r#""entrypoint": ""# ]
+    .iter()
+    .filter_map( | key | line.find( key ).map( | at | at + key.len() ) )
+    .min()?;
+  line[ start.. ].split_once( '"' ).map( | ( value, _ ) | value.to_owned() )
+}
+
 /// Return the `SessionId` of the most-recently-modified qualifying session file for
 /// an execution directory.
 ///

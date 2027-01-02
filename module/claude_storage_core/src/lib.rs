@@ -91,7 +91,7 @@ mod transcript_answer;
 mod startup;
 
 pub use path::{ encode_path, decode_path, encode_component_piece };
-pub use continuation::{ check_continuation, to_storage_path_for, most_recent_session_id, most_recent_session_in_dir };
+pub use continuation::{ check_continuation, to_storage_path_for, most_recent_session_id, most_recent_session_in_dir, session_entrypoint };
 pub use canonical::physical_abs;
 pub use topic_session::{ topic_session_id, topic_session_file };
 pub use scope::{ ClaudeScope, scope_for, git_root_for };

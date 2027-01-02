@@ -82,6 +82,7 @@ fn runner_option_group() -> cli_fmt::help::OptionGroup
       OptionEntry { name : "--no-persist".into(),                    desc : "Disable session persistence (--no-session-persistence)".into() },
       OptionEntry { name : "--no-stdin".into(),                      desc : "Never read piped stdin (stdin JSON config and stdin forwarding disabled) [env: CLR_NO_STDIN]".into() },
       OptionEntry { name : "--no-project-config".into(),             desc : "Ignore the cwd's .clr.toml project config (user config still applies) [env: CLR_NO_PROJECT_CONFIG]".into() },
+      OptionEntry { name : "--profile <NAME>".into(),                desc : "Select a named profile (model/effort) from .clr.yaml/config.yaml; default: print/interactive pointer [env: CLR_PROFILE]".into() },
       OptionEntry { name : "--keep-claudecode".into(),               desc : "Preserve CLAUDECODE env var in subprocess (default: removed)".into() },
       OptionEntry { name : "--verbose".into(),                       desc : "Enable verbose output".into() },
       OptionEntry { name : "--quiet".into(),                         desc : "Suppress non-fatal CLR diagnostics (gate-wait, retry progress, keep-claudecode warning) [env: CLR_QUIET]".into() },
@@ -399,6 +400,7 @@ pub( crate ) fn print_ask_help() -> !
   println!( "  --allow-workspace-mismatch         Override the pre-resume workspace-membership guard (BUG-320 follow-up)" );
   println!( "  --quiet                            Suppress non-fatal diagnostics (gate-wait, retry, keep-claudecode) [env: CLR_QUIET]" );
   println!( "  --args-file <PATH>                 Load clr params from JSON file (or stdin JSON); env: CLR_ARGS_FILE" );
+  println!( "  --profile <NAME>                   Select a named profile (model/effort) from .clr.yaml/config.yaml; default: print/interactive pointer [env: CLR_PROFILE]" );
   println!( "  --json-schema <SCHEMA>             JSON schema for structured output" );
   println!( "  --mcp-config <PATH>                MCP server config file (repeatable)" );
   println!( "  --file <PATH>                      Pipe file content to subprocess stdin" );

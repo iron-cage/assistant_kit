@@ -8,6 +8,7 @@
 use crate::cli::parse::CliArgs;
 use claude_runner_core::{ EffortLevel, DEFAULT_MODEL };
 use error_tools::{ Error, Result };
+use std::io::IsTerminal;
 use std::path::PathBuf;
 
 /// Config-file-supplied defaults for CLI parameters — one field per eligible
@@ -175,6 +176,72 @@ pub( crate ) fn load_config( no_project_config : bool ) -> Result< ConfigDefault
     .map_err( | e | Error::msg( format!( "failed to serialize merged config: {e}" ) ) )?;
   toml::from_str::< ConfigDefaults >( &merged_str )
     .map_err( | e | Error::msg( format!( "invalid config file structure: {e}" ) ) )
+}
+
+/// Resolve and apply the profile tier (named profiles in `.clr.yaml`/`config.yaml` —
+/// `docs/feature/007_yaml_global_config.md`). Fills `model`/`effort` from a named
+/// profile: `--profile`/`CLR_PROFILE` (`parsed.profile`) if set, else the
+/// mode-specific `default_profile.print`/`default_profile.interactive` pointer —
+/// mode decided by the same `is_print_invocation` single source of truth
+/// `run_built_command`/`apply_interactive_handoff` use, so this tier can never
+/// disagree with the dispatch decision made later for the same invocation. Runs
+/// BEFORE the existing flat config-file tier (`load_config`/`apply_config_defaults`,
+/// called right after this in `dispatch_run`) so a profile field takes priority
+/// per-field while still falling through to the flat `.clr.toml`/`config.toml` tier
+/// for anything the profile itself leaves unset.
+///
+/// `provider` is never read here — a profile may store it (`clp .profile.save`),
+/// but nothing in `clr` ever consumes it; see the Provider Gate note in
+/// `docs/cli/config_param.md` (BUG-548) for why. Only `model` is seat-gated, via
+/// the same `seat_env_model()` check `apply_config_defaults` uses below, so a
+/// profile-sourced model is suppressed on a live non-anthropic seat exactly like
+/// the flat config-tier model is; `effort` is never gated, matching
+/// `apply_config_defaults`'s own unconditional `effort` fill.
+///
+/// # Errors
+///
+/// Returns `Err` if a named profile (explicit or default-pointer) does not exist
+/// in either tier — the error lists the profiles that do exist — or if a tier's
+/// YAML file exists but fails to parse.
+pub( crate ) fn apply_profile_defaults( parsed : &mut CliArgs ) -> Result< () >
+{
+  let name = match parsed.profile.clone()
+  {
+    Some( n ) => Some( n ),
+    None =>
+    {
+      let is_tty = std::io::stdin().is_terminal();
+      let mode = if super::is_print_invocation( parsed, is_tty ) { "print" } else { "interactive" };
+      claude_runner_core::read_default_profile_name( mode )
+        .map_err( | e | Error::msg( format!( "failed to read default profile: {e}" ) ) )?
+    }
+  };
+  let Some( name ) = name else { return Ok( () ); };
+
+  let names = claude_runner_core::profile_names()
+    .map_err( | e | Error::msg( format!( "failed to list profiles: {e}" ) ) )?;
+  if !names.iter().any( | n | n == &name )
+  {
+    let available = if names.is_empty() { "(none defined)".to_string() } else { names.join( ", " ) };
+    return Err( Error::msg( format!( "profile '{name}' not found — available: {available}" ) ) );
+  }
+
+  let non_anthropic_seat = seat_env_model().is_some();
+  if parsed.model.is_none() && !non_anthropic_seat
+  {
+    parsed.model = claude_runner_core::read_profile_field( &name, "model" )
+      .map_err( | e | Error::msg( format!( "failed to read profile '{name}': {e}" ) ) )?;
+  }
+  if parsed.effort.is_none()
+  {
+    let effort_str = claude_runner_core::read_profile_field( &name, "effort" )
+      .map_err( | e | Error::msg( format!( "failed to read profile '{name}': {e}" ) ) )?;
+    if let Some( s ) = effort_str
+    {
+      if let Ok( e ) = s.parse::< EffortLevel >() { parsed.effort = Some( e ); }
+    }
+  }
+  Ok( () )
 }
 
 /// Fill any currently-unset `CliArgs` fields from `config` — the lowest-precedence

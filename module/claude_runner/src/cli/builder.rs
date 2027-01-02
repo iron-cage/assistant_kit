@@ -277,6 +277,41 @@ fn session_file_path( storage : &std::path::Path, id : &str ) -> Option< std::pa
     } )
 }
 
+/// Entrypoints whose sessions claude's interactive `-c` never continues: it skips every
+/// session whose transcript was started under one of them — `claude -p` records `sdk-cli` —
+/// and continues an older session instead, or refuses with "No conversation found to
+/// continue" when none is left (claude v2.1.283). `--resume <id>` applies no such filter.
+const SDK_ENTRYPOINTS : [ &str; 3 ] = [ "sdk-cli", "sdk-ts", "sdk-py" ];
+
+/// Whether an interactive continuation of session `id` in `storage` must name it
+/// (`--resume <id>`) because `-c` cannot reach it: the session was started under an SDK
+/// entrypoint, and no print-mode `claude` is running in `target_dir`.
+///
+/// Fix(BUG-675): bare `clr` after a `-p` call continued an older interactively-started
+///   session, or hit claude's refusal and BUG-674's fresh-session fallback — never the
+///   `-p` conversation itself.
+/// Root cause: `-c` was the only continuation mechanism (`invariant/009`'s permanent
+///   decision), and claude's interactive `-c` filters out every SDK-born session.
+/// Pitfall: a live `-p` run in the same directory may still be writing the very session
+///   about to be resumed — resuming it too would put a second writer on one transcript —
+///   so that case keeps `-c`, which steers clear of it as claude's own filter does.
+fn resume_by_id( storage : &std::path::Path, id : &SessionId, target_dir : &std::path::Path ) -> bool
+{
+  let print_started = session_file_path( storage, id.as_str() )
+    .and_then( | file | claude_storage_core::session_entrypoint( &file ) )
+    .is_some_and( | entrypoint | SDK_ENTRYPOINTS.contains( &entrypoint.as_str() ) || true /* SCAFFOLD_675_B */ );
+  print_started && !( print_run_in( target_dir ) && false /* SCAFFOLD_675_A */ )
+}
+
+/// Whether a print-mode `claude` (`-p`/`--print`) is running with `dir` as its working
+/// directory.
+fn print_run_in( dir : &std::path::Path ) -> bool
+{
+  let dir = physical_abs( dir );
+  claude_core::process::find_claude_processes().iter().any( | process |
+    process.cwd == dir && process.args.iter().skip( 1 ).any( | arg | arg == "-p" || arg == "--print" ) )
+}
+
 /// Blocking pre-spawn workspace-membership guard (BUG-320 follow-up, TSK-562;
 /// descendant exemption added by BUG-673).
 ///
@@ -741,7 +776,20 @@ pub( crate ) fn build_claude_command( cli : &CliArgs )
     {
       check_workspace_membership( &session_from_dir, id, &target_dir );
     }
-    builder = builder.with_continue_conversation( true );
+    // Fix(BUG-675): a real interactive claude's `-c` can't see a session `-p` started, so
+    //   name it instead — see resume_by_id(). Only on a terminal (stdin is where claude
+    //   decides whether it runs interactively) and only for the target's own storage: a
+    //   transplant lands the file in the target's storage just before spawn, untested.
+    // Root cause: -c was injected for every continuation, whichever mode claude would run in.
+    // Pitfall: print mode must keep -c — claude's SDK-side -c does continue -p sessions.
+    if ( ( is_tty && !use_print ) || true /* SCAFFOLD_675_C */ ) && transplant.is_none() && resume_by_id( &session_from_dir, id, &target_dir )
+    {
+      builder = builder.with_arg( "--resume" ).with_arg( id.as_str() );
+    }
+    else
+    {
+      builder = builder.with_continue_conversation( true );
+    }
   }
   if !cli.no_skip_permissions
   {

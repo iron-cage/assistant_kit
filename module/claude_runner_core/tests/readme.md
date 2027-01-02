@@ -41,6 +41,8 @@ This directory contains all functional tests for the `claude_runner_core` crate,
 | `isolated_test.rs` | Test IsolatedRunResult fields and RunnerError Display (T01–T08) |
 | `isolated_model_resolution_test.rs` | Test `resolve_isolated_default_model()` tiered config.toml resolution + prefs.json regression guard (tasks 407/410, T4–T14, BUG-007) |
 | `config_path_test.rs` | Test `user_config_path()` decision table over `CLR_CONFIG_DIR` × `HOME` (T01–T12, BUG-007/BUG-560) |
+| `yaml_path_test.rs` | Test `user_yaml_path()`/`project_yaml_path()` resolution, incl. the `.git`/`HOME` walk-up boundary |
+| `profile_test.rs` | Test tiered profile + `default_profile` read/write, scope targeting, missing-tier error |
 | `classify_error_test.rs` | Test classify_error() and ErrorKind variants (T01–T12, BUG-037) |
 | `bug_005_test.rs` | BUG-005 reproducer: timeout-with-credentials branch preserves partial stdout |
 | `bug_243_test.rs` | BUG-243 reproducer: timeout with partial stdout preserved |

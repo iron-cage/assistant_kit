@@ -120,6 +120,7 @@ pub( crate ) struct CliArgs
   pub( crate ) args_file              : Option< String >,
   pub( crate ) no_compact_window      : bool,
   pub( crate ) no_project_config      : bool,
+  pub( crate ) profile                : Option< String >,
 }
 
 /// Consume the next argv element as a flag's value.
@@ -357,6 +358,14 @@ fn parse_value_flag(
     "--args-file" =>
     {
       parsed.args_file = Some( next_value( tokens, next, "--args-file" )?.to_string() );
+    }
+    // Tier-4 profile selector (claude_runner/docs/feature/007_yaml_global_config.md):
+    // names a profile in `.clr.yaml`/`config.yaml`; resolution happens in
+    // config.rs's apply_profile_defaults(), which runs before the existing
+    // flat config-file tier so profile fields take priority per-field.
+    "--profile" =>
+    {
+      parsed.profile = Some( next_value( tokens, next, "--profile" )?.to_string() );
     }
     _ => return parse_runner_value_flag( token, tokens, next, parsed ),
   }
@@ -689,6 +698,7 @@ pub( crate ) fn parse_args( tokens : &[ String ] ) -> Result< CliArgs >
       args_file               : None,
       no_compact_window       : false,
       no_project_config       : false,
+      profile                 : None,
     } );
   }
 

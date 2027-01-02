@@ -1,4 +1,5 @@
-//! Interactive-mode resume-rejection fallback (BUG-648, BUG-674) — requires a real PTY.
+//! Interactive resume on a real terminal: the resume-rejection fallback (BUG-648, BUG-674)
+//! and resuming a `-p`-started session by id (BUG-675) — requires a real PTY.
 #![ cfg( unix ) ]
 //!
 //! `run_interactive()`'s default (no `--timeout`, real-TTY) path ran
@@ -17,6 +18,11 @@
 //! these tests run two ptys deep: the test's pty stands in for the operator's terminal,
 //! and `clr`'s relay puts the fake `claude` on a second one behind it.
 //!
+//! claude's interactive `-c` skips every session a `-p` run started, so a fallback alone
+//! could never continue one (BUG-675). IR-10–IR-14 seed sessions recording the entrypoint
+//! they were started under, as claude does, and a fake `claude` that answers `-c` the way
+//! real claude would for those sessions.
+//!
 //! ## Coverage
 //!
 //! | TC | Scenario | Expected |
@@ -30,6 +36,11 @@
 //! | IR-7 | `Ctrl-Z` under a job-control shell, then `fg` | `clr`'s job stops with the terminal restored and claude stopped too; `fg` brings claude back |
 //! | IR-8 | `Ctrl-Z` with nothing doing job control | claude is resumed at once instead of left waiting |
 //! | IR-9 | claude's suspend words in ordinary output, its pty still raw | No suspend — the session runs to its own exit |
+//! | IR-10 | Bare `clr` on a real TTY; the only session was started by `-p`, which `-c` refuses | Resumed by id (`--resume <id>`), no fallback |
+//! | IR-11 | An older interactive session and a newer `-p` one; `-c` would pick the older | The newer `-p` session is resumed by id |
+//! | IR-12 | The most recent session was started interactively | `-c`, unchanged |
+//! | IR-13 | The `-p` session's directory has a print-mode `claude` running | `-c`, never a second writer on a transcript in use |
+//! | IR-14 | A `-p` session without a terminal: print mode, or `--interactive` | `-c`, unchanged |
 
 mod cli_binary_test_helpers;
 use cli_binary_test_helpers::{ make_session_for, run_cli_in_dir_isolated };
@@ -523,4 +534,202 @@ fn ir9_suspend_words_without_a_canonical_pty_are_just_text()
   assert!( status.success(), "shell around clr failed. Captured pty output:\n{output}" );
   assert!( output.contains( "DONE_RAW" ), "the session did not run to its own exit. Captured pty output:\n{output}" );
   assert!( output.contains( "CLR_STATUS=0" ), "clr suspended on text alone. Captured pty output:\n{output}" );
+}
+
+/// Seed `target`'s storage with session `uuid`, started under `entrypoint` — recorded on its
+/// first user turn, where claude v2.1.283 puts it (`sdk-cli` for `claude -p`).
+fn make_session_started_by( claude_home : &std::path::Path, target : &str, uuid : &str, entrypoint : &str ) -> std::path::PathBuf
+{
+  let file = make_session_for( claude_home, target, uuid );
+  let turn = format!( r#"{{"type":"user","message":{{"role":"user","content":"hi"}},"entrypoint":"{entrypoint}","sessionId":"{uuid}"}}"# );
+  std::fs::write( &file, format!( "{turn}\n" ) ).expect( "write session transcript" );
+  file
+}
+
+/// A fake `claude` continuing the way claude v2.1.283 does: `--resume <id>` resumes that
+/// session (`RESUMED_BY_ID=<id>`), no continuation flag starts a fresh one (`FRESH_SESSION`),
+/// and `-c` runs `on_continue` — whatever the seeded sessions make real claude's `-c` do.
+fn continuing_fake_claude( on_continue : &str ) -> String
+{
+  format!(
+    "#!/bin/sh\n\
+     prev=\n\
+     for a in \"$@\"; do\n\
+       if [ \"$prev\" = --resume ]; then echo \"RESUMED_BY_ID=$a\"; exit 0; fi\n\
+       if [ \"$a\" = -c ]; then {on_continue}; fi\n\
+       prev=$a\n\
+     done\n\
+     echo FRESH_SESSION\n",
+  )
+}
+
+/// What real claude's interactive `-c` does when every session left was started by `-p`.
+const C_REFUSED : &str = "echo 'No conversation found to continue'; exit 1";
+
+/// Run bare `clr` on a pty in `target_dir` against `fake_dir`'s `claude`, with `extra_env` on
+/// top of [`on_pty`]'s, to completion.
+fn run_bare_clr( target_dir : &std::path::Path, claude_home : &std::path::Path, fake_dir : &std::path::Path, extra_env : &[ ( &str, &str ) ] ) -> ( String, std::process::ExitStatus )
+{
+  let config = extra_env.iter().fold(
+    on_pty( SessionConfig::new( env!( "CARGO_BIN_EXE_clr" ) ), target_dir, claude_home, fake_dir ),
+    | config, &( key, value ) | config.env( key, value ),
+  );
+  let session = PtySession::spawn( &config ).expect( "spawn clr under pty" );
+  drain_to_completion( session, Duration::from_secs( 20 ) )
+}
+
+/// IR-10: bare `clr` on a real TTY, where the only session was started by `-p`, resumes that
+/// session by id instead of letting claude's `-c` refuse it.
+///
+/// `test_kind`: bug_reproducer(BUG-675)
+///
+/// ## Root Cause
+/// `build_claude_command()` continued every prior session with `-c`, and claude's interactive
+/// `-c` skips each session whose transcript was started under an SDK entrypoint — `claude -p`
+/// records `sdk-cli` on the first turn. With nothing else in the directory claude refused,
+/// and BUG-674's fallback then opened a fresh session: the `-p` conversation stayed out of
+/// reach interactively, whatever `clr` did after the refusal.
+///
+/// ## Why Not Caught
+/// Every fixture session recorded no entrypoint at all, and BUG-674's reproducer stopped at
+/// "the fallback runs" — a fresh session was accepted as the right outcome. BUG-674's own
+/// resume-by-id probe ran with stdin redirected from `/dev/null`, which claude answers on a
+/// non-interactive path, so it wrongly concluded `--resume <id>` could not work either.
+///
+/// ## Fix Applied
+/// On a real terminal, when the session `clr` continues was started by an SDK entrypoint and
+/// no print-mode `claude` is running in the target directory, `build_claude_command()` names
+/// it — `--resume <id>`, which applies no entrypoint filter — instead of injecting `-c`.
+///
+/// ## Prevention
+/// A fake `claude` must reproduce which sessions real claude's `-c` will pick, not just its
+/// refusal text: this file's fakes answer `-c` the way claude v2.1.283 does for the sessions
+/// each test seeds, and the seeds record the entrypoint claude writes.
+///
+/// ## Pitfall
+/// Print mode must keep `-c` (IR-14): claude's SDK-side `-c` continues `-p` sessions, and its
+/// non-interactive `--resume` without a prompt fails differently. Probing an interactive
+/// claude needs a real terminal; a redirected stdin silently tests something else.
+#[ test ]
+fn bug_reproducer_675_print_started_session_resumed_by_id()
+{
+  let claude_home = tempfile::TempDir::new().expect( "create claude home" );
+  let target_dir   = tempfile::TempDir::new().expect( "create target dir" );
+  let target_str   = target_dir.path().to_str().expect( "target dir path is not UTF-8" );
+  let id = "00000000-0000-0000-0000-000000000675";
+  let _jsonl = make_session_started_by( claude_home.path(), target_str, id, "sdk-cli" );
+  let ( _tmp, fake_dir ) = write_fake_claude( &continuing_fake_claude( C_REFUSED ) );
+
+  let ( output, status ) = run_bare_clr( target_dir.path(), claude_home.path(), &fake_dir, &[] );
+
+  assert!( status.success(), "clr failed. Captured pty output:\n{output}" );
+  assert_eq!(
+    tagged_value( &output, "RESUMED_BY_ID=" ).as_deref(),
+    Some( id ),
+    "the -p session must be resumed by id (unfixed: -c is refused and a fresh session opens \
+     instead). Captured pty output:\n{output}",
+  );
+  assert!( !output.contains( "was not resumable" ), "no fallback should be needed. Captured pty output:\n{output}" );
+}
+
+/// IR-11: with an older interactive session and a newer `-p` one, the newer is resumed.
+///
+/// Real claude's `-c` skips the `-p` session and silently continues the older interactive
+/// one — no refusal for any fallback to catch. The older session's mtime is set an hour back
+/// so "newer" never rests on write order.
+#[ test ]
+fn ir11_newer_print_started_session_wins_over_older_interactive_one()
+{
+  let claude_home = tempfile::TempDir::new().expect( "create claude home" );
+  let target_dir   = tempfile::TempDir::new().expect( "create target dir" );
+  let target_str   = target_dir.path().to_str().expect( "target dir path is not UTF-8" );
+  let older = make_session_started_by( claude_home.path(), target_str, "00000000-0000-0000-0000-00000000675a", "cli" );
+  let hour_ago = std::time::SystemTime::now() - Duration::from_secs( 3600 );
+  std::fs::File::options().write( true ).open( &older ).expect( "open older session" )
+    .set_modified( hour_ago ).expect( "backdate older session" );
+  let newer = "00000000-0000-0000-0000-00000000675b";
+  let _jsonl = make_session_started_by( claude_home.path(), target_str, newer, "sdk-cli" );
+  let ( _tmp, fake_dir ) = write_fake_claude( &continuing_fake_claude( "echo CONTINUED_OLDER_INTERACTIVE_SESSION; exit 0" ) );
+
+  let ( output, status ) = run_bare_clr( target_dir.path(), claude_home.path(), &fake_dir, &[] );
+
+  assert!( status.success(), "clr failed. Captured pty output:\n{output}" );
+  assert_eq!(
+    tagged_value( &output, "RESUMED_BY_ID=" ).as_deref(),
+    Some( newer ),
+    "the newer -p session must be resumed by id (unfixed: -c silently continues the older \
+     interactive one). Captured pty output:\n{output}",
+  );
+}
+
+/// IR-12: a session started interactively is still continued with `-c`.
+#[ test ]
+fn ir12_interactive_started_session_keeps_continue_flag()
+{
+  let claude_home = tempfile::TempDir::new().expect( "create claude home" );
+  let target_dir   = tempfile::TempDir::new().expect( "create target dir" );
+  let target_str   = target_dir.path().to_str().expect( "target dir path is not UTF-8" );
+  let _jsonl = make_session_started_by( claude_home.path(), target_str, "00000000-0000-0000-0000-00000000675c", "cli" );
+  let ( _tmp, fake_dir ) = write_fake_claude( &continuing_fake_claude( "echo CONTINUED_WITH_C; exit 0" ) );
+
+  let ( output, status ) = run_bare_clr( target_dir.path(), claude_home.path(), &fake_dir, &[] );
+
+  assert!( status.success(), "clr failed. Captured pty output:\n{output}" );
+  assert!( output.contains( "CONTINUED_WITH_C" ), "an interactive session must keep -c. Captured pty output:\n{output}" );
+  assert!( !output.contains( "RESUMED_BY_ID=" ), "no resume by id for an interactive session. Captured pty output:\n{output}" );
+}
+
+/// A stand-in `/proc` for `CLR_PROC_DIR`, listing one print-mode `claude` whose working
+/// directory is `dir`. Its pid is above Linux's `PID_MAX_LIMIT`, so it is never `clr`'s own.
+fn proc_with_print_run_in( dir : &std::path::Path ) -> tempfile::TempDir
+{
+  let proc_root = tempfile::TempDir::new().expect( "create proc root" );
+  let entry = proc_root.path().join( "4194305" );
+  std::fs::create_dir( &entry ).expect( "create proc entry" );
+  std::fs::write( entry.join( "cmdline" ), b"claude\0--print\0hello\0" ).expect( "write cmdline" );
+  let real_dir = std::fs::canonicalize( dir ).expect( "canonicalize target dir" );
+  std::os::unix::fs::symlink( real_dir, entry.join( "cwd" ) ).expect( "link cwd" );
+  proc_root
+}
+
+/// IR-13: while a print-mode `claude` runs in the directory, the `-p` session is not resumed
+/// by id — that run may still be writing it. `-c` stays, and with it BUG-674's fallback.
+#[ test ]
+fn ir13_print_run_in_the_directory_keeps_continue_flag()
+{
+  let claude_home = tempfile::TempDir::new().expect( "create claude home" );
+  let target_dir   = tempfile::TempDir::new().expect( "create target dir" );
+  let target_str   = target_dir.path().to_str().expect( "target dir path is not UTF-8" );
+  let _jsonl = make_session_started_by( claude_home.path(), target_str, "00000000-0000-0000-0000-00000000675d", "sdk-cli" );
+  let ( _tmp, fake_dir ) = write_fake_claude( &continuing_fake_claude( C_REFUSED ) );
+  let proc_root = proc_with_print_run_in( target_dir.path() );
+  let proc_str = proc_root.path().to_str().expect( "proc root path is not UTF-8" );
+
+  let ( output, status ) = run_bare_clr( target_dir.path(), claude_home.path(), &fake_dir, &[ ( "CLR_PROC_DIR", proc_str ) ] );
+
+  assert!( status.success(), "clr failed. Captured pty output:\n{output}" );
+  assert!( !output.contains( "RESUMED_BY_ID=" ), "a session a live -p run may be writing must not be resumed by id. Captured pty output:\n{output}" );
+  assert!( output.contains( "was not resumable" ) && output.contains( "FRESH_SESSION" ), "-c and its fallback must run. Captured pty output:\n{output}" );
+}
+
+/// IR-14: without a terminal, a `-p` session keeps `-c` — in print mode, where claude's own
+/// `-c` continues it, and under `--interactive`, where no real interactive claude runs.
+#[ test ]
+fn ir14_print_started_session_without_a_terminal_keeps_continue_flag()
+{
+  let claude_home = tempfile::TempDir::new().expect( "create claude home" );
+  let target_dir   = tempfile::TempDir::new().expect( "create target dir" );
+  let target_str   = target_dir.path().to_str().expect( "target dir path is not UTF-8" );
+  let _jsonl = make_session_started_by( claude_home.path(), target_str, "00000000-0000-0000-0000-00000000675e", "sdk-cli" );
+  let claude_home_str = claude_home.path().to_str().expect( "claude home path is not UTF-8" );
+  let env = [ ( "CLAUDE_HOME", claude_home_str ), ( "HOME", claude_home_str ) ];
+
+  for args in [ &[ "--dry-run", "hello" ][ .. ], &[ "--dry-run", "--interactive" ] ]
+  {
+    let out = run_cli_in_dir_isolated( args, target_dir.path(), &env );
+    let stdout = String::from_utf8_lossy( &out.stdout );
+    assert!( out.status.success(), "{args:?} failed. stderr:\n{}", String::from_utf8_lossy( &out.stderr ) );
+    assert!( stdout.contains( " -c" ), "{args:?} must keep -c. Got:\n{stdout}" );
+    assert!( !stdout.contains( "--resume" ), "{args:?} must not resume by id. Got:\n{stdout}" );
+  }
 }

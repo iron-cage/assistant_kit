@@ -537,6 +537,17 @@ pub( super ) fn dispatch_run( tokens : &[ String ] ) -> !
     eprintln!( "Error: {e}" );
     std::process::exit( 1 );
   }
+  // Profile tier (named profiles in `.clr.yaml`/`config.yaml`,
+  // docs/feature/007_yaml_global_config.md): runs BEFORE the flat config-file
+  // tier below so a profile's `model`/`effort` take priority per-field while
+  // still falling through to `.clr.toml`/`config.toml` for anything the
+  // profile itself leaves unset. See apply_profile_defaults' doc comment for
+  // the full precedence/Provider-Gate rationale.
+  if let Err( e ) = config::apply_profile_defaults( &mut cli )
+  {
+    eprintln!( "Error: {e}" );
+    std::process::exit( 1 );
+  }
   // Config-file tier 4 (final tier): `.clr.toml` (project) / `user_config_path()` (user),
   // applied AFTER CLR_* env vars (tier 3) — apply_config_defaults' is_none() / !bool checks
   // ensure higher tiers are never overwritten. Task 408 removed the BUG-008 prefs.json

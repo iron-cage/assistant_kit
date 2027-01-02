@@ -36,6 +36,8 @@ clr --no-project-config --dry-run "task"   # project file skipped: falls through
 
 A config-file value is applied only when the corresponding field is still unset after levels 1–3 — the exact same fill-only-if-unset guard used by `apply_env_vars()` and JSON config application.
 
+**Profile tier (sits between level 3 and level 4):** `apply_profile_defaults()` (`src/cli/config.rs`), called from `dispatch_run()` immediately after the profile tier's own predecessor (`apply_env_vars()`) and immediately before `load_config()`/`apply_config_defaults()` above, fills `model`/`effort` from a named profile in `.clr.yaml` (project, ancestor walk-up from cwd stopping at `.git`/`$HOME`) or `config.yaml` (user, same `$CLR_CONFIG_DIR`/`$HOME/.clr` tiering as `config.toml`). The profile is selected by [`--profile`/`CLR_PROFILE`](param/097_profile.md) if set, else by the mode-specific `default_profile.print`/`default_profile.interactive` pointer in the same files. Because it runs before level 4 but fills the same fields with the same fill-only-if-unset guard, a profile's `model`/`effort` take priority over the flat config-file tier per-field while still falling through to it for anything the profile itself leaves unset. `model` is withheld by the same [Provider Gate](#provider-gate) as level 4's; `effort` is never gated, matching level 4. See [`feature/007_yaml_global_config.md`](feature/007_yaml_global_config.md) for the full mechanism and `claude_profile`'s `.profile.*` commands for managing profiles — this document's 41-parameter table below is the flat config-file tier only; profile fields are a separate, narrower set (`model`/`effort`/`provider`) managed through its own commands, not through `.clr.toml`/`config.toml` keys.
+
 **Discovery:** Use `--dry-run` or `--trace` to see effective values after config-file application — no `--dry-run`-specific code exists for this tier; it is a natural consequence of `apply_config_defaults()` running before the existing dry-run print step.
 
 ```sh
@@ -168,6 +170,7 @@ Unaffected by the gate:
 - Every non-model config key (`effort`, `max_sessions`, …) — applies as usual on any seat.
 - `isolated`'s own `resolve_isolated_default_model()` lookup (the exception above): not gated (pinned by `tests/config_file_test.rs` T24); its `claude` runs under a temp `HOME` with no seat env block.
 - `refresh` — pins `REFRESH_DEFAULT_MODEL`, reads no config.
+- A profile's `provider` field (see [the profile tier note above](#discovery--precedence)): stored by `clp .profile.save` and returned by `claude_runner_core::read_profile_field`, but nothing in `clr`'s own resolution ever reads it — same rationale as the `provider` config key below, applied to the same field name in a different file.
 
 With `--trace`, each ignored key is named on stderr with the live signal that caused it — e.g. `config model 'claude-opus-5-5' ignored (seat env pins ANTHROPIC_MODEL=kimi-k3)`. A withheld built-in default produces no note: only config keys that were actually set are reported.
 

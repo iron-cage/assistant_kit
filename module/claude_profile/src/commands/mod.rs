@@ -26,6 +26,8 @@ mod model;
 mod models;
 mod model_select;
 mod provider_select;
+mod profiles;
+mod profile_ops;
 mod token_paths;
 mod dot;
 
@@ -45,5 +47,11 @@ pub use model::model_routine;
 pub use models::models_routine;
 pub use model_select::model_select_routine;
 pub use provider_select::provider_select_routine;
+pub use profiles::profiles_routine;
+pub use profile_ops::{
+  profile_save_routine,
+  profile_delete_routine,
+  profile_use_routine,
+};
 pub use token_paths::paths_routine;
 pub use dot::dot_routine;

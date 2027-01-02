@@ -78,6 +78,7 @@ mod control;
 pub mod fanout;
 mod exit_code;
 mod isolated;
+mod profile;
 mod types;
 pub mod process;
 #[ cfg( feature = "ps_table" ) ]
@@ -85,11 +86,19 @@ pub mod ps_table;
 pub mod session_dir;
 
 pub use crate::command::{ ClaudeCommand, claude_version, DEFAULT_COMPACT_WINDOW };
-pub use crate::config_path::{ user_config_path, user_config_path_from };
+pub use crate::config_path::{
+  user_config_path, user_config_path_from,
+  user_yaml_path, user_yaml_path_from, project_yaml_path, project_yaml_path_from,
+};
 pub use crate::control::ControlSession;
 pub use crate::exit_code::signal_exit_code;
 pub use crate::fanout::{ run_bounded, FanoutOutcome, SPAWN_FAILED_EXIT_CODE };
 pub use crate::isolated::{ IsolatedModel, IsolatedRunResult, RunnerError, DEFAULT_MODEL, ISOLATED_CLAUDE_MD, REFRESH_DEFAULT_MODEL };
+pub use crate::profile::{
+  ProfileScope, scope_target_path,
+  read_profile_field, read_default_profile_name, profile_names, profile_names_in_scope,
+  write_profile_field, remove_profile_field, remove_profile, write_default_profile,
+};
 pub use crate::types::{
   AccountInfo, ActionMode, ContextUsageResult, EffortLevel, ErrorKind, ExecutionOutput,
   InitializeResult, InputFormat, LogLevel, McpPermissionOverrideMode, McpServerStatusEntry,

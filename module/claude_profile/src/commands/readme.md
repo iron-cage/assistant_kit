@@ -19,5 +19,7 @@
 | `model_select.rs` | `.model.select` retirement stub — migration error to `.model scope::subprocess`. |
 | `models.rs` | `.models` list available Claude models routine. |
 | `provider_select.rs` | `.provider.select` get/pin/reset routine — sole write path for the `provider` config key. |
+| `profiles.rs` | `.profiles` list command routine — named profiles across both YAML tiers. |
+| `profile_ops.rs` | `.profile.save/.delete/.use` command routines. |
 | `token_paths.rs` | `.paths` command routine. |
 | `dot.rs` | `.` dot-shorthand command routine. |

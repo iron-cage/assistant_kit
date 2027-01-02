@@ -678,6 +678,93 @@ fn most_recent_session_in_dir_exact_mtime_tie_keeps_read_dir_order()
 }
 
 // ============================================================================
+// session_entrypoint
+// ============================================================================
+
+/// The head of a transcript `claude -p` started, in the shape claude v2.1.283 writes it:
+/// two queue lines that record no entrypoint, then the first user turn, which records
+/// `sdk-cli` after its message.
+const PRINT_BORN_HEAD : &str = concat!(
+  r#"{"type":"queue-operation","operation":"enqueue","timestamp":"2027-01-02T20:00:00.000Z","sessionId":"s1","content":"hi"}"#, "\n",
+  r#"{"type":"queue-operation","operation":"dequeue","timestamp":"2027-01-02T20:00:00.001Z","sessionId":"s1"}"#, "\n",
+  r#"{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"hi"},"uuid":"u1","userType":"external","entrypoint":"sdk-cli","cwd":"/w","sessionId":"s1"}"#, "\n",
+);
+
+/// A later turn of the same session, taken interactively (`claude --resume <id>`).
+const INTERACTIVE_TURN : &str = r#"{"parentUuid":"u1","isSidechain":false,"type":"user","message":{"role":"user","content":"more"},"uuid":"u2","userType":"external","entrypoint":"cli","cwd":"/w","sessionId":"s1"}"#;
+
+/// Writes `content` to `name` in a fresh directory, returning the directory guard and path.
+fn transcript( name : &str, content : &str ) -> ( TempDir, PathBuf )
+{
+  let dir = TempDir::new().unwrap();
+  let path = dir.path().join( name );
+  std::fs::write( &path, content ).unwrap();
+  ( dir, path )
+}
+
+#[ test ]
+fn session_entrypoint_of_a_print_started_session_is_sdk_cli()
+{
+  let ( _dir, path ) = transcript( "s1.jsonl", PRINT_BORN_HEAD );
+  assert_eq!( continuation::session_entrypoint( &path ).as_deref(), Some( "sdk-cli" ) );
+}
+
+// Claude's interactive `-c` reads the first entrypoint, so a `-p`-born session keeps
+// `sdk-cli` however it is continued later.
+#[ test ]
+fn session_entrypoint_is_the_first_one_recorded()
+{
+  let ( _dir, path ) = transcript( "s1.jsonl", &format!( "{PRINT_BORN_HEAD}{INTERACTIVE_TURN}\n" ) );
+  assert_eq!( continuation::session_entrypoint( &path ).as_deref(), Some( "sdk-cli" ) );
+}
+
+#[ test ]
+fn session_entrypoint_of_an_interactive_start_is_cli()
+{
+  let ( _dir, path ) = transcript( "s1.jsonl", INTERACTIVE_TURN );
+  assert_eq!( continuation::session_entrypoint( &path ).as_deref(), Some( "cli" ) );
+}
+
+#[ test ]
+fn session_entrypoint_accepts_spaced_colon()
+{
+  let ( _dir, path ) = transcript( "s1.jsonl", r#"{"type": "user", "entrypoint": "cli"}"# );
+  assert_eq!( continuation::session_entrypoint( &path ).as_deref(), Some( "cli" ) );
+}
+
+// Text quoting a field inside a message is escaped in the raw line, so it never reads as one.
+#[ test ]
+fn session_entrypoint_ignores_the_field_quoted_in_message_text()
+{
+  let line = r#"{"type":"user","message":{"role":"user","content":"set \"entrypoint\":\"sdk-cli\" here"},"entrypoint":"cli"}"#;
+  let ( _dir, path ) = transcript( "s1.jsonl", line );
+  assert_eq!( continuation::session_entrypoint( &path ).as_deref(), Some( "cli" ) );
+}
+
+#[ test ]
+fn session_entrypoint_is_none_when_none_is_recorded()
+{
+  let ( _dir, path ) = transcript( "s1.jsonl", ONE_TURN_FIXTURE );
+  assert_eq!( continuation::session_entrypoint( &path ), None );
+}
+
+#[ test ]
+fn session_entrypoint_is_none_for_a_missing_file()
+{
+  let dir = TempDir::new().unwrap();
+  assert_eq!( continuation::session_entrypoint( &dir.path().join( "absent.jsonl" ) ), None );
+}
+
+#[ test ]
+fn session_entrypoint_is_none_for_a_directory()
+{
+  let dir = TempDir::new().unwrap();
+  let path = dir.path().join( "s1.jsonl" );
+  std::fs::create_dir( &path ).unwrap();
+  assert_eq!( continuation::session_entrypoint( &path ), None );
+}
+
+// ============================================================================
 // Helper
 // ============================================================================
 

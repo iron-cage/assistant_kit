@@ -16,13 +16,17 @@ use crate::commands::
   models_routine,
   model_select_routine,
   provider_select_routine,
+  profiles_routine,
+  profile_save_routine,
+  profile_delete_routine,
+  profile_use_routine,
   paths_routine,
 };
 use crate::usage::{ OPUS_MODEL_ID, SONNET_MODEL_ID, HAIKU_MODEL_ID };
 
 /// Register all `claude_profile` commands into an existing registry.
 ///
-/// Registers 14 commands (credentials status, account management including limits, relogin, renewal, inspect, model get/set/select, models discovery, provider select, paths, usage).
+/// Registers 18 commands (credentials status, account management including limits, relogin, renewal, inspect, model get/set/select, models discovery, provider select, profile list/save/delete/use, paths, usage).
 /// The `.` (dot) hidden command and `.help` are binary-specific — they are NOT
 /// included here.
 ///
@@ -251,6 +255,40 @@ pub fn register_commands( registry : &mut unilang::registry::CommandRegistry )
       fmt(),
     ],
     Box::new( provider_select_routine ) );
+  let scp = || reg_arg_opt( "scope", Kind::String ).with_description( "Profile storage tier: `user` (~/.clr/config.yaml or $CLR_CONFIG_DIR, default) or `project` (.clr.yaml in cwd)" );
+  reg_cmd( registry, ".profiles", "List named profiles (model/effort/provider) across both YAML tiers",
+    vec![
+      reg_arg_opt( "name", Kind::String ).with_description( "Filter by substring match on profile name (case-insensitive)" ),
+      reg_arg_opt( "scope", Kind::String ).with_description( "Restrict listing to one tier: `all` (default), `project`, or `user`" ),
+      fmt(),
+    ],
+    Box::new( profiles_routine ) );
+  reg_cmd( registry, ".profile.save", "Create or update a named profile's model/effort/provider fields",
+    vec![
+      reg_arg_req( "name", Kind::String ).with_description( "Profile name to create or update" ),
+      reg_arg_opt( "model",          Kind::String  ).with_description( "Set the profile's model (full model ID); mutually exclusive with reset_model::1" ),
+      reg_arg_opt( "effort",         Kind::String  ).with_description( "Set the profile's effort level (`low`/`medium`/`high`/`max`); mutually exclusive with reset_effort::1" ),
+      reg_arg_opt( "provider",       Kind::String  ).with_description( "Set the profile's provider tag (store-only; clr never reads it — see Provider Gate); mutually exclusive with reset_provider::1" ),
+      reg_arg_opt( "reset_model",    Kind::Integer ).with_description( "Remove the profile's model field (1 = reset)" ),
+      reg_arg_opt( "reset_effort",   Kind::Integer ).with_description( "Remove the profile's effort field (1 = reset)" ),
+      reg_arg_opt( "reset_provider", Kind::Integer ).with_description( "Remove the profile's provider field (1 = reset)" ),
+      scp(),
+    ],
+    Box::new( profile_save_routine ) );
+  reg_cmd( registry, ".profile.delete", "Delete a named profile from one storage tier",
+    vec![
+      reg_arg_req( "name", Kind::String ).with_description( "Profile name to delete" ),
+      scp(),
+    ],
+    Box::new( profile_delete_routine ) );
+  reg_cmd( registry, ".profile.use", "Get, set, or clear the default_profile.<mode> pointer clr resolves when --profile is absent",
+    vec![
+      reg_arg_opt( "name", Kind::String ).with_description( "Profile name to point at; must already exist in a profile tier. Omit with reset::1 to clear, or omit both to show the current pointers" ),
+      reg_arg_opt( "mode", Kind::String ).with_description( "Which mode-specific pointer to touch: `print`, `interactive`, or `both` (default)" ),
+      reg_arg_opt( "reset", Kind::Integer ).with_description( "Clear the pointer(s) for mode:: instead of setting them (1 = reset); mutually exclusive with name::" ),
+      scp(),
+    ],
+    Box::new( profile_use_routine ) );
   reg_cmd( registry, ".paths",          "Show all resolved ~/.claude/ canonical file paths",
     vec![
       fmt(),
