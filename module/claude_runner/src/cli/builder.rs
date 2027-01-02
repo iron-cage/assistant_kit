@@ -277,7 +277,8 @@ fn session_file_path( storage : &std::path::Path, id : &str ) -> Option< std::pa
     } )
 }
 
-/// Blocking pre-spawn workspace-membership guard (BUG-320 follow-up, TSK-562).
+/// Blocking pre-spawn workspace-membership guard (BUG-320 follow-up, TSK-562;
+/// descendant exemption added by BUG-673).
 ///
 /// `claude_storage_core::encode_path`'s own doc calls it a *lossy* encoding: `_`,
 /// `.`, `-`, and `/` all collapse to `-`, so two distinct real directories (e.g.
@@ -286,7 +287,8 @@ fn session_file_path( storage : &std::path::Path, id : &str ) -> Option< std::pa
 /// name — they never confirm the session they find actually belongs to the
 /// directory asking for it. This reads the matched session's own first-recorded
 /// `cwd` (written by `claude` itself into the transcript, independent of the
-/// bucket path) and compares it against `target_dir` — the directory this
+/// bucket path, and pinned there for the session's lifetime — `Session::stats()`
+/// is first-entry-wins) and compares it against `target_dir` — the directory this
 /// invocation is about to hand `claude` as its real CWD. A confirmed divergence
 /// blocks with `exit(1)`, naming both directories; `--allow-workspace-mismatch`
 /// (checked by the caller before this is even called) is the explicit override.
@@ -296,6 +298,22 @@ fn session_file_path( storage : &std::path::Path, id : &str ) -> Option< std::pa
 /// confirmed divergence is required to block; inability to verify one is not
 /// evidence that one exists, and this guard must add zero friction to the
 /// overwhelmingly common same-directory case (TSK-562 AF2).
+///
+/// Also fails open when `target_dir` is a real filesystem descendant of the
+/// recorded directory (`target_canon.starts_with(recorded_canon)`, which is
+/// also true for the equal case — a path always starts with itself). BUG-673:
+/// a long-running session routinely outlives its own starting directory being
+/// split into subdirectories (e.g. `swarm` reorganized into `swarm/agent1`,
+/// `swarm/agent2`); every later turn is genuinely invoked from the new
+/// subdirectory, but the recorded `cwd` never updates, so the unqualified
+/// equality check refused every subsequent resume forever. A *genuine* encoding
+/// collision is between two directories unrelated in the real filesystem tree —
+/// that relationship essentially never coincides with one being a literal
+/// ancestor of the other, so this exemption does not weaken the guard's actual
+/// protection. Deliberately one-directional: the reverse (`target_dir` is an
+/// ancestor of `recorded`, e.g. resuming from `swarm` itself) still blocks,
+/// since a shallower directory does not uniquely identify which of several
+/// deeper sessions was meant.
 fn check_workspace_membership( storage : &std::path::Path, id : &SessionId, target_dir : &std::path::Path )
 {
   let Some( session_file ) = session_file_path( storage, id.as_str() ) else { return };
@@ -305,7 +323,7 @@ fn check_workspace_membership( storage : &std::path::Path, id : &SessionId, targ
   let recorded_path = std::path::PathBuf::from( &recorded );
   let recorded_canon = recorded_path.canonicalize().unwrap_or_else( | _ | recorded_path.clone() );
   let target_canon = target_dir.canonicalize().unwrap_or_else( | _ | target_dir.to_path_buf() );
-  if recorded_canon == target_canon
+  if target_canon.starts_with( &recorded_canon )
   {
     return;
   }

@@ -25,6 +25,8 @@
 //! | `wsg01_collision_blocked_by_guard` | M2 — guard active, divergence blocked, exit 1, message names both directories |
 //! | `wsg02_matching_directory_zero_friction` | M3 — no divergence, guard adds no friction (no guard text in stderr) |
 //! | `wsg03_override_flag_bypasses_guard` | `--allow-workspace-mismatch` proceeds past a real divergence |
+//! | `wsg04_descendant_directory_zero_friction` | BUG-673 — recorded dir's own subdirectory resumes with no friction, no flag needed |
+//! | `wsg05_ancestor_directory_still_blocked` | BUG-673 — the reverse direction (a shallower ancestor) still blocks; the exemption is one-directional |
 
 mod cli_binary_test_helpers;
 use cli_binary_test_helpers::{ fake_claude_binary_dir, run_cli_with_env };
@@ -121,4 +123,61 @@ fn wsg03_override_flag_bypasses_guard()
   );
   let stderr = String::from_utf8_lossy( &out.stderr );
   assert!( !stderr.contains( "workspace-membership guard" ), "stderr: {stderr}" );
+}
+
+/// BUG-673: a session recorded as created in a parent directory (e.g. `swarm`,
+/// before it was split into `agent1`/`agent2`/`agent3`) must resume with zero
+/// friction from a real subdirectory of that recorded directory (`swarm/agent1`)
+/// — the session's own storage bucket is keyed to the subdirectory (where every
+/// later turn actually ran), but its first-recorded `cwd` never updates, so the
+/// pre-fix equality check refused this forever with no way to clear it short of
+/// passing `--allow-workspace-mismatch` on every single future invocation.
+#[ test ]
+fn wsg04_descendant_directory_zero_friction()
+{
+  let home = tempfile::TempDir::new().expect( "creating isolated HOME" );
+  let recorded_dir = home.path().join( "ws" ).join( "swarm" );
+  let target_dir = recorded_dir.join( "agent1" );
+  std::fs::create_dir_all( &target_dir ).expect( "creating swarm/agent1" );
+  let encoded_target = claude_storage_core::encode_path( &target_dir ).expect( "encoding swarm/agent1" );
+  let bucket = home.path().join( ".claude" ).join( "projects" ).join( &encoded_target );
+  write_session_fixture( &bucket, &recorded_dir );
+  let ( _fake_dir, path_val ) = fake_claude_binary_dir();
+  let out = run_cli_with_env(
+    &[ "--retry-on-transient", "0", "--retry-on-unknown", "0", "--dir", target_dir.to_str().unwrap(), "hello" ],
+    &[
+      ( "HOME", home.path().to_str().unwrap() ),
+      ( "PATH", path_val.as_str() ),
+    ],
+  );
+  let stderr = String::from_utf8_lossy( &out.stderr );
+  assert!( !stderr.contains( "workspace-membership guard" ), "stderr: {stderr}" );
+}
+
+/// BUG-673's exemption is deliberately one-directional: resuming from a
+/// shallower ancestor directory than the one recorded must still block. A
+/// shallower directory does not uniquely identify which of several deeper
+/// sessions (`agent1`'s vs `agent2`'s) was actually meant, so relaxing this
+/// direction too would reintroduce a real ambiguity, not just a false positive.
+#[ test ]
+fn wsg05_ancestor_directory_still_blocked()
+{
+  let home = tempfile::TempDir::new().expect( "creating isolated HOME" );
+  let target_dir = home.path().join( "ws" ).join( "swarm" );
+  let recorded_dir = target_dir.join( "agent1" );
+  std::fs::create_dir_all( &recorded_dir ).expect( "creating swarm/agent1" );
+  let encoded_target = claude_storage_core::encode_path( &target_dir ).expect( "encoding swarm" );
+  let bucket = home.path().join( ".claude" ).join( "projects" ).join( &encoded_target );
+  write_session_fixture( &bucket, &recorded_dir );
+  let ( _fake_dir, path_val ) = fake_claude_binary_dir();
+  let out = run_cli_with_env(
+    &[ "--dir", target_dir.to_str().unwrap(), "hello" ],
+    &[
+      ( "HOME", home.path().to_str().unwrap() ),
+      ( "PATH", path_val.as_str() ),
+    ],
+  );
+  assert!( !out.status.success(), "resuming from a shallower ancestor directory must still block" );
+  let stderr = String::from_utf8_lossy( &out.stderr );
+  assert!( stderr.contains( "workspace-membership guard" ), "stderr: {stderr}" );
 }
