@@ -299,8 +299,8 @@ fn resume_by_id( storage : &std::path::Path, id : &SessionId, target_dir : &std:
 {
   let print_started = session_file_path( storage, id.as_str() )
     .and_then( | file | claude_storage_core::session_entrypoint( &file ) )
-    .is_some_and( | entrypoint | SDK_ENTRYPOINTS.contains( &entrypoint.as_str() ) || true /* SCAFFOLD_675_B */ );
-  print_started && !( print_run_in( target_dir ) && false /* SCAFFOLD_675_A */ )
+    .is_some_and( | entrypoint | SDK_ENTRYPOINTS.contains( &entrypoint.as_str() ) );
+  print_started && !print_run_in( target_dir )
 }
 
 /// Whether a print-mode `claude` (`-p`/`--print`) is running with `dir` as its working
@@ -782,7 +782,7 @@ pub( crate ) fn build_claude_command( cli : &CliArgs )
     //   transplant lands the file in the target's storage just before spawn, untested.
     // Root cause: -c was injected for every continuation, whichever mode claude would run in.
     // Pitfall: print mode must keep -c — claude's SDK-side -c does continue -p sessions.
-    if ( ( is_tty && !use_print ) || true /* SCAFFOLD_675_C */ ) && transplant.is_none() && resume_by_id( &session_from_dir, id, &target_dir )
+    if is_tty && !use_print && transplant.is_none() && resume_by_id( &session_from_dir, id, &target_dir )
     {
       builder = builder.with_arg( "--resume" ).with_arg( id.as_str() );
     }
