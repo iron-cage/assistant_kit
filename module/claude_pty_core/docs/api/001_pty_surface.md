@@ -51,6 +51,7 @@ A consuming builder — every method takes and returns `self`.
 | Signature | Contract |
 |-----------|----------|
 | `PtySession::spawn( &SessionConfig ) -> Result< PtySession >` | Allocates, sizes, scrubs, and starts the child as session leader with the PTY as controlling terminal. Fails `Os` on allocation, `Spawn` on process start. |
+| `PtySession::spawn_command( Command, WinSize ) -> Result< PtySession >` | Same as `spawn`, but for a caller-built command whose environment is kept **verbatim** — no scrub, no `TERM`. Its stdio is replaced by the slave. Queue capacity is `DEFAULT_QUEUE_CAPACITY`. Fails like `spawn`. |
 | `.write( &self, bytes : &[ u8 ] ) -> Result< () >` | Queues bytes for the child's stdin. Never blocks. Fails `WriterFull` or `WriterGone`. |
 | `.resize( &self, size : WinSize ) -> Result< () >` | Delegates to `Pty::resize`. Fails `SessionClosed` after `shutdown`. |
 | `.take_reader( &mut self ) -> Option< File >` | Yields the master read half **once**; a second call returns `None`. |
@@ -62,6 +63,16 @@ A consuming builder — every method takes and returns `self`.
 **Caller obligation:** the reader returned by `take_reader` must be drained, or the child eventually blocks writing output. The library does not read on the caller's behalf, because who consumes the output is the consumer's decision.
 
 **Caller obligation:** a reader taken with `take_reader` is a master descriptor the session no longer owns. `shutdown` cannot close it, so the child's stdin stays open and `shutdown` blocks until the caller drops it.
+
+### Caller's Own Terminal
+
+| Signature | Contract |
+|-----------|----------|
+| `real_terminal_size( fd : RawFd ) -> Result< WinSize >` | `TIOCGWINSZ` on `fd`. Fails `Os { op : "ioctl(TIOCGWINSZ)" }` when `fd` is not a terminal. |
+| `RawModeGuard::enter( fd : RawFd ) -> Result< RawModeGuard >` | Saves `fd`'s attributes, then applies `cfmakeraw`. Fails `Os { op : "tcgetattr" }` or `Os { op : "tcsetattr" }`; no guard exists unless the save succeeded. |
+| `Drop for RawModeGuard` | Reinstalls the saved attributes. Best-effort — a failure here is ignored, never a panic. |
+
+**Caller obligation:** while a guard is alive, output post-processing is off — a line the caller prints itself must end in `\r\n`, or the guard must be dropped first.
 
 ### `WriterHandle`
 
@@ -99,6 +110,8 @@ The workspace sets `missing_docs = "warn"` and this crate additionally sets `#![
 | doc | [feature/001_pty_allocation.md](../feature/001_pty_allocation.md) | Behavior behind `Pty` |
 | doc | [feature/002_session_spawn.md](../feature/002_session_spawn.md) | Behavior behind `PtySession` |
 | doc | [feature/003_writer_thread.md](../feature/003_writer_thread.md) | Behavior behind `WriterHandle` |
+| doc | [feature/004_real_terminal.md](../feature/004_real_terminal.md) | Behavior behind `RawModeGuard` and `real_terminal_size` |
 | test | `tests/pty_test.rs` | Allocation and resize |
 | test | `tests/session_test.rs` | Spawn, write, read, shutdown |
+| test | `tests/real_terminal_test.rs` | Size query and raw-mode guard |
 | test | `tests/writer_test.rs` | Queue capacity and shutdown ordering |

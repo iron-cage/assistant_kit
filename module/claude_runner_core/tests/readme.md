@@ -47,6 +47,7 @@ This directory contains all functional tests for the `claude_runner_core` crate,
 | `stdin_file_test.rs` | Test stdin content materialization to temp file (`with_stdin_content`) |
 | `ps_table_test.rs` | Test `render_ps_table()` text/JSON formatting (T01–T07) |
 | `control_stderr_drain_test.rs` | Regression: stderr-flooding subprocess must not deadlock control session |
+| `spawn_pty_test.rs` | Test `spawn_pty()` terminal streams, environment, arguments, errors (BUG-674) |
 | `fake_claude_bin/` | Shared fake-`claude`-script helper for subprocess tests (not a test binary) |
 | `control_session_common/` | Shared real-`claude`-spawn helper for control-session tests (not a test binary) |
 | `control_session_lifecycle_test.rs` | Test P0-1 fixture integrity + interrupt/timeout/crash/stopTask/backgroundTasks (task 415; manual track — excluded from default sweep, TSK-419) |
@@ -57,13 +58,13 @@ This directory contains all functional tests for the `claude_runner_core` crate,
 | `docs/` | Test surface spec files (feature behavioral requirement cases) |
 | `fixtures/sdk_control_capture/` | Real captured Agent SDK wire evidence for the 25 `Query` control methods (task 415 Phase 0) |
 
-## Organization (45 test files)
+## Organization (47 test files)
 
 Tests organized by functional domain and architectural principles (see Responsibility Table above).
 
 ### Scope
 
-This test suite covers the claude_runner_core crate's builder pattern API for Claude Code command construction and comprehensive verification framework (45 test files):
+This test suite covers the claude_runner_core crate's builder pattern API for Claude Code command construction and comprehensive verification framework (47 test files):
 
 **In Scope:**
 - Builder pattern API (4 test files):

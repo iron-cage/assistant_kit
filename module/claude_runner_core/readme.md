@@ -52,7 +52,7 @@ fan-out primitive for running many child commands at once.
 - **Token Limit Fix**: Explicit 128K token default (prevents "exceeded maximum" errors)
 - **Single Execution Point**: Consolidates duplicate Command::new("claude") calls
 - **Type Safety**: Builder pattern enforces correct configuration
-- **Lean Dependencies**: claude_core + tempfile, plus optional error_tools/serde/serde_json/data_fmt behind features
+- **Lean Dependencies**: claude_core + tempfile, plus optional error_tools/serde/serde_json/data_fmt/claude_pty_core behind features
 - **Bounded Fan-Out**: `run_bounded()` runs many child commands with a fixed ceiling on how many are
   alive at once and returns one outcome per command in input order — a failing or unspawnable child
   never cancels its siblings. See [docs/feature/007_bounded_fanout.md](docs/feature/007_bounded_fanout.md).
@@ -157,6 +157,7 @@ let result = ClaudeCommand::new()
 - **error_tools** *(optional, feature `enabled`)*: Workspace-standard error handling
 - **serde / serde_json** *(optional, feature `enabled`)*: Control-protocol and JSON output support
 - **data_fmt** *(optional, feature `ps_table`)*: Process-table rendering
+- **claude_pty_core** *(optional, feature `pty`)*: Pseudo-terminal for `spawn_pty()` relays
 
 Verify: `sed -n '/\[dependencies\]/,/\[dev-dependencies\]/p' Cargo.toml`
 

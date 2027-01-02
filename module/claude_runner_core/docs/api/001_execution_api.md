@@ -50,6 +50,16 @@ Spawns the Claude Code process with the terminal attached (TTY mode). Claude Cod
 
 When `with_dry_run(true)` is set, `execute_interactive()` returns an exit status of 0 without spawning any process.
 
+#### `spawn_pty( size : claude_pty_core::WinSize ) -> std::io::Result<claude_pty_core::PtySession>`
+
+Feature `pty`. Spawns the Claude Code process on a fresh pseudo-terminal of `size` and returns the live session; the caller relays between it and the operator's real terminal. The child's stdin, stdout, and stderr are all the pty slave, so it sees a terminal on every stream, while the caller reads every byte it prints from the master. The command is `build_command()`'s, attached verbatim — same arguments, same inherited environment and removals, no pty-side scrub.
+
+A stdin redirect cannot apply (the pty is stdin): check `has_stdin_redirect()` first and use `spawn_tty()` when it is set. Spawn failures return the underlying `io::Error` unwrapped, so `kind() == NotFound` still identifies a missing binary; pty allocation failures are wrapped. Added for BUG-674 — interactive claude prints its resume rejection to stdout, which only a pty can intercept without changing what claude sees.
+
+#### `has_stdin_redirect() -> bool`
+
+`true` when `with_stdin_file()` or `with_stdin_content()` (even empty) is set — the case in which `spawn_pty()` does not apply.
+
 #### `claude_version() -> Option<String>`
 
 Runs `claude --version` and returns the trimmed stdout string. Returns `None` if the binary is not found in PATH or produces no output. This is the canonical way to query the installed Claude Code version — other crates must not spawn `claude` directly for version checks.

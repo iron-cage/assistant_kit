@@ -19,7 +19,7 @@
 //! this crate does not attempt to abstract them.
 #![ allow( unsafe_code ) ]
 
-use core::ffi::{ c_char, c_int, c_ulong, c_ushort };
+use core::ffi::{ c_char, c_int, c_uchar, c_uint, c_ulong, c_ushort };
 use std::os::unix::io::{ FromRawFd, OwnedFd, RawFd };
 use std::process::Command;
 
@@ -48,6 +48,12 @@ const O_NOCTTY : c_int = 0o400;
 const O_CLOEXEC : c_int = 0o2_000_000;
 /// `TIOCSWINSZ` — set the terminal window size (Linux).
 const TIOCSWINSZ : c_ulong = 0x5414;
+/// `TIOCGWINSZ` — get the terminal window size (Linux).
+const TIOCGWINSZ : c_ulong = 0x5413;
+/// Number of control-character slots in glibc's `struct termios` (Linux).
+const NCCS : usize = 32;
+/// `TCSANOW` — apply a `tcsetattr` change immediately, per `<termios.h>`.
+const TCSANOW : c_int = 0;
 /// `TIOCSCTTY` — claim this terminal as the controlling terminal (Linux).
 const TIOCSCTTY : c_ulong = 0x540E;
 /// `TIOCSCTTY`'s only argument: whether to steal the terminal from its current
@@ -66,6 +72,9 @@ extern "C"
   fn ptsname_r( fd : c_int, buf : *mut c_char, buflen : usize ) -> c_int;
   fn ioctl( fd : c_int, request : c_ulong, ... ) -> c_int;
   fn setsid() -> c_int;
+  fn tcgetattr( fd : c_int, termios_p : *mut TermiosRaw ) -> c_int;
+  fn tcsetattr( fd : c_int, optional_actions : c_int, termios_p : *const TermiosRaw ) -> c_int;
+  fn cfmakeraw( termios_p : *mut TermiosRaw );
 }
 
 // ─────────────────────────────── raw structs ───────────────────────────────
@@ -86,6 +95,31 @@ struct WinSizeRaw
   ws_xpixel : c_ushort,
   ws_ypixel : c_ushort,
 }
+
+/// Kernel/glibc `struct termios` (Linux, all architectures using glibc's
+/// generic layout), as consumed by `tcgetattr`/`tcsetattr`/`cfmakeraw`.
+///
+/// Field names and order mirror `<bits/termios.h>` verbatim, for the same
+/// auditability reason [`WinSizeRaw`] does.
+#[ repr( C ) ]
+#[ derive( Debug, Clone, Copy ) ]
+#[ allow( clippy::struct_field_names ) ]
+pub( crate ) struct TermiosRaw
+{
+  c_iflag : c_uint,
+  c_oflag : c_uint,
+  c_cflag : c_uint,
+  c_lflag : c_uint,
+  c_line : c_uchar,
+  c_cc : [ c_uchar; NCCS ],
+  c_ispeed : c_uint,
+  c_ospeed : c_uint,
+}
+
+/// Opaque, previously-captured terminal attributes — the only way to obtain one
+/// is [`enter_raw_mode`], and the only use for one is [`restore_termios`].
+#[ derive( Debug, Clone, Copy ) ]
+pub struct SavedTermios( TermiosRaw );
 
 // ──────────────────────────────── operations ───────────────────────────────
 
@@ -169,6 +203,93 @@ pub fn set_win_size( fd : RawFd, rows : u16, cols : u16 ) -> Result< () >
   if rc != 0
   {
     return Err( Error::last_os( "ioctl(TIOCSWINSZ)" ) );
+  }
+  Ok( () )
+}
+
+/// Query the current window size of the terminal behind `fd`.
+///
+/// The read-side counterpart of [`set_win_size`] — used to capture the real
+/// terminal's own size before forwarding it to a child's pty, and again on
+/// every `SIGWINCH` to keep the two in sync.
+///
+/// # Errors
+///
+/// Returns [`Error::Os`] if the `TIOCGWINSZ` request fails — typically because
+/// `fd` is not a terminal at all.
+#[ inline ]
+pub fn get_win_size( fd : RawFd ) -> Result< ( u16, u16 ) >
+{
+  let mut size = WinSizeRaw { ws_row : 0, ws_col : 0, ws_xpixel : 0, ws_ypixel : 0 };
+  // SAFETY: TIOCGWINSZ writes exactly one `struct winsize` through the pointer.
+  // `size` is a live, correctly-typed `#[repr(C)]` local that outlives the call.
+  let rc = unsafe { ioctl( fd, TIOCGWINSZ, core::ptr::addr_of_mut!( size ) ) };
+  if rc != 0
+  {
+    return Err( Error::last_os( "ioctl(TIOCGWINSZ)" ) );
+  }
+  Ok( ( size.ws_row, size.ws_col ) )
+}
+
+/// Put the terminal behind `fd` into raw mode, returning the attributes it had
+/// before — the only way to undo this later is [`restore_termios`] with the
+/// value returned here.
+///
+/// Raw mode (`cfmakeraw`) disables canonical line buffering, local echo, and
+/// most input/output translation, so every byte the operator types or the
+/// kernel delivers passes through untouched. Required once a caller takes over
+/// relaying a child's pty output byte-for-byte: the operator's own terminal
+/// driver must stop editing/echoing input itself, since the child's pty slave
+/// already does its own line discipline on the far end.
+///
+/// # Errors
+///
+/// Returns [`Error::Os`] if `tcgetattr`/`tcsetattr` fails — typically because
+/// `fd` is not a terminal at all.
+#[ inline ]
+pub fn enter_raw_mode( fd : RawFd ) -> Result< SavedTermios >
+{
+  let mut original = core::mem::MaybeUninit::< TermiosRaw >::uninit();
+  // SAFETY: tcgetattr, on success, fully initializes the `TermiosRaw` behind a
+  // valid, uniquely-borrowed pointer of the correct size; the call's own return
+  // code is checked before the value is ever treated as initialized.
+  let rc = unsafe { tcgetattr( fd, original.as_mut_ptr() ) };
+  if rc != 0
+  {
+    return Err( Error::last_os( "tcgetattr" ) );
+  }
+  // SAFETY: tcgetattr returned success immediately above, which is glibc's own
+  // contract for having fully written every field.
+  let original = unsafe { original.assume_init() };
+  let mut raw = original;
+  // SAFETY: cfmakeraw only mutates the struct behind a valid, live, uniquely
+  // borrowed pointer; it has no failure mode to report.
+  unsafe { cfmakeraw( core::ptr::addr_of_mut!( raw ) ); }
+  // SAFETY: `raw` is a fully-initialized, live local that outlives the call;
+  // tcsetattr reads it exactly once and does not retain the pointer.
+  let rc = unsafe { tcsetattr( fd, TCSANOW, core::ptr::addr_of!( raw ) ) };
+  if rc != 0
+  {
+    return Err( Error::last_os( "tcsetattr" ) );
+  }
+  Ok( SavedTermios( original ) )
+}
+
+/// Restore `fd`'s terminal to the attributes captured by [`enter_raw_mode`].
+///
+/// # Errors
+///
+/// Returns [`Error::Os`] if `tcsetattr` fails.
+#[ inline ]
+pub fn restore_termios( fd : RawFd, saved : SavedTermios ) -> Result< () >
+{
+  // SAFETY: `saved.0` is a live local holding a previously-valid `TermiosRaw`
+  // (the only way to construct one is a prior successful `tcgetattr`);
+  // tcsetattr reads it exactly once and does not retain the pointer.
+  let rc = unsafe { tcsetattr( fd, TCSANOW, core::ptr::addr_of!( saved.0 ) ) };
+  if rc != 0
+  {
+    return Err( Error::last_os( "tcsetattr" ) );
   }
   Ok( () )
 }

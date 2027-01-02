@@ -24,6 +24,7 @@ claude_runner_core's actual dependencies (`Cargo.toml`):
 - `serde` / `serde_json` (crates.io, optional, feature-gated under `enabled`) — structured JSON handling for the control protocol / session data.
 - `claude_storage_core` (workspace crate, optional, feature-gated under `ps_table` only) — session-table data for `render_active_sessions_table`.
 - `data_fmt` (crates.io, optional, feature-gated under `ps_table` only) — table-rendering helpers for process listings, deliberately kept out of `enabled` so plain consumers never pull it in (see `Cargo.toml`'s own comment on this line).
+- `claude_pty_core` (workspace crate, optional, feature-gated under `pty` only) — backs `spawn_pty()`, claude on a fresh pty for a caller relaying to the operator's real terminal (BUG-674); kept out of `enabled` for the same reason as `data_fmt`.
 
 No dependency beyond this list may be added without updating this invariant. Any new optional dependency must be feature-gated (never unconditionally pulled into `default`/`enabled` unless genuinely needed by every consumer).
 

@@ -56,6 +56,10 @@ Sets `stdin_content = Some(content)` — raw bytes to pipe to the subprocess's s
 - The caller is responsible for ensuring the file exists and is readable before calling a spawn method (`stdin_file`) — no such contract applies to `stdin_content`, which is caller-supplied bytes with no filesystem existence to validate.
 - Relative paths are resolved against the process working directory at spawn time (affected by `with_working_directory()`).
 
+**Redirect query — `has_stdin_redirect()`:**
+
+Returns `true` when either field is set, empty content included. `spawn_pty()` (feature `pty`, BUG-674) is the one spawn method that cannot honor a redirect — there the pseudo-terminal *is* the child's stdin — so a caller choosing between a pty relay and `spawn_tty()` branches on this query rather than re-deriving the answer from its own inputs.
+
 ### Cross-References
 
 | Type | File | Responsibility |

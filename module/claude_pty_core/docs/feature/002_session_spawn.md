@@ -3,7 +3,7 @@
 ### Scope
 
 - **Purpose**: Start a child process on the slave side of a PTY, as the leader of its own session, with the terminal as its controlling terminal — the state an interactive program checks for before it will run.
-- **In Scope**: `SessionConfig` (program, args, env, cwd, window size, queue capacity), `PtySession::spawn`, `PtySession::pid`, `PtySession::take_reader`, `PtySession::try_wait`, `PtySession::shutdown`, environment scrubbing.
+- **In Scope**: `SessionConfig` (program, args, env, cwd, window size, queue capacity), `PtySession::spawn`, `PtySession::spawn_command`, `PtySession::pid`, `PtySession::take_reader`, `PtySession::try_wait`, `PtySession::shutdown`, environment scrubbing.
 - **Out of Scope**: Allocating the PTY itself (→ [001_pty_allocation.md](001_pty_allocation.md)), write queueing (→ [003_writer_thread.md](003_writer_thread.md)), deciding when the child has finished a turn (→ `claude_session_core`).
 
 ### Behavior
@@ -29,6 +29,14 @@ The child inherits the parent's environment minus:
 
 Caller-supplied `SessionConfig::env` entries are applied *after* scrubbing, so a caller can deliberately reinstate a scrubbed variable.
 
+### Caller-Built Command
+
+`PtySession::spawn_command( cmd, win_size )` attaches an already-built `std::process::Command` instead of assembling one from a `SessionConfig`. Allocation, the three slave descriptors, the controlling terminal, and the writer are identical — both entry points share one attach path — but the command's environment is used **verbatim**: no scrub, no `TERM` replacement.
+
+That is deliberate, not an omission. The scrub exists to contain a child that must not act on the operator's own terminal. A relay fronting the operator's terminal (→ [004_real_terminal.md](004_real_terminal.md)) inverts the situation: the child *is* the operator's foreground program, every byte it prints is forwarded to the operator's real terminal, and the `TERM`/`COLORTERM`/`TERM_PROGRAM` the scrub would remove describe exactly that terminal. A caller that already owns a complete environment policy — what to inherit, what to strip, what to set — passes its command through untouched, and this crate does not second-guess it.
+
+Stdio is the exception: whatever `cmd` had for stdin, stdout, and stderr is replaced by the slave, because a child not on the slave is not on the pty at all. The writer queue gets `DEFAULT_QUEUE_CAPACITY`.
+
 ### Lifecycle
 
 - `pid()` — the child's process id, for correlating against an external registry
@@ -49,5 +57,6 @@ Shutdown is a descriptor problem, not a signal problem. The session hands out th
 | source | `src/ffi.rs` | `attach_controlling_terminal` |
 | doc | [001_pty_allocation.md](001_pty_allocation.md) | The pair this spawns onto |
 | doc | [api/001_pty_surface.md](../api/001_pty_surface.md) | Full signature contract |
+| doc | [004_real_terminal.md](004_real_terminal.md) | The caller's end of a relay built on `spawn_command` |
 | test | `tests/session_test.rs` | Spawns a real child and reads its output back |
 | test | `tests/env_scrub_test.rs` | Scrub-list membership and `TERM` replacement |

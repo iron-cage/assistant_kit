@@ -437,3 +437,22 @@ fn t21_stdin_content_dry_run_skips_materialization()
     "dry-run must return Ok even with stdin_content set (no tempfile materialization attempted)"
   );
 }
+
+// T22 / FT-16: has_stdin_redirect() reports both redirect kinds, and nothing by default
+//
+// Empty content still counts: every spawn method materializes it into an empty stdin file, so
+// the child's stdin is not a terminal either way — which is what callers choosing a pty relay
+// over spawn_tty() branch on (BUG-674).
+#[ test ]
+fn t22_has_stdin_redirect_reports_both_kinds()
+{
+  assert!( !ClaudeCommand::new().has_stdin_redirect(), "a fresh builder reports a redirect" );
+  assert!(
+    ClaudeCommand::new().with_stdin_file( std::path::PathBuf::from( "/tmp/in.txt" ) ).has_stdin_redirect(),
+    "a stdin file is not reported as a redirect",
+  );
+  assert!(
+    ClaudeCommand::new().with_stdin_content( Vec::new() ).has_stdin_redirect(),
+    "empty stdin content is not reported as a redirect",
+  );
+}

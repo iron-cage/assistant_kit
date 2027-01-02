@@ -946,6 +946,11 @@ impl ClaudeCommand {
   /// for the rejection marker, enabling the same one-shot retry-without-`-c` fallback BUG-428
   /// already established for print mode.
   ///
+  /// On a real terminal this is not enough: interactive claude prints that rejection to
+  /// stdout, so there `spawn_pty()` (feature `pty`) replaces this method (BUG-674). It
+  /// remains the spawn for an interactive run whose stdin or stdout is not a terminal, or
+  /// whose stdin is redirected — cases a pty relay cannot front.
+  ///
   /// # Errors
   ///
   /// Returns `io::Error` on spawn failure. Check `e.kind() == ErrorKind::NotFound` to
@@ -968,6 +973,47 @@ impl ClaudeCommand {
     // to tee — see this method's own doc comment.
     cmd.stderr( Stdio::piped() );
     cmd.spawn()
+  }
+
+  /// Spawn the Claude Code process on a fresh pseudo-terminal of `size`, for a caller that
+  /// relays bytes between it and the operator's real terminal.
+  ///
+  /// The child's stdin, stdout, and stderr are all the pty slave, so it sees a genuine
+  /// terminal on every stream — as under [`spawn_tty`](Self::spawn_tty) — while the caller,
+  /// holding the master, sees every byte it prints on any of them. The command is
+  /// [`build_command`](Self::build_command)'s, attached verbatim
+  /// ([`claude_pty_core::PtySession::spawn_command`]): the same arguments, the same inherited
+  /// environment with the same removals, and no pty-side scrub on top.
+  ///
+  /// A stdin redirect does not apply — the pty is stdin. Check
+  /// [`has_stdin_redirect`](Self::has_stdin_redirect) first and use
+  /// [`spawn_tty`](Self::spawn_tty) when it is set.
+  ///
+  /// Fix(BUG-674): interactive claude prints its resume rejection ("No conversation found to
+  /// continue") to stdout, which [`spawn_tty_stderr_piped`](Self::spawn_tty_stderr_piped)
+  /// leaves inherited, so the BUG-648 fallback built on it never fired on a real terminal.
+  /// Root cause: on stdio alone, seeing stdout means piping it, and a piped stdout is a
+  /// non-terminal stdout to claude, which changes how it runs; a pty is the only intercept
+  /// point that still looks like a terminal to the child.
+  /// Pitfall: the environment must stay `build_command()`'s — `PtySession::spawn` would scrub
+  /// every `CLAUDE_*` variable (silently dropping the operator's `CLAUDE_CONFIG_DIR`, and with
+  /// it their account) and force `TERM`, though the relay's output lands on the operator's
+  /// own terminal.
+  ///
+  /// # Errors
+  ///
+  /// Returns the underlying `io::Error` unwrapped when `claude` cannot be started — so
+  /// `kind() == ErrorKind::NotFound` still identifies a missing binary — or a wrapped
+  /// [`claude_pty_core::Error`] when the pty itself cannot be allocated.
+  #[ cfg( feature = "pty" ) ]
+  #[ inline ]
+  pub fn spawn_pty( &self, size : claude_pty_core::WinSize ) -> std::io::Result< claude_pty_core::PtySession >
+  {
+    claude_pty_core::PtySession::spawn_command( self.build_command(), size ).map_err( | e | match e
+    {
+      claude_pty_core::Error::Spawn( source ) => source,
+      other => io::Error::other( other ),
+    } )
   }
 
   /// Spawn the Claude Code process with a live, held-open bidirectional control channel.

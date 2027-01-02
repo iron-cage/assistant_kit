@@ -181,3 +181,12 @@ Behavioral requirement cases for the `stdin_file` and `stdin_content` fields on 
 - **When:** `execute()` is called
 - **Then:** Returns `Ok` (dry-run returns describe output before any tempfile is created) — no `tempfile::tempfile()` call occurs
 - **Source:** [feature/005_stdin_file.md](../../../docs/feature/005_stdin_file.md) — Dry-run interaction section
+
+---
+
+### FT-16: has_stdin_redirect() reports either redirect kind
+
+- **Given:** a fresh `ClaudeCommand::new()`, one with `with_stdin_file(path)`, and one with `with_stdin_content(Vec::new())`
+- **When:** `has_stdin_redirect()` is called on each
+- **Then:** `false` for the fresh builder; `true` for both redirects — empty content included, since every spawn method still materializes it into an (empty) stdin file
+- **Source:** [feature/005_stdin_file.md](../../../docs/feature/005_stdin_file.md) — Redirect query section
