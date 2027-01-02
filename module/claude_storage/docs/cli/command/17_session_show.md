@@ -1,5 +1,7 @@
 # Command :: 17. `.session.show`
 
+<!-- BUG-652 — the header's entry count and `index::`'s range count different units (unit undecided) -->
+
 ### Scope
 
 - **Purpose**: Specify the `.session.show` CLI command.

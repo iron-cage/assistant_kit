@@ -1,5 +1,8 @@
 # `claude_storage` CLI Documentation
 
+<!-- BUG-650 — output conventions: transcript text is neutralised before it is printed -->
+<!-- BUG-651 — the fixed render width is 76 display columns, not 76 characters -->
+
 ### Scope
 
 - **Purpose**: Document the clg command-line interface for Claude Code conversation storage exploration.

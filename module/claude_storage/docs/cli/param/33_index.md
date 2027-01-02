@@ -1,5 +1,7 @@
 # Parameter :: 33. `index::`
 
+<!-- BUG-652 — `.session.show`'s `index::` counts records while its header counts messages (unit undecided) -->
+
 ### Scope
 
 - **Purpose**: Specify the `index::` CLI parameter.

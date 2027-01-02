@@ -1,5 +1,7 @@
 # Command :: 12. `.session.tail`
 
+<!-- BUG-649 — the fold hint names the `.session.tail` call that prints its turn whole; `session_id::` added -->
+
 ### Scope
 
 - **Purpose**: Specify the `.session.tail` CLI command.

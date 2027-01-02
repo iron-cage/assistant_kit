@@ -1,5 +1,7 @@
 # Parameter :: 42. `full::`
 
+<!-- BUG-649 — the fold hint this parameter answers now names `.session.tail … full::1` -->
+
 ### Scope
 
 - **Purpose**: Specify the `full::` CLI parameter.

@@ -1,5 +1,7 @@
 # Command :: `.session.tail`
 
+<!-- BUG-649 — INT-17 and INT-44..INT-46 specify the fold hint that names its own call -->
+
 Integration tests for the `.session.tail` command, in two families.
 
 **Resolution** (INT-1..INT-11) verifies zero-parameter defaults, window size control, topic resolution, the most-recently-modified-session fallback, and not-found handling. Its fixtures are built from entry counts; record shape is irrelevant, and each fixture entry happens to form its own turn, so "entries" and "turns" coincide there.

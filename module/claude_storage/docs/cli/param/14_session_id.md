@@ -1,5 +1,8 @@
 # Parameter :: 14. `session_id::`
 
+<!-- BUG-649 — `.session.tail` accepts `session_id::`, so its fold hint can pin the session -->
+<!-- BUG-654 — an exact id wins, a unique prefix resolves, an ambiguous prefix is an error -->
+
 ### Scope
 
 - **Purpose**: Specify the `session_id::` CLI parameter.
