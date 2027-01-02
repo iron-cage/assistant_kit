@@ -63,6 +63,16 @@ const TIOCSCTTY : c_ulong = 0x540E;
 const CTTY_STEAL_NO : c_int = 0;
 /// Upper bound for a `ptsname_r` result — `/dev/pts/<n>` is far shorter.
 const PTSNAME_MAX : usize = 128;
+/// `ICANON` — canonical (line-buffered) input, a `c_lflag` bit (Linux).
+const ICANON : c_uint = 0o000_002;
+/// `SIGCONT` (Linux).
+const SIGCONT : c_int = 18;
+/// `SIGSTOP` (Linux).
+const SIGSTOP : c_int = 19;
+/// `SIGTSTP` (Linux) — the stop `Ctrl-Z` raises at a terminal.
+const SIGTSTP : c_int = 20;
+/// `EINVAL` (Linux) — reported for a process or group id `kill` must not be given.
+const EINVAL : i32 = 22;
 
 extern "C"
 {
@@ -75,6 +85,8 @@ extern "C"
   fn tcgetattr( fd : c_int, termios_p : *mut TermiosRaw ) -> c_int;
   fn tcsetattr( fd : c_int, optional_actions : c_int, termios_p : *const TermiosRaw ) -> c_int;
   fn cfmakeraw( termios_p : *mut TermiosRaw );
+  fn kill( pid : c_int, sig : c_int ) -> c_int;
+  fn raise( sig : c_int ) -> c_int;
 }
 
 // ─────────────────────────────── raw structs ───────────────────────────────
@@ -292,6 +304,134 @@ pub fn restore_termios( fd : RawFd, saved : SavedTermios ) -> Result< () >
     return Err( Error::last_os( "tcsetattr" ) );
   }
   Ok( () )
+}
+
+/// Whether the terminal behind `fd` is in canonical mode — line-buffered, the
+/// state a program leaves its terminal in whenever it is not driving it itself.
+///
+/// On a pty master, Linux answers for the slave: `TCGETS` on a master is
+/// redirected to its peer, so this reports the mode the child left its own side
+/// of the pty in.
+///
+/// # Errors
+///
+/// Returns [`Error::Os`] if `tcgetattr` fails — typically because `fd` is not a
+/// terminal at all.
+#[ inline ]
+pub fn is_canonical( fd : RawFd ) -> Result< bool >
+{
+  let mut attrs = core::mem::MaybeUninit::< TermiosRaw >::uninit();
+  // SAFETY: tcgetattr, on success, fully initializes the `TermiosRaw` behind a
+  // valid, uniquely-borrowed pointer of the correct size; the call's own return
+  // code is checked before the value is ever treated as initialized.
+  let rc = unsafe { tcgetattr( fd, attrs.as_mut_ptr() ) };
+  if rc != 0
+  {
+    return Err( Error::last_os( "tcgetattr" ) );
+  }
+  // SAFETY: tcgetattr returned success immediately above, which is glibc's own
+  // contract for having fully written every field.
+  let attrs = unsafe { attrs.assume_init() };
+  Ok( attrs.c_lflag & ICANON != 0 )
+}
+
+/// Stop the process `pid` with `SIGSTOP`, the one stop the kernel never
+/// discards — unlike `SIGTSTP`, which it drops for an orphaned process group,
+/// as a child leading its own session on a pty is in.
+///
+/// # Errors
+///
+/// Returns [`Error::Os`] if `pid` cannot name a single process (0 or 1, which
+/// `kill` would read as "the caller's group" or "every process"), or if `kill`
+/// fails.
+#[ inline ]
+pub fn stop_process( pid : u32 ) -> Result< () >
+{
+  signal_process( pid, SIGSTOP, "kill(SIGSTOP)" )
+}
+
+/// Resume every process in the process group `pgid` with `SIGCONT`.
+///
+/// # Errors
+///
+/// Returns [`Error::Os`] if `pgid` cannot name a process group (0 or 1), or if
+/// `kill` fails.
+#[ inline ]
+pub fn continue_group( pgid : u32 ) -> Result< () >
+{
+  signal_group( pgid, SIGCONT, "kill(SIGCONT)" )
+}
+
+/// Stop the process `pid` with `SIGTSTP`, the stop `Ctrl-Z` raises at a
+/// terminal — which the kernel discards if `pid`'s process group is orphaned.
+///
+/// # Errors
+///
+/// As [`stop_process`].
+#[ inline ]
+pub fn terminal_stop( pid : u32 ) -> Result< () >
+{
+  signal_process( pid, SIGTSTP, "kill(SIGTSTP)" )
+}
+
+/// Stop the calling process with `SIGTSTP`, returning once it is continued —
+/// or at once, if its process group is orphaned and the kernel discards the stop.
+///
+/// `raise` directs the signal at the calling thread, so the stop is acted on
+/// before this returns whichever thread calls it. `kill` on the caller's own
+/// process would not: the kernel hands a process-wide signal to the main thread,
+/// and any other calling thread runs on until the stop reaches it.
+///
+/// # Errors
+///
+/// Returns [`Error::Os`] if `raise` fails.
+#[ inline ]
+pub fn terminal_stop_self() -> Result< () >
+{
+  // SAFETY: raise takes one integer and no pointers.
+  if unsafe { raise( SIGTSTP ) } != 0
+  {
+    return Err( Error::last_os( "raise(SIGTSTP)" ) );
+  }
+  Ok( () )
+}
+
+/// Send `sig` to the one process `pid` (`kill(pid, sig)`).
+fn signal_process( pid : u32, sig : c_int, op : &'static str ) -> Result< () >
+{
+  let pid = checked_id( pid, op )?;
+  // SAFETY: kill takes two integers and no pointers; a positive pid addresses
+  // exactly one process, checked above to be a real process id.
+  if unsafe { kill( pid, sig ) } != 0
+  {
+    return Err( Error::last_os( op ) );
+  }
+  Ok( () )
+}
+
+/// Send `sig` to every process in the process group `pgid` (`kill(-pgid, sig)`).
+fn signal_group( pgid : u32, sig : c_int, op : &'static str ) -> Result< () >
+{
+  let pgid = checked_id( pgid, op )?;
+  // SAFETY: kill takes two integers and no pointers; a negative pid addresses
+  // the process group `pgid`, checked above to be a real group id.
+  if unsafe { kill( -pgid, sig ) } != 0
+  {
+    return Err( Error::last_os( op ) );
+  }
+  Ok( () )
+}
+
+/// `id` as a `kill` argument, refusing the two values that do not name one
+/// process or group: `kill(0)` is the caller's own group and `kill(±1)` is
+/// every process the caller may signal.
+fn checked_id( id : u32, op : &'static str ) -> Result< c_int >
+{
+  match c_int::try_from( id )
+  {
+    Ok( id ) if id > 1 => Ok( id ),
+    _ => Err( Error::Os { op, source : std::io::Error::from_raw_os_error( EINVAL ) } ),
+  }
 }
 
 /// Arrange for the spawned child to lead a new session whose controlling

@@ -37,6 +37,9 @@
 //! | sess24 | The child's open descriptors | Only the slave — no `/dev/ptmx` |
 //! | sess25 | `spawn_command` environment | Exactly the command's own — no scrub, no `TERM` |
 //! | sess26 | `spawn_command` over caller-set stdio | Output still reaches the master; `tty` is the slave |
+//! | sess27 | `child_is_canonical` before and after the child runs `stty -icanon` | `true`, then `false` |
+//! | sess28 | `stop_child`, then `continue_child_group` | The child stops (`T`) but its background `sleep` runs on; both resume |
+//! | sess29 | Stop and continue after the child has exited | `Ok( () )` — no signal to a recycled pid |
 
 use core::time::Duration;
 use std::io::Read;
@@ -630,4 +633,120 @@ fn sess26_spawn_command_puts_the_slave_on_every_stream()
     out.contains( &expected ),
     "child's tty output {out:?} does not name its slave {expected:?} — caller stdio leaked past spawn_command",
   );
+}
+
+/// The scheduler state letter from `/proc/<pid>/stat` — `T` while stopped.
+fn proc_state( pid : u32 ) -> char
+{
+  let stat = std::fs::read_to_string( format!( "/proc/{pid}/stat" ) ).expect( "read /proc/<pid>/stat" );
+  stat.rsplit( ')' ).next()
+    .and_then( | rest | rest.split_whitespace().next() )
+    .and_then( | state | state.chars().next() )
+    .expect( "/proc/<pid>/stat has a state field" )
+}
+
+/// Poll `pid` until `reached` accepts its state, bounded by [`READ_TIMEOUT`] — a signal is
+/// acted on when its target is next scheduled, not at the moment `kill` returns.
+fn wait_for_state( pid : u32, what : &str, reached : impl Fn( char ) -> bool )
+{
+  let deadline = Instant::now() + READ_TIMEOUT;
+  loop
+  {
+    let state = proc_state( pid );
+    if reached( state )
+    {
+      return;
+    }
+    assert!( Instant::now() < deadline, "pid {pid} never became {what}; state is still {state:?}" );
+    std::thread::sleep( Duration::from_millis( 10 ) );
+  }
+}
+
+/// sess27: `child_is_canonical` reports the mode the child left its side of the pty in.
+///
+/// A fresh pty starts canonical. A child that turns canonical input off on its own side —
+/// `stty -icanon`, as a TUI's raw mode does — must read back as such through the master,
+/// which is where a relay asks.
+#[ test ]
+fn sess27_child_is_canonical_tracks_the_child_mode()
+{
+  let config = SessionConfig::new( "sh" )
+    .arg( "-c" )
+    .arg( "echo FRESH; IFS= read -r go; stty -icanon; echo SWITCHED; IFS= read -r done" );
+  let mut session = PtySession::spawn( &config ).expect( "spawn failed" );
+  let mut reader = session.take_reader().expect( "reader already taken" );
+
+  read_until( &mut reader, "FRESH" );
+  assert!( session.child_is_canonical().expect( "query failed" ), "a fresh pty must start canonical" );
+
+  session.write( b"go\n" ).expect( "write failed" );
+  read_until( &mut reader, "SWITCHED" );
+  assert!( !session.child_is_canonical().expect( "query failed" ), "the child's `stty -icanon` must read back through the master" );
+
+  session.write( b"\n" ).expect( "write failed" );
+  read_to_eof( &mut reader );
+  session.shutdown().expect( "shutdown failed" );
+}
+
+/// sess28: `stop_child` stops the child alone, and `continue_child_group` resumes its whole
+/// process group.
+///
+/// The child's background `sleep` shares its process group. It must keep running while the
+/// child is stopped: if the relay died mid-suspend, the pty hangup would continue the child,
+/// as its session's leader, but a stopped `sleep` would stay stopped for good. Stopped
+/// separately, it must then come back along with the child — the group continue is what reaches
+/// a program waiting behind a wrapper.
+#[ test ]
+fn sess28_stop_child_alone_and_continue_the_whole_group()
+{
+  let config = SessionConfig::new( "sh" ).arg( "-c" ).arg( "sleep 30 & echo \"BG=$!;\"; wait" );
+  let mut session = PtySession::spawn( &config ).expect( "spawn failed" );
+  let mut reader = session.take_reader().expect( "reader already taken" );
+  let out = read_until( &mut reader, ";" );
+  let background : u32 = out.split( "BG=" ).nth( 1 )
+    .and_then( | rest | rest.split( ';' ).next() )
+    .and_then( | pid | pid.trim().parse().ok() )
+    .unwrap_or_else( || panic!( "no background pid in {out:?}" ) );
+  let child = session.pid();
+
+  session.stop_child().expect( "stop failed" );
+  wait_for_state( child, "stopped", | state | state == 'T' );
+  // A stop sent to the whole group would have reached the `sleep` by now as well.
+  std::thread::sleep( Duration::from_millis( 200 ) );
+  assert_ne!( proc_state( background ), 'T', "stopping the child must leave the rest of its group running" );
+
+  let stopped = Command::new( "sh" ).arg( "-c" ).arg( format!( "kill -STOP {background}" ) ).status()
+    .expect( "cannot run sh" );
+  assert!( stopped.success(), "kill -STOP {background} failed" );
+  wait_for_state( background, "stopped", | state | state == 'T' );
+
+  session.continue_child_group().expect( "continue failed" );
+  wait_for_state( child, "running again", | state | state != 'T' );
+  wait_for_state( background, "running again", | state | state != 'T' );
+
+  // The hangup on the session's last master descriptor ends both `sh` and its `sleep`.
+  session.kill().expect( "kill failed" );
+  drop( reader );
+  session.shutdown().expect( "shutdown failed" );
+}
+
+/// sess29: stopping or continuing a child that has already exited does nothing.
+///
+/// Once reaped, the child's pid can belong to an unrelated process; signalling it would stop or
+/// resume a stranger. Without the guard, `kill` on the gone group fails with `ESRCH` and this
+/// test sees an `Err`.
+#[ test ]
+fn sess29_stop_and_continue_after_exit_do_nothing()
+{
+  let mut session = PtySession::spawn( &SessionConfig::new( "true" ) ).expect( "spawn failed" );
+  let deadline = Instant::now() + READ_TIMEOUT;
+  while session.try_wait().expect( "try_wait failed" ).is_none()
+  {
+    assert!( Instant::now() < deadline, "`true` never exited" );
+    std::thread::sleep( Duration::from_millis( 10 ) );
+  }
+
+  session.stop_child().expect( "stop after exit must be a no-op" );
+  session.continue_child_group().expect( "continue after exit must be a no-op" );
+  session.shutdown().expect( "shutdown failed" );
 }

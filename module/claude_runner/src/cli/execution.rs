@@ -963,72 +963,53 @@ pub( super ) fn run_print_mode(
   }
 }
 
-/// Execute in interactive mode (TTY passthrough) with optional timeout.
+/// Runs `builder` interactively, watching its output for [`RESUME_REJECTED_MARKER`]; on a
+/// one-shot basis, if claude rejects the resume that way, retries with `-c` dropped —
+/// mirroring `run_print_mode()`'s BUG-428 fallback for the interactive path.
 ///
-/// When `timeout_secs == 0`, uses the blocking `execute_interactive()` path.
-/// When `timeout_secs > 0`, uses `spawn_tty()` + `try_wait()` polling so the
-/// subprocess can be killed after the deadline while still using the TTY.
-/// Default absent `--timeout`: unlimited (`0`) for a genuine TTY session;
-/// `DEFAULT_PRINT_TIMEOUT_SECS` for non-TTY stdin (BUG-425) — itself 0 since
-/// TSK-503, so both branches are unlimited in production and the split only
-/// matters for the `_CLR_DEFAULT_TIMEOUT` test hook (TTY stays exempt from it).
-/// Runs `builder` interactively once, tee-ing its piped stderr live to the real stderr
-/// while watching for [`RESUME_REJECTED_MARKER`]; on a one-shot basis, if claude rejects
-/// the resume this way, retries with `-c` dropped — mirroring `run_print_mode()`'s
-/// BUG-428 fallback for the interactive path.
+/// Two ways to watch, chosen once per run:
+/// - **Real terminal** (stdin and stdout both terminals, no stdin redirect): the pty relay
+///   (`relay.rs`) — claude sees a terminal on every stream while every byte it prints, on
+///   either stream, passes through `clr`.
+/// - **Anything else:** stdin/stdout inherited, stderr tee'd ([`run_stderr_teed`]) — a relay
+///   needs a terminal on this end to front, and without one there is no TUI to preserve.
 ///
 /// Fix(BUG-648): `run_interactive()`'s default (no `--timeout`) path ran
 /// `builder.execute_interactive()`, which inherits stdin/stdout/stderr directly with no
 /// interception point at all — claude's own content-aware resume-rejection surfaced raw to
 /// the user's terminal with no recovery, unlike `run_print_mode()`'s captured-output retry.
-///
 /// Root cause: BUG-428's fix was scoped to `run_print_mode()` only; `run_interactive()`
 /// (the single most common invocation shape — bare `clr`, no flags) was never given an
 /// equivalent, leaving the asymmetry this fix closes.
+/// Pitfall: the `--timeout > 0` path (`spawn_tty()` below) has the same gap but is out of
+/// scope — no concrete report has demonstrated it is hit through that path, which is
+/// structurally different enough (non-blocking poll loop, watchdog-kill) to be a separate
+/// change.
 ///
-/// Pitfall: only stderr is intercepted ([`ClaudeCommand::spawn_tty_stderr_piped`] keeps
-/// stdin/stdout fully inherited) — piping stdout too would risk altering claude's own
-/// TTY-detection and interactive rendering, a far worse failure mode than occasionally
-/// missing a rejection that happens to print to stdout instead. BUG-428's print-mode check
-/// watches both streams because captured output there carries zero such risk; this
-/// narrower, stderr-only scope is a deliberate, documented tradeoff, not an oversight.
-/// Separately, the `--timeout > 0` path (`spawn_tty()` below) has the same theoretical gap
-/// but is out of scope here — no concrete report has demonstrated it is hit through that
-/// path, which is structurally different enough (non-blocking poll loop, watchdog-kill)
-/// that retrofitting tee-based interception there is a separate change.
+/// Fix(BUG-674): on a real terminal the BUG-648 fallback never fired — interactive claude
+/// prints the rejection to stdout, and BUG-648 intercepted only stderr.
+/// Root cause: BUG-648 assumed the rejection could land on either stream and chose stderr
+/// to leave stdout's TTY untouched; its reproducer's fake `claude` wrote to stderr, so the
+/// assumption was never tested against real claude, which prints it to stdout.
+/// Pitfall: the marker counts anywhere in the child's output, as in BUG-428's print-mode
+/// check — text containing it, followed by a non-zero exit, starts a fresh session once.
 fn run_interactive_attempt( builder : &ClaudeCommand ) -> std::io::Result< std::process::ExitStatus >
 {
-  use std::io::{ BufRead, BufReader, Write };
-
+  let relayed = std::io::stdin().is_terminal() && std::io::stdout().is_terminal() && !builder.has_stdin_redirect();
+  let keys = relayed.then( super::relay::spawn_key_pump );
   let mut active = builder.clone();
   let mut fallback_fired = false;
 
   loop
   {
-    let mut child = active.spawn_tty_stderr_piped()?;
-    let stderr = child.stderr.take().expect( "stderr is piped by spawn_tty_stderr_piped" );
-
-    let ( tx, rx ) = std::sync::mpsc::channel();
-    let tee = std::thread::spawn( move ||
+    let ( status, saw_marker ) = if let Some( keys ) = keys.as_ref()
     {
-      let mut saw_marker = false;
-      let reader = BufReader::new( stderr );
-      let mut err = std::io::stderr();
-      for line in reader.lines()
-      {
-        let Ok( line ) = line else { break; };
-        if line.contains( RESUME_REJECTED_MARKER )
-        {
-          saw_marker = true;
-        }
-        let _ = writeln!( err, "{line}" );
-      }
-      let _ = tx.send( saw_marker );
-    } );
-
-    let status = child.wait()?;
-    let saw_marker = rx.recv().unwrap_or( false );
-    let _ = tee.join();
+      super::relay::run_relayed( &active, keys, RESUME_REJECTED_MARKER )?
+    }
+    else
+    {
+      run_stderr_teed( &active )?
+    };
 
     if !status.success() && !fallback_fired && saw_marker
     {
@@ -1044,6 +1025,49 @@ fn run_interactive_attempt( builder : &ClaudeCommand ) -> std::io::Result< std::
   }
 }
 
+/// One interactive attempt with stdin/stdout inherited and stderr tee'd live to the real
+/// stderr, returning the exit status and whether stderr carried [`RESUME_REJECTED_MARKER`].
+fn run_stderr_teed( builder : &ClaudeCommand ) -> std::io::Result< ( std::process::ExitStatus, bool ) >
+{
+  use std::io::{ BufRead, BufReader, Write };
+
+  let mut child = builder.spawn_tty_stderr_piped()?;
+  let stderr = child.stderr.take().expect( "stderr is piped by spawn_tty_stderr_piped" );
+
+  let ( tx, rx ) = std::sync::mpsc::channel();
+  let tee = std::thread::spawn( move ||
+  {
+    let mut saw_marker = false;
+    let reader = BufReader::new( stderr );
+    let mut err = std::io::stderr();
+    for line in reader.lines()
+    {
+      let Ok( line ) = line else { break; };
+      if line.contains( RESUME_REJECTED_MARKER )
+      {
+        saw_marker = true;
+      }
+      let _ = writeln!( err, "{line}" );
+    }
+    let _ = tx.send( saw_marker );
+  } );
+
+  let status = child.wait()?;
+  let saw_marker = rx.recv().unwrap_or( false );
+  let _ = tee.join();
+  Ok( ( status, saw_marker ) )
+}
+
+/// Execute in interactive mode (TTY passthrough) with optional timeout.
+///
+/// When `timeout_secs == 0`, runs [`run_interactive_attempt`] — the resume-rejection
+/// fallback path (BUG-648, BUG-674).
+/// When `timeout_secs > 0`, uses `spawn_tty()` + `try_wait()` polling so the
+/// subprocess can be killed after the deadline while still using the TTY.
+/// Default absent `--timeout`: unlimited (`0`) for a genuine TTY session;
+/// `DEFAULT_PRINT_TIMEOUT_SECS` for non-TTY stdin (BUG-425) — itself 0 since
+/// TSK-503, so both branches are unlimited in production and the split only
+/// matters for the `_CLR_DEFAULT_TIMEOUT` test hook (TTY stays exempt from it).
 pub( super ) fn run_interactive(
   builder : &ClaudeCommand,
   cli     : &CliArgs,

@@ -24,8 +24,11 @@ enabled = []
 # BUG-593: `toml` is the one exception to this crate's zero-workspace-deps charter —
 # `toml_io` must parse the same grammar `clr run` does, or the two silently disagree
 # on the same file (see module/claude_core/src/toml_io.rs and docs/api/002_toml_io.md).
+# `serde_yaml` extends that same exception to `yaml_io` — `clr`'s profile resolution and
+# `clp`'s `.profile.*` commands must agree on one parser for `.clr.yaml`/`config.yaml`.
 [dependencies]
-toml = { workspace = true }
+toml       = { workspace = true }
+serde_yaml = { workspace = true }
 
 [dev-dependencies]
 test_tools = { workspace = true, features = [ "full" ] }

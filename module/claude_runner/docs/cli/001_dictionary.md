@@ -32,7 +32,7 @@
 
 | Term | Definition |
 |------|------------|
-| interactive mode | Default TTY passthrough mode; stdin/stdout connected directly to the claude subprocess; continues previous session automatically |
+| interactive mode | Default TTY passthrough mode; on a real terminal without `--timeout`, the claude subprocess runs on its own pty relayed to the terminal both ways (BUG-674), otherwise stdin/stdout are connected directly; continues previous session automatically |
 | print mode | Non-interactive capture mode (`-p`/`--print`); stdout collected and printed for programmatic use; continues previous session automatically |
 | dry-run | Preview mode (`--dry-run`); prints the assembled command without executing it; output shows `-c` when a prior session exists for the effective working directory |
 | new session | Invocation with `--new-session`; starts a fresh Claude conversation with no prior context (omits the default `-c`) |

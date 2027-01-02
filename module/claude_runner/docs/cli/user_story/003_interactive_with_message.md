@@ -8,7 +8,7 @@
 ### Acceptance Criteria
 
 - `--interactive` with a message opts out of the default print mode
-- TTY stdin/stdout is connected directly to the subprocess (passthrough)
+- TTY stdin/stdout reach the subprocess as a terminal (passthrough) — through `clr`'s pty relay on a real terminal without `--timeout`, directly otherwise
 - Initial message is sent before the interactive session opens
 - Session continues from the previous conversation by default; `--new-session` for fresh start
 

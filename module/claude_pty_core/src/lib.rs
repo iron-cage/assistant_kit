@@ -19,8 +19,9 @@
 //! - [`PtySession`] — a child process running on a pty, with a non-blocking write path
 //! - [`SessionConfig`] — how to spawn that child
 //! - [`WinSize`] — terminal dimensions in character cells
-//! - [`RawModeGuard`]/[`real_terminal_size`] — raw-mode control and size queries
-//!   for the *caller's own* real terminal, the other end of a full relay
+//! - [`RawModeGuard`]/[`real_terminal_size`]/[`suspend_own_job`] — raw-mode
+//!   control, size queries, and job suspension for the *caller's own* real
+//!   terminal, the other end of a full relay
 //!
 //! ## Unsafe containment
 //!
@@ -42,6 +43,6 @@ pub mod env_scrub;
 
 pub use error::{ Error, Result };
 pub use pty::{ Pty, WinSize };
-pub use real_terminal::{ real_terminal_size, RawModeGuard };
+pub use real_terminal::{ real_terminal_size, suspend_own_job, RawModeGuard };
 pub use session::{ PtySession, SessionConfig };
 pub use writer::{ WriterHandle, DEFAULT_QUEUE_CAPACITY };

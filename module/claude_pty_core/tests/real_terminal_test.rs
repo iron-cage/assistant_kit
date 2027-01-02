@@ -9,7 +9,7 @@
 //!
 //! ## Specification References
 //!
-//! - `docs/feature/004_real_terminal.md` — raw-mode guard and size query
+//! - `docs/feature/004_real_terminal.md` — raw-mode guard, size query, job suspension
 //!
 //! ## Coverage
 //!
@@ -20,11 +20,22 @@
 //! | rt03 | `RawModeGuard::enter` | `stty -a` shows `-icanon` and `-echo` |
 //! | rt04 | Dropping the guard | `stty -g` matches the pre-guard settings exactly |
 //! | rt05 | `RawModeGuard::enter` on a non-terminal | `Error::Os` naming `tcgetattr` |
+//! | rt06 | `suspend_own_job` in a job of a job-control shell | The job stops (`$?` 148) and returns only after `fg` |
+//! | rt07 | `suspend_own_job` with nothing doing job control | Returns at once — the kernel discards the stop |
+//! | rt08 | `suspend_own_job` in a job whose leader is a wrapper `sh` | The wrapper stops too, so the shell sees the job stop |
 
+use core::time::Duration;
+use std::io::Read;
 use std::os::fd::AsRawFd;
 use std::process::Command;
 
-use claude_pty_core::{ real_terminal_size, Error, Pty, RawModeGuard, WinSize };
+use claude_pty_core::{ real_terminal_size, suspend_own_job, Error, Pty, PtySession, RawModeGuard, SessionConfig, WinSize };
+
+/// Set in the copy of this test binary that rt06/rt07 run as their subject.
+const SUSPEND_PROBE : &str = "PTY_CORE_SUSPEND_PROBE";
+
+/// Longest a probe session may take, start to exit.
+const RUN_TIMEOUT : Duration = Duration::from_secs( 20 );
 
 /// Run `stty <args>` against `pty`'s slave, on a descriptor of its own.
 fn stty( pty : &Pty, args : &[ &str ] ) -> String
@@ -130,4 +141,117 @@ fn rt05_guard_on_a_non_terminal_is_an_os_error()
     matches!( result, Err( Error::Os { op : "tcgetattr", .. } ) ),
     "expected Os error naming tcgetattr, got {result:?}",
   );
+}
+
+/// The subject half of rt06/rt07. `suspend_own_job` stops the calling process, so it cannot run
+/// inside the test itself: each test re-runs this binary as the probe, where this suspends and
+/// reports. Returns whether this process is the probe.
+fn run_as_suspend_probe() -> bool
+{
+  if std::env::var_os( SUSPEND_PROBE ).is_none()
+  {
+    return false;
+  }
+  suspend_own_job().expect( "suspend_own_job failed" );
+  println!( "RESUMED" );
+  true
+}
+
+/// Run `config` on a fresh pty to exit, returning everything it printed and its exit status,
+/// bounded by [`RUN_TIMEOUT`].
+fn run_on_pty( config : &SessionConfig ) -> ( String, std::process::ExitStatus )
+{
+  let mut session = PtySession::spawn( config ).expect( "spawn failed" );
+  let mut reader = session.take_reader().expect( "reader already taken" );
+  let ( tx, rx ) = std::sync::mpsc::channel();
+  std::thread::spawn( move ||
+  {
+    // The master reports the slave's last close as `EIO`; what was read before it is kept.
+    let mut out = Vec::new();
+    let _ = reader.read_to_end( &mut out );
+    let _ = tx.send( out );
+  } );
+  let out = rx.recv_timeout( RUN_TIMEOUT ).expect( "the probe session did not finish in time" );
+  let status = session.shutdown().expect( "shutdown failed" );
+  ( String::from_utf8_lossy( &out ).into_owned(), status )
+}
+
+/// rt06: `suspend_own_job` stops the caller's job and returns only once the job is continued.
+///
+/// `set -m` gives the shell job control, so the probe runs as a job in its own process group
+/// whose parent, the shell, shares its session — not orphaned, so `SIGTSTP` lands. The shell
+/// then reports the stop (`$?` is 128 + `SIGTSTP`) and continues the job with `fg`; the probe's
+/// `RESUMED` must come after that report, never before it.
+#[ test ]
+fn rt06_suspend_own_job_stops_the_job_until_fg()
+{
+  if run_as_suspend_probe()
+  {
+    return;
+  }
+  let exe = std::env::current_exe().expect( "current_exe failed" );
+  let script = "set -m; \"$PROBE_EXE\" --exact rt06_suspend_own_job_stops_the_job_until_fg --nocapture; \
+    echo \"STOPPED_WITH=$?\"; fg >/dev/null; echo \"EXITED_WITH=$?\"";
+  let config = SessionConfig::new( "bash" ).arg( "-c" ).arg( script ).env( "PROBE_EXE", exe ).env( SUSPEND_PROBE, "1" );
+  let ( out, status ) = run_on_pty( &config );
+
+  assert!( status.success(), "the shell around the probe failed: {out:?}" );
+  let stopped = out.find( "STOPPED_WITH=148" )
+    .unwrap_or_else( || panic!( "the probe's job never stopped on SIGTSTP: {out:?}" ) );
+  let resumed = out.find( "RESUMED" )
+    .unwrap_or_else( || panic!( "the probe never came back from suspend_own_job: {out:?}" ) );
+  assert!( stopped < resumed, "suspend_own_job returned before the job was continued: {out:?}" );
+  assert!( out.contains( "EXITED_WITH=0" ), "the continued probe did not finish cleanly: {out:?}" );
+}
+
+/// rt07: with nothing doing job control, `suspend_own_job` returns at once.
+///
+/// Spawned straight onto a pty, the probe leads its own session, so its process group is
+/// orphaned and the kernel discards `SIGTSTP`. The call must come back rather than leave the
+/// caller waiting on a `fg` nobody can give.
+#[ test ]
+fn rt07_suspend_own_job_without_job_control_returns_at_once()
+{
+  if run_as_suspend_probe()
+  {
+    return;
+  }
+  let exe = std::env::current_exe().expect( "current_exe failed" );
+  let config = SessionConfig::new( exe )
+    .arg( "--exact" )
+    .arg( "rt07_suspend_own_job_without_job_control_returns_at_once" )
+    .arg( "--nocapture" )
+    .env( SUSPEND_PROBE, "1" );
+  let ( out, status ) = run_on_pty( &config );
+
+  assert!( status.success(), "the probe failed: {out:?}" );
+  assert!( out.contains( "RESUMED" ), "suspend_own_job never returned: {out:?}" );
+}
+
+/// rt08: under a wrapper, `suspend_own_job` stops the wrapper too, so the shell gets its terminal.
+///
+/// The shell watches only its own child — here `sh`, which runs the probe and waits for it. Were
+/// only the probe to stop, `sh` would keep waiting, the shell would never see its job stop, and
+/// the terminal would hang: the failure Claude Code itself fixed for launches through `npx`. The
+/// trailing `exit` keeps `sh` from `exec`ing the probe in its own place.
+#[ test ]
+fn rt08_suspend_own_job_stops_a_wrapper_in_the_same_job()
+{
+  if run_as_suspend_probe()
+  {
+    return;
+  }
+  let exe = std::env::current_exe().expect( "current_exe failed" );
+  let script = "set -m; sh -c '\"$PROBE_EXE\" --exact rt08_suspend_own_job_stops_a_wrapper_in_the_same_job --nocapture; exit $?'; \
+    echo \"STOPPED_WITH=$?\"; fg >/dev/null; echo \"EXITED_WITH=$?\"";
+  let config = SessionConfig::new( "bash" ).arg( "-c" ).arg( script ).env( "PROBE_EXE", exe ).env( SUSPEND_PROBE, "1" );
+  let ( out, status ) = run_on_pty( &config );
+
+  assert!( status.success(), "the shell around the wrapper failed: {out:?}" );
+  let stopped = out.find( "STOPPED_WITH=148" )
+    .unwrap_or_else( || panic!( "the wrapper never stopped, so the job never did: {out:?}" ) );
+  let resumed = out.find( "RESUMED" )
+    .unwrap_or_else( || panic!( "the probe never came back from suspend_own_job: {out:?}" ) );
+  assert!( stopped < resumed, "suspend_own_job returned before the job was continued: {out:?}" );
+  assert!( out.contains( "EXITED_WITH=0" ), "the continued job did not finish cleanly: {out:?}" );
 }

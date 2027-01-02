@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::fs::File;
+use std::os::unix::io::AsRawFd;
 use std::path::PathBuf;
 use std::process::{ Child, Command, Stdio };
 
@@ -272,6 +273,67 @@ impl PtySession
   pub fn try_wait( &mut self ) -> Result< Option< std::process::ExitStatus > >
   {
     self.child.try_wait().map_err( | source | Error::Os { op : "waitpid", source } )
+  }
+
+  /// Whether the child's side of the pty is in canonical mode — line-buffered,
+  /// the state an interactive program leaves its terminal in whenever it is not
+  /// driving it itself: before it starts, after it exits, and while it waits to
+  /// be resumed after handing the terminal back on `Ctrl-Z`.
+  ///
+  /// # Errors
+  ///
+  /// - [`Error::SessionClosed`] — [`PtySession::shutdown`] has already run.
+  /// - [`Error::Os`] — `tcgetattr` on the master failed.
+  #[ inline ]
+  pub fn child_is_canonical( &self ) -> Result< bool >
+  {
+    let pty = self.pty.as_ref().ok_or( Error::SessionClosed )?;
+    ffi::is_canonical( pty.master().as_raw_fd() )
+  }
+
+  /// Stop the child itself with `SIGSTOP`, leaving the rest of its process
+  /// group running.
+  ///
+  /// `SIGSTOP` because the child leads its own session, so its process group is
+  /// orphaned, and the kernel discards the `SIGTSTP` a program sends itself on
+  /// `Ctrl-Z` — this is the stop that still lands. The child alone because of
+  /// what happens if this end dies first: the hangup on the pty continues the
+  /// child, as its session's leader, but nothing would ever continue the rest of
+  /// a stopped group. A no-op for a child already reaped: its pid may name some
+  /// other process by now.
+  ///
+  /// # Errors
+  ///
+  /// Returns [`Error::Os`] if checking on the child or signalling it fails.
+  #[ inline ]
+  pub fn stop_child( &mut self ) -> Result< () >
+  {
+    if self.try_wait()?.is_some()
+    {
+      return Ok( () );
+    }
+    ffi::stop_process( self.pid() )
+  }
+
+  /// Resume the child's whole process group with `SIGCONT` — the counterpart of
+  /// [`PtySession::stop_child`], with the same no-op for a reaped child.
+  ///
+  /// The whole group, because the program waiting to be resumed after `Ctrl-Z`
+  /// need not be the child itself — behind a wrapper script it is the child's
+  /// own child. A member that is not stopped carries on as before, unless it
+  /// handles the signal, as that waiting program does.
+  ///
+  /// # Errors
+  ///
+  /// Returns [`Error::Os`] if checking on the child or signalling its group fails.
+  #[ inline ]
+  pub fn continue_child_group( &mut self ) -> Result< () >
+  {
+    if self.try_wait()?.is_some()
+    {
+      return Ok( () );
+    }
+    ffi::continue_group( self.pid() )
   }
 
   /// Kill the child outright with `SIGKILL`.

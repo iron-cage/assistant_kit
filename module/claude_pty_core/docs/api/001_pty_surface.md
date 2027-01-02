@@ -58,6 +58,9 @@ A consuming builder — every method takes and returns `self`.
 | `.pid( &self ) -> u32` | The child's process id. |
 | `.slave_path( &self ) -> &str` | The slave path, for correlating against an external registry. Still readable after `shutdown`. |
 | `.try_wait( &mut self ) -> Result< Option< ExitStatus > >` | Non-blocking exit check. `Ok( None )` means still running. |
+| `.child_is_canonical( &self ) -> Result< bool >` | Whether the child's side of the pty is in canonical mode, read through the master. Fails `SessionClosed` after `shutdown`, `Os { op : "tcgetattr" }` otherwise. |
+| `.stop_child( &mut self ) -> Result< () >` | `SIGSTOP` to the child alone — not its group. No-op once the child is reaped. Fails `Os { op : "waitpid" }` or `Os { op : "kill(SIGSTOP)" }`. |
+| `.continue_child_group( &mut self ) -> Result< () >` | `SIGCONT` to the child's whole process group. No-op once the child is reaped. Fails `Os { op : "waitpid" }` or `Os { op : "kill(SIGCONT)" }`. |
 | `.shutdown( &mut self ) -> Result< ExitStatus >` | Closes every master descriptor it owns, then blocks for the child's exit. Idempotent. |
 
 **Caller obligation:** the reader returned by `take_reader` must be drained, or the child eventually blocks writing output. The library does not read on the caller's behalf, because who consumes the output is the consumer's decision.
@@ -71,8 +74,11 @@ A consuming builder — every method takes and returns `self`.
 | `real_terminal_size( fd : RawFd ) -> Result< WinSize >` | `TIOCGWINSZ` on `fd`. Fails `Os { op : "ioctl(TIOCGWINSZ)" }` when `fd` is not a terminal. |
 | `RawModeGuard::enter( fd : RawFd ) -> Result< RawModeGuard >` | Saves `fd`'s attributes, then applies `cfmakeraw`. Fails `Os { op : "tcgetattr" }` or `Os { op : "tcsetattr" }`; no guard exists unless the save succeeded. |
 | `Drop for RawModeGuard` | Reinstalls the saved attributes. Best-effort — a failure here is ignored, never a panic. |
+| `suspend_own_job() -> Result< () >` | `SIGTSTP` to every other process in the caller's process group, then to the caller itself; returns once continued, or at once when the group is orphaned. Fails `Os { op : "raise(SIGTSTP)" }`; the other members are best effort. |
 
 **Caller obligation:** while a guard is alive, output post-processing is off — a line the caller prints itself must end in `\r\n`, or the guard must be dropped first.
+
+**Caller obligation:** drop any `RawModeGuard` before `suspend_own_job` — the operator's shell takes the terminal over in whatever mode it is left in — and enter raw mode again once it returns.
 
 ### `WriterHandle`
 
@@ -110,8 +116,8 @@ The workspace sets `missing_docs = "warn"` and this crate additionally sets `#![
 | doc | [feature/001_pty_allocation.md](../feature/001_pty_allocation.md) | Behavior behind `Pty` |
 | doc | [feature/002_session_spawn.md](../feature/002_session_spawn.md) | Behavior behind `PtySession` |
 | doc | [feature/003_writer_thread.md](../feature/003_writer_thread.md) | Behavior behind `WriterHandle` |
-| doc | [feature/004_real_terminal.md](../feature/004_real_terminal.md) | Behavior behind `RawModeGuard` and `real_terminal_size` |
+| doc | [feature/004_real_terminal.md](../feature/004_real_terminal.md) | Behavior behind `RawModeGuard`, `real_terminal_size`, `suspend_own_job` |
 | test | `tests/pty_test.rs` | Allocation and resize |
-| test | `tests/session_test.rs` | Spawn, write, read, shutdown |
-| test | `tests/real_terminal_test.rs` | Size query and raw-mode guard |
+| test | `tests/session_test.rs` | Spawn, write, read, shutdown, child mode, stop and continue |
+| test | `tests/real_terminal_test.rs` | Size query, raw-mode guard, job suspension |
 | test | `tests/writer_test.rs` | Queue capacity and shutdown ordering |

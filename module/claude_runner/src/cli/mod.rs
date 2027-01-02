@@ -2,6 +2,7 @@ mod parse;
 mod env;
 mod retry_classify;
 mod execution;
+mod relay;
 mod cred_parse;
 mod builder;
 mod fence;

@@ -27,6 +27,9 @@ crates compose. Zero runtime dependencies.
   child that stops reading stdin can never stall the caller's event loop
 - **Terminal identity scrubbing**: strips inherited terminal control handles so a
   spawned agent cannot reach back into the host's multiplexer session
+- **Relay support**: raw mode, size queries, and job suspension for the caller's
+  own terminal, plus a mode query and stop/continue for the child — what a full
+  terminal relay needs at both ends
 
 ## usage
 

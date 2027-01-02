@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **BUG-674: bare `clr` after `clr -p` exited with claude's raw `No conversation found to continue`**
+  - Claude refuses to resume a session started with `--print` interactively. BUG-648's one-shot retry without `-c` should have caught that, but it watched stderr only, and on a real terminal claude prints the rejection to stdout
+  - Interactive runs on a real terminal (stdin and stdout both terminals, no stdin redirect, no `--timeout`) now go through a pty relay: claude runs on its own pty, `clr` holds the real terminal in raw mode and copies bytes both ways, forwarding resizes and scanning the output for the rejection. On rejection it announces `prior session was not resumable … — starting a new session instead` and opens a fresh session
+  - Anything else keeps BUG-648's stderr tee. `--timeout` runs are unchanged
+  - `Ctrl-Z` still suspends: on its own pty claude's stop is discarded (an orphaned process group), so the relay spots claude's suspend notice, stops claude, restores the terminal and stops its own job; `fg` brings claude back. With no job control (nothing to `fg` it), claude comes straight back
+  - New: `claude_runner_core::ClaudeCommand::spawn_pty()` (feature `pty`), `has_stdin_redirect()`; `claude_pty_core::PtySession::spawn_command()`, `child_is_canonical()`, `stop_child()`, `continue_child_group()`, `RawModeGuard`, `real_terminal_size()`, `suspend_own_job()`
+  - Tests: `tests/interactive_resume_fallback_test.rs` (IR-2 reproduces the bug; IR-3–IR-6 cover relay input, terminal restore, the no-terminal path, and resize forwarding; IR-7–IR-9 cover `Ctrl-Z` with and without job control, and suspend words that are only text)
+
 - **BUG-007: `clr isolated` ignored `CLR_CONFIG_DIR` when resolving its default model**
   - `resolve_isolated_default_model()` hand-built `$HOME/.clr/config.toml`, so with `CLR_CONFIG_DIR` set `clr run` and `clr isolated` read different user-tier files under the same environment
   - Both now go through `claude_runner_core::user_config_path()`: `$CLR_CONFIG_DIR/config.toml` when set and non-empty, else `$HOME/.clr/config.toml`, else no user tier
