@@ -43,6 +43,7 @@ name::alice@a.com,bob@b.com,car  → comma-list form (batch owner:: only) → re
 | 6 | [`.account.relogin`](../command/001_account.md#command-12-accountrelogin) | Optional — defaults to active account |
 | 7 | [`.account.renewal`](../command/001_account.md#command-14-accountrenewal) | Required — target account(s) for renewal |
 | 8 | [`.account.inspect`](../command/001_account.md#command-15-accountinspect) | Optional — defaults to active account |
+| 9 | [`.usage`](../command/006_usage.md#command-9-usage) | Optional — filter to named account (view mode); target account(s) for mutation params `owner::`/`lock::`/`reserve::`/`assignee::` (Feature 037) |
 
 ### Referenced User Stories
 

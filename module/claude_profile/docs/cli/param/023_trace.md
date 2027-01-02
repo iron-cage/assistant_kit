@@ -82,6 +82,7 @@ trace::1   → print timestamped diagnostic lines to stderr; stdout output uncha
 | 9 | [`.account.inspect`](../command/001_account.md#command-15-accountinspect) | Per-endpoint call and HTTP status traces |
 | 10 | [`.paths`](../command/004_paths.md#command-8-paths) | Path resolution step traces |
 | 11 | [`.usage`](../command/006_usage.md#command-9-usage) | Credential reads, API calls, refresh retry traces |
+| 12 | [`.account.renewal`](../command/001_account.md#command-14-accountrenewal) | Renewal override file-read/write step traces |
 
 ### Referenced User Stories
 

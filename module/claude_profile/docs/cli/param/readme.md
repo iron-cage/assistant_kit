@@ -101,10 +101,10 @@ All `clp` CLI parameters with type, default, and command coverage.
 
 | # | Parameter | Type | Default | Valid Values | Purpose | Used In |
 |---|-----------|------|---------|--------------|---------|---------|
-| 1 | `name::` | `AccountName` | Varies | Email or prefix | Target account identifier | 8 cmds |
+| 1 | `name::` | `AccountName` | Varies | Email or prefix | Target account identifier | 9 cmds |
 | 2 | `format::` / `fmt::` | `OutputFormat` | `text` | `text`, `json`, `table` (`.accounts`, `.models`, `.provider.select`; rejected on `.model`); `value`/`tsv`/`plain` (.usage only) | Output format | 9 cmds |
 | 3 | `threshold::` | `WarningThreshold` | `3600` | Non-negative integer (seconds) | Token expiry warning boundary | 1 cmd |
-| 4 | `dry::` | `bool` | `0` | `0`, `1`, `false`, `true` | Dry-run simulation | 6 cmds |
+| 4 | `dry::` | `bool` | `0` | `0`, `1`, `false`, `true` | Dry-run simulation | 7 cmds |
 | 5 | `account::` | `bool` | `1` | `0`, `1` | Account name line toggle | 1 cmd |
 | 6 | `sub::` | `bool` | `1` | `0`, `1` | Subscription type line toggle | 2 cmds |
 | 7 | `tier::` | `bool` | `1` | `0`, `1` | Rate-limit tier line toggle | 2 cmds |
@@ -123,7 +123,7 @@ All `clp` CLI parameters with type, default, and command coverage.
 | 20 | `live::` | `bool` | `0` | `0`, `1` | Continuous refresh loop | 1 cmd |
 | 21 | `interval::` | `u64` | `30` | ≥ 30 (seconds) | Live mode cycle duration | 1 cmd |
 | 22 | `jitter::` | `u64` | `0` | 0 ≤ jitter ≤ interval | Live mode cycle timing variance | 1 cmd |
-| 23 | `trace::` | `bool` | `0` | `0`, `1` | Diagnostic trace output to stderr | 13 cmds |
+| 23 | `trace::` | `bool` | `0` | `0`, `1` | Diagnostic trace output to stderr | 11 cmds |
 | 24 | `field::` | `String` | `""` (show all) | `base`, `credentials`, `credential_store`, `projects`, `stats`, `settings`, `session_env`, `sessions` | Single-path output selector | 1 cmd |
 | 25 | `sort::` | `enum` | `renew` | `name`, `renew`, `renews` | Row ordering strategy for quota table | 2 cmds |
 | 26 | `desc::` | `bool` | context-sensitive | `0`, `1`, `false`, `true` | Sort direction; default per `sort::` strategy | 2 cmds |
