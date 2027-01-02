@@ -72,7 +72,7 @@ tests/
 |------|----------------|
 | `append_entry_round_trip_test.rs` | Task 563: `Entry::to_json_line()`/`Session::append_entry()` write-then-read round-trip (user/assistant fields, `ContentBlock::Other`, multibyte/control chars), append-only (3 sequential writes, in order) |
 | `scope_test.rs` | Unit tests for `scope_for()`, `git_root_for()`, and `ClaudeScope` path computation |
-| `continuation_tests.rs` | Integration tests for `check_continuation`, `most_recent_session_id`, `most_recent_session_in_dir`, and `to_storage_path_for` |
+| `continuation_tests.rs` | Integration tests for `check_continuation`, `most_recent_session_id`, `most_recent_session_in_dir`, `to_storage_path_for`, and `session_entrypoint` |
 | `context_test.rs` | Unit tests for `ContextFold`: delta accumulation, sidechain exclusion, partial-line and truncation handling on incremental reads |
 | `session_id_tests.rs` | Unit tests for `SessionId` newtype: construction, display, clone, and `From` conversions |
 | `cost_report_test.rs` | Unit tests for `cost::cost_report()`/`aggregate_reports()`: per-model attribution, TTL split, compactions, dedup |

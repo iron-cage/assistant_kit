@@ -100,6 +100,12 @@ First stable release of `claude_storage_core` - a zero-dependency library for re
 
 ### Added
 
+- **`session_entrypoint()` — the entrypoint a session was started under** (BUG-675, 2027-01-02)
+  - `session_entrypoint(session_file: &Path) -> Option<String>` returns the first `entrypoint` a transcript records: `"cli"` for an interactive start, `"sdk-cli"` for `claude -p`
+  - Claude Code's interactive `-c` skips every session started under an SDK entrypoint, so a caller continuing interactively uses this to tell when `-c` can't reach the session `most_recent_session_in_dir()` picked
+  - Matches on the raw line, so text quoting the field inside a message never counts; opens like `has_model_turn()` does, so a FIFO or a directory at the path yields `None` without blocking
+  - Tests: `tests/continuation_tests.rs` (`session_entrypoint_*`)
+
 - **`SessionId` newtype — typed wrapper for session UUID stem** (TSK-334, 2026-06-28)
   - `SessionId` wraps the UUID string from a `.jsonl` filename stem; implements `Display`, `AsRef<str>`, `From<String>`, `From<&str>`, `Clone`, `PartialEq`, `Eq`, `Hash`
   - `most_recent_session_id(session_dir: &Path) -> Option<SessionId>` — returns the typed session ID of the most-recently-modified qualifying `.jsonl` file for a CWD-keyed storage path

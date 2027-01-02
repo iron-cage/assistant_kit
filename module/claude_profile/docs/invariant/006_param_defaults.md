@@ -4,7 +4,7 @@
 
 - **Purpose**: Ensure every CLI parameter has a sensible default so that the command works without arguments whenever a reasonable context (active account, active credentials) is available.
 - **Responsibility**: Documents the parameter-default invariant for all `claude_profile` CLI commands.
-- **In Scope**: All parameters across all 13 `clp` commands; applies to required-vs-optional decisions at both YAML registration and source-code argument extraction.
+- **In Scope**: All parameters across all 18 `clp` commands; applies to required-vs-optional decisions at both YAML registration and source-code argument extraction.
 - **Out of Scope**: Parameters where a default is genuinely impossible (no ambient context exists) — these are the documented exceptions below.
 
 ### Invariant Statement
@@ -41,6 +41,8 @@ The following parameters are legitimately required (no ambient default possible)
 | `.account.use` | `name::` | Switching to "the active account" is a no-op with no safe interpretation |
 | `.account.delete` | `name::` | Deleting "the active account" is destructive and must be explicit |
 | `.account.renewal` | `name::` | Accepts `all` or a comma-separated list for multi-account targeting — a single active-account default would be ambiguous about scope (one account vs. all) |
+| `.profile.save` | `name::` | No ambient "active profile" exists — unlike accounts, profiles carry no per-machine active marker; the nearest analog (`default_profile.<mode>` pointer) is mode-scoped, not singular, so saving "the active profile" has no unambiguous interpretation |
+| `.profile.delete` | `name::` | Deleting "the active profile" is destructive and, for the same reason as `.profile.save`, has no unambiguous ambient target |
 
 All other account-name parameters must default to the active account or active credentials when omitted.
 

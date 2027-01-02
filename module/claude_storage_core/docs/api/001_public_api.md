@@ -43,6 +43,7 @@ The public API exposes the storage hierarchy (Storage, Project, Session, Entry),
 - `most_recent_session_id(session_dir: &Path) -> Option<SessionId>` — encodes `session_dir`, scans `~/.claude/projects/{encoded}/`, and returns the `SessionId` of the most-recently-modified qualifying `.jsonl` file.
 - `most_recent_session_in_dir(storage_path: &Path) -> Option<SessionId>` — lower-level variant: operates directly on an already-resolved storage directory without path encoding. Used when the caller has a custom session directory.
 - `to_storage_path_for(session_dir: &Path) -> Option<PathBuf>` — compute the Claude storage directory for a CWD without scanning it.
+- `session_entrypoint(session_file: &Path) -> Option<String>` — the entrypoint a session was started under: the first `entrypoint` its transcript records (`"cli"` interactive, `"sdk-cli"` for `claude -p`). Claude's interactive `-c` skips sessions started under an SDK entrypoint; `None` for a missing file, a non-regular file, or no entrypoint recorded.
 
 **Transcript answer reading:**
 - `transcript_path(cwd: &Path, session_id: &str) -> Option<PathBuf>` — name the transcript for a conversation id without checking that it exists yet.

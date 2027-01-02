@@ -74,6 +74,13 @@ has_model_turn(path):                                    # BUG-632
         (compact or spaced — `"type": "user"` etc.)
   2. return false                                         # read failure, or no match found
 
+session_entrypoint(path):
+  1. open path; return None unless it is a regular file   # same open + recheck as has_model_turn()
+  2. for each line in path, in order, until a read fails:
+     a. find the earliest `"entrypoint":"` or `"entrypoint": "` in the line
+     b. if found, return the text up to the next `"`      # e.g. "sdk-cli"
+  3. return None                                          # no entrypoint recorded
+
 check_continuation(cwd):
   1. storage_path = to_storage_path_for(cwd)?          # encode cwd → ~/.claude/projects/{enc}/
   2. read_dir(storage_path) → entries
@@ -102,12 +109,12 @@ check_continuation(cwd):
 
 | File | Notes |
 |------|-------|
-| `../../src/continuation.rs` | `check_continuation`, `most_recent_session_id`, `most_recent_session_in_dir`, `to_storage_path_for` |
+| `../../src/continuation.rs` | `check_continuation`, `most_recent_session_id`, `most_recent_session_in_dir`, `to_storage_path_for`, `session_entrypoint` |
 | `../../tests/continuation_tests.rs` | Integration tests using temp HOME override and real filesystem |
 
 ### Tests
 
 | File | Notes |
 |------|-------|
-| `../../tests/continuation_tests.rs` | `check_continuation_*` cases + `most_recent_session_in_dir_*` cases (including the exact-mtime tie order) + `bug_reproducer_632_*` content-qualification cases + `bug_reproducer_640_*` source check for a single-key `sort_by` comparator |
+| `../../tests/continuation_tests.rs` | `check_continuation_*` cases + `most_recent_session_in_dir_*` cases (including the exact-mtime tie order) + `bug_reproducer_632_*` content-qualification cases + `bug_reproducer_640_*` source check for a single-key `sort_by` comparator + `session_entrypoint_*` cases (first entrypoint wins, spaced colon, quoted text ignored, none/missing/directory) |
 | `../../tests/session_id_tests.rs` | `SessionId` newtype unit tests |
