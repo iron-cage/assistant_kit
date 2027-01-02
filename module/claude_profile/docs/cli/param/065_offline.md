@@ -27,7 +27,7 @@ clp .models offline::1 name::haiku
 **Notes:**
 - Offline mode returns the workspace-curated catalog from `claude_quota::STATIC_MODELS`, derived from `contract/claude_code/docs/model/readme.md`. This catalog may lag behind the live API when new models are released.
 - Live mode is preferred when checking invite-only model access (e.g., `claude-fable-5`) or confirming the latest available models.
-- Combine with `name::` to quickly look up a specific model without network access: `clp .models offline::1 name::claude-opus-4-8`.
+- Combine with [`name::`](089_models_name.md) to quickly look up a specific model without network access: `clp .models offline::1 name::claude-opus-4-8`.
 
 ### Referenced Type
 

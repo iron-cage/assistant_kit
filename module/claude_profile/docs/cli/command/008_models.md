@@ -8,7 +8,7 @@ Model discovery command.
 
 List available Claude API models with capabilities. By default queries the live `GET /v1/models` endpoint using the current account's OAuth token. Use `offline::1` for the static workspace catalog when no credentials are active.
 
--- **Parameters:** [`format::`](../param/002_format.md), [`offline::`](../param/065_offline.md), [`name::`](../param/001_name.md)
+-- **Parameters:** [`format::`](../param/002_format.md), [`offline::`](../param/065_offline.md), [`name::`](../param/089_models_name.md)
 -- **Exit:** 0 (success) | 2 (runtime: no active account; active account has no valid access token; active account's saved token is locally expired; live API rejects the token with `HTTP 401`; other API failure)
 
 **Syntax:**
@@ -25,7 +25,7 @@ clp .models name::claude-opus     # filter by ID substring
 |-----------|------|---------|---------|
 | [`format::`](../param/002_format.md) | [`OutputFormat`](../type/002_output_format.md) | `table` | Output format: text / json / table |
 | [`offline::`](../param/065_offline.md) | `bool` | `0` | Use static embedded model catalog; no network call |
-| [`name::`](../param/001_name.md) | `string` | *(empty)* | Substring filter on model ID (case-insensitive) |
+| [`name::`](../param/089_models_name.md) | `string` | *(empty)* | Substring filter on model ID (case-insensitive) |
 
 **Algorithm (live mode, 3 steps):**
 1. Obtain the active account's token via `fetch_active_token()` (`src/commands/models.rs`): resolve the active account name, read `{name}.credentials.json` from the persistent store, and compare its `expiresAt` against the current time BEFORE returning — a locally-expired token short-circuits with an actionable message (`.usage refresh::1` or `offline::1`) instead of reaching the network call.

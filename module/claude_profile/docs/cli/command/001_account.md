@@ -1,6 +1,6 @@
 # Commands: Account
 
-Account management commands: list, save, use, delete, limits, and relogin.
+Account management commands: list, save, use, delete, limits, relogin, renewal, and inspect.
 
 ---
 
@@ -940,7 +940,7 @@ clp .account.inspect format::json | jq '.memberships | length'
 
 ### Referenced Command Group
 
-Evaluated against `.account.use` and `.usage` under the strict [command_group](../command_group/readme.md) identity test (same dispatch function, same parameter set) — does not qualify. `account_inspect_routine()` (`src/commands/account_inspect.rs:125`) has zero cross-calls with `account_use_routine()` (`src/commands/account_ops.rs:21`) or `usage_routine()` (`src/usage/api.rs:78`). The "behaves identically" claim above is precise only about the underlying primitive: `account_inspect_routine()` calls `attempt_expired_token_refresh()` (`src/usage/api_switch.rs:95`) at `src/commands/account_inspect.rs:176`, and `account_use_routine()` calls the same wrapper at `src/commands/account_ops.rs:215` — that specific wrapper is genuinely shared with `.account.use`, not `.usage`. `usage_routine()` instead calls a different wrapper, `apply_refresh()` (`src/usage/refresh.rs:76`, invoked at `src/usage/api.rs:157`), which iterates the full account list with 401/403/429 retry branching that `attempt_expired_token_refresh()` does not have. All three commands converge only at the deepest shared primitive, `refresh_account_token()` (`../claude_profile_core/src/account/refresh.rs`) — ordinary layered reuse of one OAuth-refresh function, not evidence of shared dispatch. Parameter sets also diverge: 4 params here vs. 9 on `.account.use` vs. 35 on `.usage`. See [`command_group/readme.md`](../command_group/readme.md) Evaluated, Not Qualifying for the full analysis.
+Evaluated against `.account.use` and `.usage` under the strict [command_group](../command_group/readme.md) identity test (same dispatch function, same parameter set) — does not qualify. `account_inspect_routine()` (`src/commands/account_inspect.rs:127`) has zero cross-calls with `account_use_routine()` (`src/commands/account_ops.rs:21`) or `usage_routine()` (`src/usage/api.rs:49`). The "behaves identically" claim above is precise only about the underlying primitive: `account_inspect_routine()` calls `attempt_expired_token_refresh()` (`src/usage/api_switch.rs:142`) at `src/commands/account_inspect.rs:178`, and `account_use_routine()` calls the same wrapper at `src/commands/account_ops.rs:229` — that specific wrapper is genuinely shared with `.account.use`, not `.usage`. `usage_routine()` instead calls a different wrapper, `apply_refresh()` (`src/usage/refresh.rs:78`, invoked at `src/usage/api.rs:145`), which iterates the full account list with 401/403/429 retry branching that `attempt_expired_token_refresh()` does not have. All three commands converge only at the deepest shared primitive, `refresh_account_token()` (`../claude_profile_core/src/account/refresh.rs`) — ordinary layered reuse of one OAuth-refresh function, not evidence of shared dispatch. Parameter sets also diverge: 4 params here vs. 9 on `.account.use` vs. 42 on `.usage`. See [`command_group/readme.md`](../command_group/readme.md) Evaluated, Not Qualifying for the full analysis.
 
 ### Referenced Features
 
