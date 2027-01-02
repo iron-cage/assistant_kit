@@ -1,6 +1,7 @@
 //! Bug reproducers for session-ID lookup: a non-prefix substring anywhere in
-//! the ID must not match (BUG-490), and an exact ID must win over the longer
-//! IDs it prefixes (BUG-654, documented on its own test below).
+//! the ID must not match (BUG-490), an exact ID must win over the longer IDs it
+//! prefixes (BUG-654), and a blank ID is rejected by every command that reads
+//! one (BUG-657). BUG-654 and BUG-657 are documented on their own tests below.
 //!
 //! The module-level sections below document BUG-490.
 //!
@@ -45,7 +46,9 @@
 //! actual diff — a mechanical, unrelated one-line logic change can ride along
 //! inside a large, legitimately-docs-focused commit and go unnoticed because
 //! nothing in the message or review flags it as a behavior change.
-// BUG-654 — reproducer, plus the unique-prefix and ambiguous-prefix test
+// BUG-653 — the every-lookup test reaches show and export through `project_holding_session`
+// BUG-654 — reproducer, plus the unique-prefix, ambiguous-prefix and every-lookup tests
+// BUG-657 — reproducer for a blank session id given to every command that reads one
 
 mod common;
 
@@ -356,4 +359,138 @@ fn test_unique_prefix_resolves_and_ambiguous_prefix_is_rejected()
     common::stderr( &topic ).contains( "Session not found for topic: wor" ),
     "topic:: must name a session exactly, got:\n{}", common::stderr( &topic )
   );
+}
+
+/// Every command that looks a session up rejects an ambiguous prefix the same way.
+///
+/// ## Purpose
+///
+/// BUG-654's rule lives in one shared lookup, but each command reaches it its
+/// own way: `.session.show` and `.session.export` first find the project
+/// holding the session (BUG-653), `.session.search` scans every project,
+/// `.session.tail` and `.storage.count` look in one. None may turn the
+/// ambiguity into "not found", or into a guess.
+///
+/// ## Coverage
+///
+/// With six sessions starting `-wor`, each of the five commands exits 1 with
+/// the one error, naming the first five candidates in order and then `…`; the
+/// export writes no file.
+///
+/// ## Validation Strategy
+///
+/// The five-session family of the reproducer, plus `-workout`.
+///
+/// ## Related Requirements
+///
+/// `docs/cli/param/14_session_id.md` — an ambiguous prefix is an error
+#[ test ]
+fn test_every_lookup_rejects_an_ambiguous_prefix()
+{
+  let ( root, cwd ) = prefix_family();
+  common::write_raw_session( root.path(), cwd.path(), "-workout", &[ marked_session_line( "-workout" ) ] );
+  let exported = cwd.path().join( "exported.md" );
+  let output_arg = format!( "output::{}", exported.display() );
+  let project_arg = format!( "project::{}", cwd.path().display() );
+
+  let runs : [ &[ &str ]; 5 ] =
+  [
+    &[ ".session.show", "session_id::-wor" ],
+    &[ ".session.export", "session_id::-wor", output_arg.as_str() ],
+    &[ ".session.search", "query::TEXT", "session::-wor" ],
+    &[ ".session.tail", "session_id::-wor" ],
+    &[ ".storage.count", "target::entries", project_arg.as_str(), "session::-wor" ],
+  ];
+  let ambiguous = concat!
+  (
+    "session_id '-wor' matches 6 sessions: ",
+    "-work, -work2, -work_notes, -workday, -workout, …",
+  );
+  for args in runs
+  {
+    let out = clg_from( &root, &cwd, args );
+    let stderr = common::stderr( &out );
+    common::assert_exit( &out, 1 );
+    assert!(
+      stderr.contains( ambiguous ),
+      "`{}` must reject the ambiguous prefix, got:\n{stderr}", args.join( " " )
+    );
+  }
+  assert!( !exported.exists(), "an ambiguous export must write nothing" );
+}
+
+/// BUG-657 reproducer: a blank session id is rejected by every command that
+/// reads one, never taken for a match of every session.
+///
+/// ## Root Cause
+///
+/// Only `.session.show` and `.session.tail` trimmed and rejected a blank id,
+/// each with its own copy of the check. `.session.export`, `.session.search`
+/// and `.storage.count` passed `""` to `session_match`, which every id
+/// `starts_with`, so a one-session project's only session was exported,
+/// searched or counted. `.project.list` matched `""` as a substring of every id,
+/// and `.session.locate` tested `is_empty()` on the untrimmed value.
+///
+/// ## Why Not Caught
+///
+/// No test passed a blank session value to any command. The `SessionId` and
+/// `SessionFilter` test specs name both errors (TC-3, TC-2), but nothing
+/// implemented them, and show's own check was untested too.
+///
+/// ## Fix Applied
+///
+/// Every `SessionId` parameter is read through `session_id_param`, which trims
+/// the value and rejects a blank one. `.project.list` checks its `SessionFilter`
+/// where it reads it, and `.session.locate` trims before its own check.
+///
+/// ## Prevention
+///
+/// One test passes an empty and a spaces-only value to every command that reads
+/// a session id, and asserts each type's documented error.
+///
+/// ## Pitfall
+///
+/// A prefix lookup or substring filter turns an empty string into a wildcard;
+/// with one session in scope, the wrong answer looks like the right one.
+// test_kind: bug_reproducer(BUG-657)
+#[ test ]
+fn bug_657_blank_session_id_is_rejected_by_every_reader()
+{
+  const SESSION_ID : &str = "session_id must be non-empty";
+
+  let root = TempDir::new().unwrap();
+  let cwd = TempDir::new().unwrap();
+  common::write_raw_session( root.path(), cwd.path(), "-only", &[ marked_session_line( "-only" ) ] );
+  let exported = cwd.path().join( "exported.md" );
+  let output_arg = format!( "output::{}", exported.display() );
+  let project_arg = format!( "project::{}", cwd.path().display() );
+
+  // `""` reaches the routine as an empty string; three spaces, as argv `session_id::   `,
+  // reach it quoted and untrimmed.
+  for blank in [ "\"\"", "   " ]
+  {
+    let session_id = format!( "session_id::{blank}" );
+    let session = format!( "session::{blank}" );
+    let runs : [ ( &[ &str ], &str ); 7 ] =
+    [
+      ( &[ ".session.show", session_id.as_str() ], SESSION_ID ),
+      ( &[ ".session.tail", session_id.as_str() ], SESSION_ID ),
+      ( &[ ".session.export", session_id.as_str(), output_arg.as_str() ], SESSION_ID ),
+      ( &[ ".session.search", "query::TEXT", session.as_str() ], SESSION_ID ),
+      ( &[ ".storage.count", "target::entries", project_arg.as_str(), session.as_str() ], SESSION_ID ),
+      ( &[ ".project.list", "detail::sessions", session.as_str() ], "session filter must be non-empty" ),
+      ( &[ ".session.locate", session.as_str() ], "session must be a non-empty UUID (no path separators)" ),
+    ];
+    for ( args, message ) in runs
+    {
+      let out = clg_from( &root, &cwd, args );
+      let stderr = common::stderr( &out );
+      common::assert_exit( &out, 1 );
+      assert!(
+        stderr.contains( message ),
+        "`{}` must reject the blank value, got:\n{stderr}", args.join( " " )
+      );
+    }
+  }
+  assert!( !exported.exists(), "a blank export must write nothing" );
 }

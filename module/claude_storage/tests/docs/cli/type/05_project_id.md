@@ -1,5 +1,8 @@
 # Type :: 5. `ProjectId`
 
+<!-- BUG-658 — TC-5 and TC-7: an empty or spaces-only value is rejected by every command that reads one -->
+<!-- BUG-661 — TC-6's message for a missing project -->
+
 Type constraint tests for `ProjectId` — multi-format project identifier.
 
 **Source:** [type/05_project_id.md](../../../../docs/cli/type/05_project_id.md)
@@ -14,14 +17,15 @@ Type constraint tests for `ProjectId` — multi-format project identifier.
 | TC-4 | Path(...) form accepted | Valid Input |
 | TC-5 | Empty input rejected | Invalid Input |
 | TC-6 | Unresolvable project rejected | Not Found |
+| TC-7 | Spaces-only input rejected | Invalid Input |
 
 ## Test Coverage Summary
 
 - Valid Input: 4 tests (TC-1, TC-2, TC-3, TC-4)
-- Invalid Input: 1 test (TC-5)
+- Invalid Input: 2 tests (TC-5, TC-7)
 - Not Found: 1 test (TC-6)
 
-**Total:** 6 cases
+**Total:** 7 cases
 
 ## Test Cases
 
@@ -61,9 +65,9 @@ Type constraint tests for `ProjectId` — multi-format project identifier.
 
 ### TC-5: Empty input rejected
 
-- **Given:** Input string `""`
+- **Given:** Input string `""`, from every command that reads a `ProjectId`
 - **When:** `ProjectId` is parsed
-- **Then:** Rejected; error message is `project must be non-empty`
+- **Then:** Rejected; error message is `project must be non-empty`, never the storage's `projects/` directory as a project
 
 ---
 
@@ -71,4 +75,12 @@ Type constraint tests for `ProjectId` — multi-format project identifier.
 
 - **Given:** Input string `"/home/alice/no-such-project"` and no matching project in storage
 - **When:** `ProjectId` is resolved
-- **Then:** Rejected; error message is `project not found: /home/alice/no-such-project`
+- **Then:** Rejected; error message starts `Failed to load project /home/alice/no-such-project: Project not found: `
+
+---
+
+### TC-7: Spaces-only input rejected
+
+- **Given:** Input string `"   "`, from every command that reads a `ProjectId`
+- **When:** `ProjectId` is parsed
+- **Then:** Rejected; error message is `project must be non-empty`, never a UUID of the spaces

@@ -1,5 +1,7 @@
 # Parameter :: 26. `depth::`
 
+<!-- BUG-664 — each command's own copy of the depth walk, in the files that declare it -->
+
 ### Scope
 
 - **Purpose**: Specify the `depth::` CLI parameter.
@@ -20,7 +22,7 @@ Maximum path-component distance a `scope::under`/`relevant`/`around` walk may tr
 
 **Default:** `3`
 
-**Commands:** [`.usage.list`](../command/13_usage_list.md), [`.usage.aggregate`](../command/14_usage_aggregate.md) — two commands register this parameter, both reusing the identical parsing/validation/depth-walk code from `src/cli/scope.rs`; [`.usage.aggregate`](../command/14_usage_aggregate.md) does not redefine or extend the semantics below in any way.
+**Commands:** [`.usage.list`](../command/13_usage_list.md), [`.usage.aggregate`](../command/14_usage_aggregate.md) — two commands register this parameter with one rule: each validates it and walks depth with its own identical copy of the code (`beyond_depth`/`component_distance` in `src/cli/usage.rs` and again in `src/cli/rollup.rs`), over the scope resolution both share from `src/cli/scope.rs`; [`.usage.aggregate`](../command/14_usage_aggregate.md) does not redefine or extend the semantics below in any way.
 
 **Purpose:** Bounds how far a tree-walking `scope::` value (`under`, `relevant`, `around`) may travel from `path::` before a candidate project is excluded, counted in filesystem path components (e.g. `/a/b/c` is depth 3 from `/`). Introduced for [`.usage.list`](../command/13_usage_list.md) specifically — the other `scope::`/`path::` implementers (e.g. [`.project.list`](../command/07_project_list.md)) walk their ancestor/descendant trees uncapped, because they only list sessions (filesystem-cheap). `.usage.list` must open and parse every candidate session to compute its stats table, a materially higher per-candidate cost that justifies a depth safety-valve `.project.list` doesn't need. [`.usage.aggregate`](../command/14_usage_aggregate.md) inherits the exact same justification unchanged — it walks and parses the same candidate sessions `.usage.list` does, just aggregates them differently afterward. Ignored when `scope::` is `local` (single project, no walk) or `global` (whole storage, no anchor to measure distance from).
 

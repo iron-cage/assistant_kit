@@ -1,5 +1,7 @@
 # Command :: `.usage.aggregate`
 
+<!-- BUG-664 — INT-12 smoke-tests the command's own copy of the depth walk -->
+
 Integration tests for the `.usage.aggregate` command, implemented in `tests/cli_cmd_usage_aggregate_test.rs`. Tests verify grouping (session/project/model/day), `sort::`/`order::` wiring, column projection (`columns::`), the `model::` filter's percent-recompute-against-filtered-total behavior, `limit::`'s post-aggregation cap semantics, a byte-exact worked-example render, and exit/validation codes. `scope::`/`depth::` reuse `.usage.list`'s own machinery byte-for-byte and are only smoke-tested here (INT-11/INT-12) — exhaustive per-value coverage lives in `cli_cmd_usage_list_test.rs`'s own INT-1 through INT-8.
 
 **Source:** [command/14_usage_aggregate.md](../../../../docs/cli/command/14_usage_aggregate.md)
@@ -233,7 +235,7 @@ CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .usage.aggregate scope::under path::/a
 
 **Expected behavior:**
 - Fixture: projects at `/a`, `/a/b`, `/a/b/c`, each with one session
-- Output contains the `/a` (distance 0) and `/a/b` (distance 1) sessions; the `/a/b/c` (distance 2) session is absent — confirms `.usage.aggregate` wires `depth::` into the same `beyond_depth`/`component_distance` boundary check `.usage.list` already exhaustively tests (`cli_cmd_usage_list_test.rs` INT-7/INT-8); NOT a re-derivation
+- Output contains the `/a` (distance 0) and `/a/b` (distance 1) sessions; the `/a/b/c` (distance 2) session is absent — confirms `.usage.aggregate` wires `depth::` into its own copy of the `beyond_depth`/`component_distance` boundary check `.usage.list` exhaustively tests (`cli_cmd_usage_list_test.rs` INT-7/INT-8); NOT a re-derivation
 - Exit code: 0
 - **Source:** [command/14_usage_aggregate.md](../../../../docs/cli/command/14_usage_aggregate.md), [param/26_depth.md](../../../../docs/cli/param/26_depth.md)
 

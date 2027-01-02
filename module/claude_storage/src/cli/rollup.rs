@@ -8,6 +8,10 @@
 //! new CLI parameters, and renders the chosen column projection. Never
 //! duplicates the core engine's own grouping/sort/filter logic (see
 //! `claude_storage_core/src/rollup.rs`'s own doc comment for that split).
+// BUG-650 — record-derived labels are neutralised before they are printed
+// BUG-658 — a blank `path::` is rejected, not taken for a scope anchor
+// BUG-662 — how a miss gets its exit code 2
+// BUG-666 — a scan warns of a project or session it skips
 
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
 use claude_storage_core::
@@ -15,8 +19,10 @@ use claude_storage_core::
   GroupKey, SortKey, SortOrder, StringMatcher, Project, RollupInput, RollupParams, RollupRow,
   build_rollup,
 };
-use super::storage::create_storage;
+use super::storage::{ create_storage, storage_path_param, warn_skipped_project, warn_skipped_session };
 use super::scope::{ validate_scope, resolve_scoped_projects, resolve_base_path };
+use super::format::terminal_safe;
+use super::exit_code::exit_2_error;
 
 /// Column selectable via `columns::` — a CLI-only projection concern,
 /// mirroring `.usage.list`'s own `render_row`/`format_tokens` split: the core
@@ -118,7 +124,7 @@ fn default_columns( group_by : GroupKey ) -> Vec< ColumnKey >
 ///
 /// # Exit Codes
 ///
-/// Exits directly with code 2 when `scope::local` resolves no project —
+/// Fails with exit code 2 (`exit_2_error`) when `scope::local` resolves no project —
 /// matches the `.usage.list`/`.session.tail`/`.storage.show` "not found = usage error"
 /// convention.
 ///
@@ -148,13 +154,13 @@ pub fn rollup_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   let columns = parse_columns( cmd.get_string( "columns" ), group_by )?;
   let model_filter = cmd.get_string( "model" ).map( StringMatcher::new );
   let scope = validate_scope( cmd.get_string( "scope" ), "local" )?;
-  let path_raw = cmd.get_string( "path" );
+  let path_raw = storage_path_param( &cmd, "path" )?;
 
   let storage = create_storage()?;
   let projects = resolve_scoped_projects( &storage, &scope, path_raw )?;
   if scope == "local" && projects.is_empty()
   {
-    exit_no_project( path_raw );
+    return Err( no_project_error( path_raw ) );
   }
 
   // depth:: caps candidate distance only for the walking scopes; `local` and
@@ -196,27 +202,24 @@ pub fn rollup_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   Ok( OutputData::new( output, "text" ) )
 }
 
-/// Report the missing local-scope project on stderr and exit 2.
+/// The exit-2 error for a missing local-scope project.
 ///
-/// Deliberately a local copy of `.usage.list`'s own `exit_no_project` — see
+/// Deliberately a local copy of `.usage.list`'s own `no_project_error` — see
 /// `usage.rs`'s `session_mtime`/`short_id` precedent comments for the same
 /// established rationale: small, command-specific glue stays local rather
 /// than coupling two independent commands through a shared private helper.
-fn exit_no_project( path_raw : Option< &str > ) -> !
+fn no_project_error( path_raw : Option< &str > ) -> ErrorData
 {
-  if let Some( raw ) = path_raw
+  let message = match path_raw
   {
-    match resolve_base_path( Some( raw ) )
+    Some( raw ) => match resolve_base_path( Some( raw ) )
     {
-      Ok( resolved ) => eprintln!( "No project found for path: {}", resolved.display() ),
-      Err( _ ) => eprintln!( "No project found for path: {raw}" ),
-    }
-  }
-  else
-  {
-    eprintln!( "No project found for current directory" );
-  }
-  std::process::exit( 2 );
+      Ok( resolved ) => format!( "No project found for path: {}", resolved.display() ),
+      Err( _ ) => format!( "No project found for path: {raw}" ),
+    },
+    None => "No project found for current directory".to_string(),
+  };
+  exit_2_error( message )
 }
 
 /// Build unsorted [`RollupInput`]s for every non-agent session across
@@ -230,7 +233,7 @@ fn exit_no_project( path_raw : Option< &str > ) -> !
 /// storage-path representation for a second, unrelated purpose.
 ///
 /// Deliberately a local copy of `.usage.list`'s own `collect_rows` shape (same
-/// precedent as `exit_no_project` above).
+/// precedent as `no_project_error` above).
 ///
 /// Deduplicates by `session_id` across the ENTIRE `projects` walk (not
 /// per-project): when the same session physically exists as a top-level
@@ -260,13 +263,29 @@ fn collect_inputs(
   let mut by_session : std::collections::HashMap< String, RollupInput > = std::collections::HashMap::new();
   for project in projects
   {
-    let Ok( sessions ) = project.sessions() else { continue };
+    let sessions = match project.sessions()
+    {
+      Ok( sessions ) => sessions,
+      Err( e ) =>
+      {
+        warn_skipped_project( project, &e );
+        continue;
+      }
+    };
     for mut session in sessions
     {
       // Belt and braces: `Project::sessions()` already excludes `agent-*`
       // sidecar files; the guard keeps the exclusion explicit and local.
       if session.is_agent_session() { continue; }
-      let Ok( stats ) = session.stats() else { continue };
+      let stats = match session.stats()
+      {
+        Ok( stats ) => stats,
+        Err( e ) =>
+        {
+          warn_skipped_session( &session, &e );
+          continue;
+        }
+      };
       if let Some( ( cap, base ) ) = depth_filter
       {
         if beyond_depth( &stats, *cap, base ) { continue; }
@@ -289,7 +308,7 @@ fn collect_inputs(
 /// A session with no recorded cwd is kept — mirrors the scope resolver's own
 /// conservative-include fallback for unverifiable paths. Deliberately a
 /// local copy of `.usage.list`'s own `beyond_depth` (same precedent as
-/// `exit_no_project` above).
+/// `no_project_error` above).
 fn beyond_depth( stats : &claude_storage_core::SessionStats, cap : usize, base : &std::path::Path ) -> bool
 {
   let Some( cwd ) = stats.cwd.as_deref() else { return false };
@@ -475,6 +494,11 @@ fn render_row
 /// Render one cell, padded/truncated to its column's fixed width. `rank` is
 /// only consulted by [`ColumnKey::Rank`] and `projects`/`group_by` only by
 /// [`ColumnKey::Project`] — see `render_row`'s doc comment.
+///
+/// Group, project and timestamp labels come from session records — the
+/// recorded working directory, the model name, the entry timestamps — and are
+/// neutralised (`terminal_safe`) like all session text before they are cut
+/// to width (BUG-650).
 fn render_cell
 (
   row      : &RollupRow,
@@ -497,10 +521,11 @@ fn render_cell
       // column but left standing here for `Group` under this one dimension
       // (`Fix(BUG-550)`). `session`/`model`/`day` values are never paths, so
       // they keep the original `short_id` + head-truncation.
+      let group = terminal_safe( &row.group );
       let text = match group_by
       {
-        GroupKey::Project => truncate_path_tail( &row.group, width ),
-        GroupKey::Session | GroupKey::Model | GroupKey::Day => truncate_str( short_id( &row.group ), width ),
+        GroupKey::Project => truncate_path_tail( &group, width ),
+        GroupKey::Session | GroupKey::Model | GroupKey::Day => truncate_str( short_id( &group ), width ),
       };
       format!( "{text:<width$}" )
     }
@@ -515,7 +540,7 @@ fn render_cell
         GroupKey::Project => row.group.as_str(),
         GroupKey::Model | GroupKey::Day => "-",
       };
-      let text = truncate_path_tail( label, width );
+      let text = truncate_path_tail( &terminal_safe( label ), width );
       format!( "{text:<width$}" )
     }
     ColumnKey::Sessions => format!( "{:>width$}", row.sessions ),
@@ -528,14 +553,22 @@ fn render_cell
     ColumnKey::MaxContext => format!( "{:>width$}", format_tokens( row.max_context ) ),
     ColumnKey::Total => format!( "{:>width$}", format_tokens( row.total() ) ),
     ColumnKey::Percent => format!( "{:>width$}", format!( "{:.1}%", row.percent ) ),
-    ColumnKey::First => { let text = row.first.as_deref().unwrap_or( "-" ); format!( "{text:<width$}" ) }
-    ColumnKey::Last => { let text = row.last.as_deref().unwrap_or( "-" ); format!( "{text:<width$}" ) }
+    ColumnKey::First =>
+    {
+      let text = terminal_safe( row.first.as_deref().unwrap_or( "-" ) );
+      format!( "{text:<width$}" )
+    }
+    ColumnKey::Last =>
+    {
+      let text = terminal_safe( row.last.as_deref().unwrap_or( "-" ) );
+      format!( "{text:<width$}" )
+    }
   }
 }
 
 /// Format a token count: bare below 1000, `N.Nk` in the thousands, `N.NM`
 /// from a million up. Deliberately a local copy of `.usage.list`'s own
-/// `format_tokens` (same precedent as `exit_no_project` above).
+/// `format_tokens` (same precedent as `no_project_error` above).
 fn format_tokens( n : u64 ) -> String
 {
   if n < 1_000
@@ -556,7 +589,7 @@ fn format_tokens( n : u64 ) -> String
 
 /// First 8 characters of a UUID-shaped group label; other labels (project
 /// cwd, model name, day) pass through unchanged. Deliberately a local copy
-/// of `.usage.list`'s own `short_id` (same precedent as `exit_no_project` above).
+/// of `.usage.list`'s own `short_id` (same precedent as `no_project_error` above).
 fn short_id( id : &str ) -> &str
 {
   const UUID_LEN : usize = 36;

@@ -1,5 +1,7 @@
 # Parameter :: 41. `latest::`
 
+<!-- BUG-668 — a Boolean takes `1`/`true`/`yes` and `0`/`false`/`no`, in any case -->
+
 ### Scope
 
 - **Purpose**: Specify the `latest::` CLI parameter.
@@ -14,7 +16,7 @@ Selects the most recently modified qualifying session file in the resolved stora
 **Fundamental Type:** Boolean
 
 **Constraints:**
-- Accepts `0`/`1` (unilang Boolean)
+- Valid values: `1`, `true` or `yes` turn it on; `0`, `false` or `no` turn it off, in any case; anything else is an argument error (exit 1)
 - Mutually exclusive with `session::` and `topic::` in `.session.locate` — more than one selector is an argument error (exit 1)
 
 **Default:** `0` — but the *behavior* is the effective default: `.session.locate` with no selector at all behaves identically to `latest::1`. The explicit form exists for script readability and forward compatibility, not because it changes anything today.

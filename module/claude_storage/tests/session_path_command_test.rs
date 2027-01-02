@@ -50,7 +50,9 @@
 //! - Missing `path::` defaults to cwd (issue-037)
 //! - Invalid strategy rejected
 //! - Empty topic rejected
+// BUG-669 — code spans in its doc comments showed stray backticks
 #![ cfg( unix ) ]
+// BUG-659 — the four empty-topic tests give `topic::""`, which reaches the check
 
 mod common;
 
@@ -105,7 +107,7 @@ fn it_path_default_cwd()
   );
 }
 
-/// `.project.locate ``path::PAT``H` returns storage path for given directory
+/// `.project.locate path::PATH` returns storage path for given directory
 #[ test ]
 fn it_path_explicit_path()
 {
@@ -132,7 +134,7 @@ fn it_path_explicit_path()
   );
 }
 
-/// `.project.locate ``topic::NAM``E` appends topic suffix to storage path
+/// `.project.locate topic::NAME` appends topic suffix to storage path
 #[ test ]
 fn it_path_with_topic()
 {
@@ -180,14 +182,14 @@ fn it_path_nonexistent_exits_0()
   );
 }
 
-/// `.project.locate topic::` (empty) rejected
+/// `.project.locate topic::""` (empty) rejected with its own message; a bare `topic::` is the parser's error
 #[ test ]
 fn it_path_empty_topic_rejected()
 {
   let home = tempfile::TempDir::new().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".project.locate", "topic::" ] )
+    .args( [ ".project.locate", "topic::\"\"" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -197,12 +199,12 @@ fn it_path_empty_topic_rejected()
   let combined = format!( "{stderr}{stdout}" );
 
   assert!(
-    !output.status.success(),
-    "Should fail with empty topic. Got: {combined}"
+    output.status.code() == Some( 1 ) && combined.contains( "topic must be non-empty" ),
+    "Should fail with `topic must be non-empty`. Got: {combined}"
   );
 }
 
-/// `.project.locate ``topic::sub``/dir` (slash in topic) rejected
+/// `.project.locate topic::sub/dir` (slash in topic) rejected
 #[ test ]
 fn it_path_slash_in_topic_rejected()
 {
@@ -410,14 +412,14 @@ fn it_exists_topic_checks_topic_storage()
   );
 }
 
-/// `.project.exists` empty topic rejected
+/// `.project.exists` empty topic (`topic::""`) rejected with its own message
 #[ test ]
 fn it_exists_empty_topic_rejected()
 {
   let home = tempfile::TempDir::new().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".project.exists", "topic::" ] )
+    .args( [ ".project.exists", "topic::\"\"" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -427,14 +429,14 @@ fn it_exists_empty_topic_rejected()
   let combined = format!( "{stderr}{stdout}" );
 
   assert!(
-    !output.status.success(),
-    "Should fail with empty topic. Got: {combined}"
+    output.status.code() == Some( 1 ) && combined.contains( "topic must be non-empty" ),
+    "Should fail with `topic must be non-empty`. Got: {combined}"
   );
 }
 
 // ─── .session_dir.locate tests ───────────────────────────────────────────────────────
 
-/// `.session_dir.locate ``path::PAT``H` returns `{path}/-default_topic`
+/// `.session_dir.locate path::PATH` returns `{path}/-default_topic`
 #[ test ]
 fn it_session_dir_default_topic()
 {
@@ -464,7 +466,7 @@ fn it_session_dir_default_topic()
   );
 }
 
-/// `.session_dir.locate ``path::PATH`` ``topic::TOPI``C` returns `{path}/-{topic}`
+/// `.session_dir.locate path::PATH topic::TOPIC` returns `{path}/-{topic}`
 #[ test ]
 fn it_session_dir_custom_topic()
 {
@@ -568,7 +570,7 @@ fn it_session_dir_does_not_create_directory()
   );
 }
 
-/// `.session_dir.locate` empty topic rejected
+/// `.session_dir.locate` empty topic (`topic::""`) rejected with its own message
 #[ test ]
 fn it_session_dir_empty_topic_rejected()
 {
@@ -577,7 +579,7 @@ fn it_session_dir_empty_topic_rejected()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session_dir.locate", &format!( "path::{base}" ), "topic::" ] )
+    .args( [ ".session_dir.locate", &format!( "path::{base}" ), "topic::\"\"" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -589,8 +591,8 @@ fn it_session_dir_empty_topic_rejected()
   );
 
   assert!(
-    !output.status.success(),
-    "Should fail with empty topic. Got: {combined}"
+    output.status.code() == Some( 1 ) && combined.contains( "topic must be non-empty" ),
+    "Should fail with `topic must be non-empty`. Got: {combined}"
   );
 }
 
@@ -748,7 +750,7 @@ fn it_session_ensure_line1_is_session_dir_path()
   );
 }
 
-/// `.session_dir.ensure ``strategy::resum``e` forces resume even when no history
+/// `.session_dir.ensure strategy::resume` forces resume even when no history
 #[ test ]
 fn it_session_ensure_force_resume_overrides_fresh()
 {
@@ -780,7 +782,7 @@ fn it_session_ensure_force_resume_overrides_fresh()
   );
 }
 
-/// `.session_dir.ensure ``strategy::fres``h` forces fresh even when history exists
+/// `.session_dir.ensure strategy::fresh` forces fresh even when history exists
 #[ test ]
 fn it_session_ensure_force_fresh_overrides_resume()
 {
@@ -909,7 +911,7 @@ fn it_session_ensure_cwd_default()
   );
 }
 
-/// `.session_dir.ensure ``strategy::invali``d` rejected
+/// `.session_dir.ensure strategy::invalid` rejected
 #[ test ]
 fn it_session_ensure_invalid_strategy_rejected()
 {
@@ -937,7 +939,7 @@ fn it_session_ensure_invalid_strategy_rejected()
   );
 }
 
-/// `.session_dir.ensure` empty topic rejected
+/// `.session_dir.ensure` empty topic (`topic::""`) rejected with its own message
 #[ test ]
 fn it_session_ensure_empty_topic_rejected()
 {
@@ -946,7 +948,7 @@ fn it_session_ensure_empty_topic_rejected()
   let base = project.path().to_str().unwrap();
 
   let output = common::clg_cmd()
-    .args( [ ".session_dir.ensure", &format!( "path::{base}" ), "topic::" ] )
+    .args( [ ".session_dir.ensure", &format!( "path::{base}" ), "topic::\"\"" ] )
     .env( "HOME", home.path() )
     .output()
     .expect( "Failed to execute" );
@@ -958,8 +960,8 @@ fn it_session_ensure_empty_topic_rejected()
   );
 
   assert!(
-    !output.status.success(),
-    "Should fail with empty topic. Got: {combined}"
+    output.status.code() == Some( 1 ) && combined.contains( "topic must be non-empty" ),
+    "Should fail with `topic must be non-empty`. Got: {combined}"
   );
 }
 
@@ -997,7 +999,7 @@ fn it_path_output_single_line_ending_slash()
   );
 }
 
-/// `.path ``path::``~` expands tilde to home directory (IT-7)
+/// `.path path::~` expands tilde to home directory (IT-7)
 #[ test ]
 fn it_path_tilde_expansion()
 {
@@ -1027,7 +1029,7 @@ fn it_path_tilde_expansion()
   );
 }
 
-/// `.path ``path::``.` resolves to cwd (IT-8)
+/// `.path path::.` resolves to cwd (IT-8)
 #[ test ]
 fn it_path_dot_resolves_to_cwd()
 {
@@ -1060,7 +1062,7 @@ fn it_path_dot_resolves_to_cwd()
 
 // ─── .session_dir.locate additional coverage ────────────────────────────────────────
 
-/// `.session_dir.locate ``path::``~` expands tilde in `path::` (IT-5)
+/// `.session_dir.locate path::~` expands tilde in `path::` (IT-5)
 #[ test ]
 fn it_session_dir_tilde_expansion()
 {
@@ -1090,7 +1092,7 @@ fn it_session_dir_tilde_expansion()
   );
 }
 
-/// `.session_dir.locate ``path::``.` resolves to cwd (IT-6)
+/// `.session_dir.locate path::.` resolves to cwd (IT-6)
 #[ test ]
 fn it_session_dir_dot_resolves_to_cwd()
 {

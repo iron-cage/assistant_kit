@@ -9,7 +9,7 @@
 //!
 //! Validates 7 validation requirements (V-012.1 through V-012.7):
 //! - query parameter required and non-empty
-//! - `case_sensitive` accepts only 0 or 1
+//! - `case_sensitive` accepts only `1`/`true`/`yes` or `0`/`false`/`no`
 //! - `entry_type` accepts only user, assistant, or all
 //! - project existence validation (when search implemented)
 //! - session existence validation (when search implemented)
@@ -23,6 +23,10 @@
 //! ## Related Requirements
 //!
 //! REQ-012: Search Command specification (spec.md:458-519)
+// BUG-659 — `test_search_query_empty` gives `query::""`, which reaches the check
+// BUG-667 — `entry_type::`/`target::` take any case, and fail with the documented message
+// BUG-668 — `case_sensitive::` takes a Boolean's six spellings
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -78,18 +82,21 @@ fn test_search_query_required()
 /// with clear error message.
 ///
 /// ## Validation Strategy
-/// Execute .session.search with empty query (`query::`). Assert:
-/// - Command fails (non-zero exit)
-/// - Error contains "query"
-/// - Error contains "empty" or "cannot be empty"
+/// Execute .session.search with an empty query, `query::""`, which reaches the check (a bare
+/// `query::` is the parser's own error). Assert:
+/// - Command exits 1
+/// - Error is the check's own, "query must be non-empty"
 ///
 /// ## Related Requirements
 /// REQ-012 V-012.2: Reject empty query string
 #[ test ]
 fn test_search_query_empty()
 {
+  let root = tempfile::TempDir::new().unwrap();
+
   let output = common::clg_cmd()
-    .args( [ ".session.search", "query::" ] )
+    .args( [ ".session.search", "query::\"\"" ] )
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .current_dir( env!( "CARGO_MANIFEST_DIR" ) )
     .output()
     .expect( "Failed to execute command" );
@@ -98,27 +105,22 @@ fn test_search_query_empty()
   let stdout = String::from_utf8_lossy( &output.stdout );
   let combined = format!( "{stderr}{stdout}" );
 
-  assert!(
-    !output.status.success(),
-    "Should fail when query empty. Got: {combined}"
-  );
+  assert_eq!( output.status.code(), Some( 1 ), "Should fail when query empty. Got: {combined}" );
 
   assert!(
-    combined.to_lowercase().contains( "query" ) &&
-    ( combined.to_lowercase().contains( "empty" ) ||
-      combined.to_lowercase().contains( "expected value" ) ),
-    "Error should mention query validation. Got: {combined}"
+    stderr.contains( "query must be non-empty" ),
+    "Error should be the query check's own. Got: {combined}"
   );
 }
 
 /// Test .session.search `case_sensitive` parameter validation (V-012.3)
 ///
 /// ## Purpose
-/// Validates that `case_sensitive` accepts only 0 or 1 per REQ-012 V-012.3.
+/// Validates that `case_sensitive` accepts only a Boolean per REQ-012 V-012.3.
 ///
 /// ## Coverage
-/// Tests invalid boolean value. Boolean parameters should only accept
-/// 0 (false) or 1 (true).
+/// Tests invalid boolean value. Boolean parameters accept only `1`, `true`
+/// or `yes` and `0`, `false` or `no`, in any case.
 ///
 /// ## Validation Strategy
 /// Execute .session.search with `case_sensitive::2` (invalid boolean). Assert:
@@ -126,7 +128,7 @@ fn test_search_query_empty()
 /// - Error mentions "`case_sensitive`" or "invalid"
 ///
 /// ## Related Requirements
-/// REQ-012 V-012.3: Validate `case_sensitive` accepts only 0 or 1
+/// REQ-012 V-012.3: Validate `case_sensitive` accepts only a Boolean
 #[ test ]
 fn test_search_case_sensitive_invalid()
 {
@@ -302,7 +304,7 @@ fn test_search_entry_type_all_is_valid_bug_reproducer_issue_021()
   );
 
   assert!(
-    !combined.contains( "Invalid entry_type" ),
+    !combined.contains( "entry_type must be" ),
     "entry_type::all must not produce invalid-value error. Got: {combined}"
   );
 }
@@ -499,7 +501,7 @@ fn test_search_plural_noun_multiple_matches()
   }
 }
 
-/// Test `.session.search ``q::TEX``T` alias produces same result as `query::TEXT` (EC-5)
+/// Test `.session.search q::TEXT` alias produces same result as `query::TEXT` (EC-5)
 ///
 /// ## Purpose
 ///

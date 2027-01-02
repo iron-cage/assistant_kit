@@ -13,6 +13,8 @@
 //! - EC-5: Invalid value "files" rejected with error
 //! - EC-6: Omitted defaults to "projects"
 //! - EC-7: `target::sessions` without `project::` counts all sessions
+// BUG-667 — `entry_type::`/`target::` take any case, and fail with the documented message
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -30,7 +32,7 @@ use tempfile::TempDir;
 /// Exit 0; numeric output representing project count.
 ///
 /// ## Validation Strategy
-/// Create fixture with projects. Run `.storage.count ``target::project``s`. Assert exit 0
+/// Create fixture with projects. Run `.storage.count target::projects`. Assert exit 0
 /// and output is a non-negative integer.
 ///
 /// ## Related Requirements
@@ -66,7 +68,7 @@ fn ec_1_target_projects_accepted()
 /// Exit 0; numeric output representing session count.
 ///
 /// ## Validation Strategy
-/// Create fixture with sessions. Run `.storage.count ``target::session``s`. Assert exit 0
+/// Create fixture with sessions. Run `.storage.count target::sessions`. Assert exit 0
 /// and output is a non-negative integer.
 ///
 /// ## Related Requirements
@@ -103,7 +105,7 @@ fn ec_2_target_sessions_accepted()
 /// Exit 0; numeric output representing entry count.
 ///
 /// ## Validation Strategy
-/// Create session with known entry count. Run `.storage.count ``target::entries`` ``session::``-default_topic ``project::``...`.
+/// Create session with known entry count. Run `.storage.count target::entries session::-default_topic project::...`.
 /// Assert exit 0 and output is a non-negative integer.
 ///
 /// ## Related Requirements
@@ -132,17 +134,40 @@ fn ec_3_target_entries_accepted()
   );
 }
 
-/// EC-4: Value "SESSIONS" rejected (target parsing is case-sensitive).
+// test_kind: bug_reproducer(BUG-667)
+//
+// ## Root Cause
+// `.storage.count` matched `target::` as given, so `SESSIONS` fell to the error
+// arm, whose `Invalid target: …` was a message no doc gives.
+//
+// ## Why Not Caught
+// This test, though named `…_accepted`, asserted exit 1: it was written to the
+// binary, not to the spec's EC-4.
+//
+// ## Fix Applied
+// The value is lowercased before the match, and a bad one fails with the
+// documented `target must be projects|sessions|entries|conversations, got {value}`.
+//
+// ## Prevention
+// This test asserts EC-4 as the spec states it: `SESSIONS` counts what
+// `sessions` counts, which differs here from the project count, so a value
+// matched to the wrong arm fails it.
+//
+// ## Pitfall
+// A test that pins what the binary does, not what its spec says, locks a bug
+// in; a test name at odds with its own assertion is the sign.
+
+/// EC-4: Value "SESSIONS" accepted (case-insensitive).
 ///
 /// ## Purpose
-/// Validates that uppercase target values are rejected by .storage.count.
+/// Validates that `target::` is matched in any case.
 ///
 /// ## Coverage
-/// Exit 1; error mentions "Invalid target: SESSIONS".
+/// Exit 0; `target::SESSIONS` counts the two sessions `target::sessions` counts.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.storage.count ``target::SESSION``S`. Assert exit 1 and
-/// error contains "Invalid target".
+/// Create one project of two sessions. Count with `target::SESSIONS` and with
+/// `target::sessions`, and assert the same count, `2`.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/16_target.md` — EC-4
@@ -150,20 +175,27 @@ fn ec_3_target_entries_accepted()
 fn ec_4_target_uppercase_accepted()
 {
   let root = TempDir::new().unwrap();
-  common::write_test_session( root.path(), "proj-tgt4", "sess", 2 );
+  common::write_test_session( root.path(), "proj-tgt4", "sess-a", 2 );
+  common::write_test_session( root.path(), "proj-tgt4", "sess-b", 2 );
+  let count = | target : &str |
+  {
+    common::clg_cmd()
+      .env( "CLAUDE_STORAGE_ROOT", root.path() )
+      .arg( ".storage.count" )
+      .arg( format!( "target::{target}" ) )
+      .output()
+      .unwrap()
+  };
 
-  let out_upper = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".storage.count" )
-    .arg( "target::SESSIONS" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out_upper, 1 );
-  let err = common::stderr( &out_upper );
-  assert!(
-    err.contains( "SESSIONS" ) || err.contains( "target" ) || err.contains( "Invalid" ),
-    "EC-4: error must mention SESSIONS or target or Invalid; got: {err}"
+  let ( upper, lower ) = ( count( "SESSIONS" ), count( "sessions" ) );
+  common::assert_exit( &upper, 0 );
+  common::assert_exit( &lower, 0 );
+  assert_eq!( common::stdout( &upper ).trim(), "2", "EC-4: the two sessions" );
+  assert_eq!
+  (
+    common::stdout( &upper ),
+    common::stdout( &lower ),
+    "EC-4: `SESSIONS` must count what `sessions` counts",
   );
 }
 
@@ -173,17 +205,21 @@ fn ec_4_target_uppercase_accepted()
 /// Validates that "files" is not a valid target value.
 ///
 /// ## Coverage
-/// Exit 1; error message contains "target must be projects|sessions|entries, got files".
+/// Exit 1; stderr is `target must be projects|sessions|entries|conversations, got files`.
 ///
 /// ## Validation Strategy
-/// Run `.storage.count ``target::file``s`. Assert exit 1 and error text.
+/// Run `.storage.count target::files`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/16_target.md` — EC-5
 #[ test ]
 fn ec_5_target_files_rejected()
 {
+  // An empty storage root: should the value pass, the count must not read the
+  // real storage.
+  let root = TempDir::new().unwrap();
   let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .arg( ".storage.count" )
     .arg( "target::files" )
     .output()
@@ -191,9 +227,11 @@ fn ec_5_target_files_rejected()
 
   common::assert_exit( &out, 1 );
   let err = common::stderr( &out );
-  assert!(
-    err.contains( "target" ) && err.contains( "files" ),
-    "EC-5: expected 'target' and 'files' in stderr; got: {err}"
+  assert_eq!
+  (
+    err.trim_end(),
+    "target must be projects|sessions|entries|conversations, got files",
+    "EC-5: the documented message",
   );
 }
 
@@ -206,7 +244,7 @@ fn ec_5_target_files_rejected()
 /// Exit 0; numeric output matching project count (same as `target::projects`).
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.storage.count` and `.storage.count ``target::project``s`.
+/// Create fixture. Run `.storage.count` and `.storage.count target::projects`.
 /// Assert identical output.
 ///
 /// ## Related Requirements
@@ -248,7 +286,7 @@ fn ec_6_target_omitted_defaults_to_projects()
 /// Exit 0; count reflects all sessions in storage (no implicit project filter).
 ///
 /// ## Validation Strategy
-/// Create sessions in two different projects. Run `.storage.count ``target::session``s`.
+/// Create sessions in two different projects. Run `.storage.count target::sessions`.
 /// Assert count >= 2.
 ///
 /// ## Related Requirements

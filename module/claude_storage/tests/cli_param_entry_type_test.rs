@@ -13,6 +13,8 @@
 //! - EC-5: Invalid value "both" rejected with error
 //! - EC-6: Invalid value "system" rejected with error
 //! - EC-7: Omitted defaults to "all"
+// BUG-667 — `entry_type::`/`target::` take any case, and fail with the documented message
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -122,42 +124,65 @@ fn ec_3_entry_type_all_accepted()
   common::assert_exit( &out, 0 );
 }
 
-/// EC-4: Value "USER" rejected (case-sensitive enum parsing).
+// test_kind: bug_reproducer(BUG-667)
+//
+// ## Root Cause
+// `.session.search` matched `entry_type::` as given, so `USER` fell to the
+// error arm, whose `Invalid entry_type: …` was a message no doc gives.
+//
+// ## Why Not Caught
+// This test was written to the binary, not to its spec: named `…_rejected`, it
+// asserted the rejection that the spec's EC-4 rules out.
+//
+// ## Fix Applied
+// The value is lowercased before the match, and a bad one fails with the
+// documented `entry_type must be user|assistant|all, got {value}`.
+//
+// ## Prevention
+// This test asserts EC-4 as the spec states it: `USER` finds what `user` finds,
+// which is not what `all` finds, so a value matched to the wrong arm fails it.
+//
+// ## Pitfall
+// A test that pins what the binary does, not what its spec says, locks a bug
+// in; a test name at odds with its own assertion is the sign.
+
+/// EC-4: Value "USER" accepted (case-insensitive).
 ///
 /// ## Purpose
-/// Validates that `entry_type` enum parsing is case-sensitive: "USER" is
-/// rejected while "user" is accepted.
+/// Validates that `entry_type::` is matched in any case.
 ///
 /// ## Coverage
-/// Exit 1; error message contains "`entry_type`" and indicates invalid value.
+/// Exit 0; `entry_type::USER` finds the two user entries `entry_type::user` finds.
 ///
 /// ## Validation Strategy
-/// Write session. Search with `entry_type::USER`. Assert exit 1 and error
-/// mentions "`entry_type`".
+/// Write a session of two user and two assistant entries. Search it with
+/// `entry_type::USER` and with `entry_type::user`, and assert the same output.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/04_entry_type.md` — EC-4
 #[ test ]
-fn ec_4_entry_type_uppercase_rejected()
+fn ec_4_entry_type_uppercase_accepted()
 {
   let root = TempDir::new().unwrap();
   common::write_test_session( root.path(), "proj-et4", "sess-et4", 4 );
+  let search = | entry_type : &str |
+  {
+    common::clg_cmd()
+      .env( "CLAUDE_STORAGE_ROOT", root.path() )
+      .arg( ".session.search" )
+      .arg( "query::entry" )
+      .arg( format!( "entry_type::{entry_type}" ) )
+      .arg( "project::proj-et4" )
+      .output()
+      .unwrap()
+  };
 
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".session.search" )
-    .arg( "query::entry" )
-    .arg( "entry_type::USER" )
-    .arg( "project::proj-et4" )
-    .output()
-    .unwrap();
-
-  common::assert_exit( &out, 1 );
-  let err = common::stderr( &out );
-  assert!(
-    err.contains( "entry_type" ) || err.contains( "Invalid" ),
-    "EC-4: expected error mentioning 'entry_type' or 'Invalid' for uppercase USER; got: {err}"
-  );
+  let ( upper, lower ) = ( search( "USER" ), search( "user" ) );
+  common::assert_exit( &upper, 0 );
+  common::assert_exit( &lower, 0 );
+  let found = common::stdout( &upper );
+  assert!( found.starts_with( "Found 2 matches:" ), "EC-4: the two user entries; got: {found}" );
+  assert_eq!( found, common::stdout( &lower ), "EC-4: `USER` must find what `user` finds" );
 }
 
 /// EC-5: Invalid value "both" rejected with error.
@@ -166,17 +191,21 @@ fn ec_4_entry_type_uppercase_rejected()
 /// Validates that "both" is not a valid `entry_type` value.
 ///
 /// ## Coverage
-/// Exit 1; error message contains "`entry_type` must be user|assistant|all, got both".
+/// Exit 1; stderr is `entry_type must be user|assistant|all, got both`.
 ///
 /// ## Validation Strategy
-/// Run `.session.search ``query::error`` ``entry_type::bot``h`. Assert exit 1 and error text.
+/// Run `.session.search query::error entry_type::both`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/04_entry_type.md` — EC-5
 #[ test ]
 fn ec_5_entry_type_both_rejected()
 {
+  // An empty storage root: should the value pass, the search must not read the
+  // real storage.
+  let root = TempDir::new().unwrap();
   let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .arg( ".session.search" )
     .arg( "query::error" )
     .arg( "entry_type::both" )
@@ -185,9 +214,11 @@ fn ec_5_entry_type_both_rejected()
 
   common::assert_exit( &out, 1 );
   let err = common::stderr( &out );
-  assert!(
-    err.contains( "entry_type" ) && err.contains( "both" ),
-    "EC-5: expected 'entry_type' and 'both' in stderr; got: {err}"
+  assert_eq!
+  (
+    err.trim_end(),
+    "entry_type must be user|assistant|all, got both",
+    "EC-5: the documented message",
   );
 }
 
@@ -197,17 +228,21 @@ fn ec_5_entry_type_both_rejected()
 /// Validates that "system" is not a valid `entry_type` value.
 ///
 /// ## Coverage
-/// Exit 1; error message contains "`entry_type` must be user|assistant|all, got system".
+/// Exit 1; stderr is `entry_type must be user|assistant|all, got system`.
 ///
 /// ## Validation Strategy
-/// Run `.session.search ``query::error`` ``entry_type::syste``m`. Assert exit 1 and error text.
+/// Run `.session.search query::error entry_type::system`. Assert exit 1 and error text.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/04_entry_type.md` — EC-6
 #[ test ]
 fn ec_6_entry_type_system_rejected()
 {
+  // An empty storage root: should the value pass, the search must not read the
+  // real storage.
+  let root = TempDir::new().unwrap();
   let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .arg( ".session.search" )
     .arg( "query::error" )
     .arg( "entry_type::system" )
@@ -216,9 +251,11 @@ fn ec_6_entry_type_system_rejected()
 
   common::assert_exit( &out, 1 );
   let err = common::stderr( &out );
-  assert!(
-    err.contains( "entry_type" ) && err.contains( "system" ),
-    "EC-6: expected 'entry_type' and 'system' in stderr; got: {err}"
+  assert_eq!
+  (
+    err.trim_end(),
+    "entry_type must be user|assistant|all, got system",
+    "EC-6: the documented message",
   );
 }
 

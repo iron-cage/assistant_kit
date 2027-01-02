@@ -2,11 +2,21 @@
 //!
 //! Also houses shared family/conversation domain types. Scope/path
 //! resolution itself lives in `super::scope`.
+// BUG-650 — a session's topic is neutralised before it is printed
+// BUG-657 — a blank `session::` filter is rejected, not matched against every session
+// BUG-658 — a blank `project::` or `path::` is rejected, not taken for a filter or anchor
+// BUG-665 — a storage read error exits 2, given by `storage_error` from its cause
+// BUG-666 — a scan warns of a project or session it skips
 
 use core::fmt::Write as FmtWrite;
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
-use super::storage::{ create_storage, load_project_for_param };
+use super::storage::
+{
+  create_storage, load_project_for_param, project_id_param, storage_error, storage_path_param,
+  warn_skipped_project,
+};
 use super::scope::{ validate_scope, resolve_scoped_projects, decode_project_display };
+use super::format::terminal_safe;
 use super::projects_overview::{ OverviewRow, render_flat, render_tree };
 use super::liveness::{ Liveness, LivenessMap };
 
@@ -457,11 +467,15 @@ pub fn projects_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   use std::collections::BTreeMap;
   use claude_storage_core::{ Session, SessionFilter, ProjectId };
 
+  // Read before the dispatch, so a blank value is rejected whichever branch runs.
+  let project_id = project_id_param( &cmd )?;
+  let path_raw = storage_path_param( &cmd, "path" )?;
+
   // --- ids:: scripting-mode dispatch (bypasses scope-based listing entirely) ---
 
   if cmd.get_boolean( "ids" ).unwrap_or( false )
   {
-    let proj_id = cmd.get_string( "project" )
+    let proj_id = project_id
       .ok_or_else( || ErrorData::new(
         ErrorCode::InternalError,
         "project parameter required for ids:: listing".to_string(),
@@ -469,7 +483,7 @@ pub fn projects_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
     let storage = create_storage()?;
     let project = load_project_for_param( &storage, proj_id )?;
     let sessions = project.all_sessions()
-      .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to load sessions: {e}" ) ) )?;
+      .map_err( | e | storage_error( format!( "Failed to load sessions: {e}" ), &e ) )?;
 
     // `live::` narrows this branch to the same yes/no it applies to a listing —
     // "these ids, but only if the project is running" — instead of being
@@ -591,12 +605,21 @@ pub fn projects_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   let live_filter = cmd.get_boolean( "live" );
 
   let agent_filter = cmd.get_boolean( "agent" );
-  let session_id_filter = cmd.get_string( "session" );
+  // Fix(BUG-657): a blank filter is rejected, as the `SessionFilter` type documents.
+  // Root cause: the value was used as given, and every session id contains `""`,
+  //   so `session::""` listed every session as if no filter had been given.
+  // Pitfall: a substring filter reads an empty string as "match everything";
+  //   the value is checked where it is read, not where it is matched.
+  let session_id_filter = cmd.get_string( "session" ).map( str::trim );
+  if session_id_filter == Some( "" )
+  {
+    return Err( ErrorData::new( ErrorCode::InternalError, "session filter must be non-empty".to_string() ) );
+  }
 
   // --- collect projects by scope ---
 
   let storage = create_storage()?;
-  let scoped_projects = resolve_scoped_projects( &storage, &scope, cmd.get_string( "path" ) )?;
+  let scoped_projects = resolve_scoped_projects( &storage, &scope, path_raw )?;
 
   // --- narrow by type:: / filter::, decoding each surviving project's display path once ---
 
@@ -643,7 +666,15 @@ pub fn projects_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
 
   for ( mut project, display_path ) in scoped_projects
   {
-    let Ok( mut sessions ) = project.sessions_filtered( &session_filter ) else { continue };
+    let mut sessions = match project.sessions_filtered( &session_filter )
+    {
+      Ok( sessions ) => sessions,
+      Err( e ) =>
+      {
+        warn_skipped_project( &project, &e );
+        continue;
+      }
+    };
     if let Some( cutoff ) = since_cutoff
     {
       // Day-window filter on the same mtime the recency sort below already uses;
@@ -898,8 +929,8 @@ fn extract_message_text( entry : &std::collections::HashMap< String, claude_stor
 ///
 /// Streams the transcript line by line (the same file already read for entry
 /// counting) and returns the first user entry whose text is non-empty after
-/// trimming. Newlines are flattened to spaces and the result is truncated to
-/// `TOPIC_MAX_CHARS` characters.
+/// trimming. The text is neutralised (`terminal_safe`), newlines are flattened
+/// to spaces and the result is truncated to `TOPIC_MAX_CHARS` characters.
 fn session_topic( session : &claude_storage_core::Session ) -> Option< String >
 {
   use std::io::BufRead;
@@ -916,7 +947,12 @@ fn session_topic( session : &claude_storage_core::Session ) -> Option< String >
       continue;
     }
     let Some( text ) = extract_message_text( obj ) else { continue };
-    let flat = text.replace( [ '\r', '\n' ], " " );
+    // Fix(BUG-650): the prompt is settled by `terminal_safe` before flattening.
+    // Root cause: only `\r` and `\n` were replaced, so an escape sequence or `BEL`
+    //   in a session's first prompt reached the terminal from the topic column.
+    // Pitfall: the same two-character replace sat in `.usage.list`'s Command
+    //   column; flattening line breaks is layout, not neutralisation.
+    let flat = terminal_safe( &text ).replace( '\n', " " );
     let trimmed = flat.trim();
     if trimmed.is_empty() { continue; }
     return Some( trimmed.chars().take( TOPIC_MAX_CHARS ).collect() );

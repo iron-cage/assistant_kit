@@ -1,8 +1,10 @@
 # Parameter :: `depth::`
 
+<!-- BUG-664 — each command's own copy of the depth walk, in the files that declare it -->
+
 Edge case tests for the `depth::` parameter. Tests validate the component-distance cap applied to tree-walking `scope::` values, the `0`-means-unbounded boundary, the scopes that ignore `depth::` entirely, and integer validation.
 
-**Two commands, one implementation:** `.usage.list` and `.usage.aggregate` both register `depth::`, reusing `beyond_depth`/`component_distance` from `src/cli/scope.rs` unchanged. `.usage.list` carries the exhaustive coverage; `.usage.aggregate`'s cases are wiring smoke tests confirming the shared code is reached, not a re-derivation (`tests/docs/cli/command/14_usage_aggregate.md` states this split).
+**Two commands, one rule:** `.usage.list` and `.usage.aggregate` both register `depth::`, and each holds its own copy of the walk, `beyond_depth`/`component_distance` in `src/cli/usage.rs` and again in `src/cli/rollup.rs`, kept local by design. `.usage.list` carries the exhaustive coverage; `.usage.aggregate`'s cases are smoke tests of its copy, not a re-derivation (`tests/docs/cli/command/14_usage_aggregate.md` states this split).
 
 **Source:** [param/26_depth.md](../../../../docs/cli/param/26_depth.md)
 
@@ -85,7 +87,7 @@ Edge case tests for the `depth::` parameter. Tests validate the component-distan
 - **Commands:** `.usage.aggregate`
 - **Given:** candidates at varying component distances from the anchor
 - **When:** `clg .usage.aggregate scope::under depth::N`
-- **Then:** candidates beyond the component distance are dropped, exactly as on `.usage.list` — the shared scope machinery is wired through
+- **Then:** candidates beyond the component distance are dropped, exactly as on `.usage.list` — `.usage.aggregate`'s copy of the walk is wired through
 - **Exit:** 0
 - **Covered by:** `cli_cmd_usage_aggregate_test.rs` — `int_12_depth_caps_component_distance_smoke`
 - **Source:** [param/26_depth.md](../../../../docs/cli/param/26_depth.md)

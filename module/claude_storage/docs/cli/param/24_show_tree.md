@@ -1,5 +1,7 @@
 # Parameter :: 24. `show_tree::`
 
+<!-- BUG-668 — a Boolean takes `1`/`true`/`yes` and `0`/`false`/`no`, in any case -->
+
 ### Scope
 
 - **Purpose**: Specify the `show_tree::` CLI parameter.
@@ -12,6 +14,9 @@ Select the tree layout — what is nested depends on [`detail::`](30_detail.md).
 **Type:** Boolean
 
 **Fundamental Type:** Boolean
+
+**Constraints:**
+- Valid values: `1`, `true` or `yes` turn it on; `0`, `false` or `no` turn it off, in any case; anything else is an argument error (exit 1)
 
 **Default:** `0`
 
@@ -36,12 +41,12 @@ detail::sessions show_tree::1    # Tree-indented agents under root sessions
 ### Referenced Type
 | Type | Kind | Fundamental | Key Constraint |
 |------|------|-------------|----------------|
-| Boolean | Base type | Boolean flag | `0` (false) or `1` (true) |
+| Boolean | Base type | Boolean flag | `1`, `true`, `yes` on; `0`, `false`, `no` off |
 
 ### Referenced Parameter Groups
 | # | Group | Membership | Co-members |
 |---|-------|------------|------------|
-| 1 | [Output Control](../param_group/01_output_control.md) | Full | `show_stat::`, `show_tokens::`, `show_topic::` |
+| 1 | [Output Control](../param_group/01_output_control.md) | Full | `show_stat::`, `show_tokens::`, `show_topic::`, `show_results::` |
 
 ### Referenced Commands
 | # | Command | Default | Notes |

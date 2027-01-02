@@ -1,5 +1,7 @@
 # Command :: `.project.exists`
 
+<!-- BUG-659 — INT-10 gives `topic::""`, which reaches the check -->
+
 Integration tests for the `.project.exists` command. Tests verify exit code semantics, output format, topic handling, and shell composability.
 
 **Source:** [command/09_project_exists.md](../../../../docs/cli/command/09_project_exists.md)
@@ -168,10 +170,10 @@ clg .project.exists path::/tmp/nonexistent-xyz-abc
 
 **Command:**
 ```
-clg .project.exists topic::
+clg .project.exists 'topic::""'
 ```
 
 **Expected behavior:**
-- Error message on stderr about empty topic
+- Error message `topic must be non-empty` on stderr; a bare `topic::` is a parse error instead
 - Exit code: 1
 - **Source:** [command/09_project_exists.md](../../../../docs/cli/command/09_project_exists.md)

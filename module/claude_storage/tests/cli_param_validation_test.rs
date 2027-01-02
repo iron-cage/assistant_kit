@@ -6,6 +6,7 @@
 //! ## Coverage
 //!
 //! - `tests/docs/cli/pitfall/01_parameter_validation.md` — PF-1..PF-4
+// BUG-668 — PF-1: a Boolean rejects what isn't one of its six spellings
 
 mod common;
 
@@ -13,15 +14,16 @@ use tempfile::TempDir;
 
 
 
-/// PF-1: Boolean param rejects values other than `"0"` and `"1"`.
+/// PF-1: Boolean param rejects a value other than its six spellings.
 ///
-/// Invokes `.project.list agent::banana` — `agent::` is a boolean parameter. The command
+/// Invokes `.project.list agent::banana` — `agent::` is a boolean parameter, taking `1`,
+/// `true` or `yes` and `0`, `false` or `no` in any case. The command
 /// must return exit 1 with an argument error; no partial result is produced.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/pitfall/01_parameter_validation.md` — PF-1
 #[ test ]
-fn pf_1_boolean_param_rejects_non_zero_one_value()
+fn pf_1_boolean_param_rejects_a_value_it_cannot_parse()
 {
   let root = TempDir::new().unwrap();
 

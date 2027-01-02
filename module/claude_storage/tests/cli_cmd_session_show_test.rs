@@ -41,6 +41,8 @@
 //! - BUG-653 reproducer: without `project::`, an error after the lookup (`index::` out of range,
 //!   a failed export write) is reported as itself, not as "session not found"
 // BUG-653 — reproducer for errors raised after the cwd lookup
+// BUG-660 — BUG-653's reproducer asserts a failed write's documented exit code
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -60,7 +62,7 @@ use tempfile::TempDir;
 ///
 /// ## Validation Strategy
 /// Write path-encoded project alpha with session `-default_topic` (4 entries).
-/// Run `.session.show ``session_id::``-default_topic ``project::alph``a`. Assert session
+/// Run `.session.show session_id::-default_topic project::alpha`. Assert session
 /// ID appears in stdout.
 ///
 /// ## Related Requirements
@@ -102,7 +104,7 @@ fn int_2_session_id_shows_conversation_content()
 /// ## Validation Strategy
 /// Write project alpha (session s1, last message "alpha-content") and
 /// project beta (session s1, last message "beta-content"). Run `.session.show
-/// ``session_id::s1`` ``project::alph``a`. Assert alpha content present and
+/// session_id::s1 project::alpha`. Assert alpha content present and
 /// beta content absent.
 ///
 /// ## Related Requirements
@@ -154,7 +156,7 @@ fn int_4_session_id_and_project_show_session_in_named_project()
 ///
 /// ## Validation Strategy
 /// Write session `-default_topic` with known messages ("entry 0", "entry 1").
-/// Run `.session.show ``session_id::``-default_topic ``show_metadata::1`` ``project::``...`.
+/// Run `.session.show session_id::-default_topic show_metadata::1 project::...`.
 /// Assert entry count info present but "entry 0" absent (suppressed by metadata mode).
 ///
 /// ## Related Requirements
@@ -203,7 +205,7 @@ fn int_5_metadata_1_suppresses_content_shows_metadata()
 ///
 /// ## Validation Strategy
 /// Write session `-default_topic` with 4 entries (2 user, 2 assistant).
-/// Run `.session.show ``session_id::``-default_topic ``show_entries::1`` ``project::``...`.
+/// Run `.session.show session_id::-default_topic show_entries::1 project::...`.
 /// Assert multiple entries appear in output.
 ///
 /// ## Related Requirements
@@ -1397,7 +1399,7 @@ fn bug_653_cwd_lookup_reports_the_real_error_not_session_not_found()
 
   let unwritable = cwd.path().join( "no_such_dir" ).join( "out.md" );
   let exported = run( &[ ".session.export", "session_id::feed0653", &format!( "output::{}", unwritable.display() ) ] );
-  common::assert_exit( &exported, 1 );
+  common::assert_exit( &exported, 2 );
   assert!(
     common::stderr( &exported ).contains( "Export failed" ),
     "BUG-653: `.session.export` must report the failed write, not a failed lookup; got:\n{}", common::stderr( &exported )

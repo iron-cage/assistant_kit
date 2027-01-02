@@ -12,7 +12,7 @@
 //! - EC-2: `live::0` and an unset `live::` agree when nothing is live
 //! - EC-3: `live::1` never lists a project with no attached process
 //! - EC-4: Non-boolean value rejected
-//! - EC-5: Out-of-range boolean value rejected
+//! - EC-5: A digit other than `0` or `1` rejected
 //! - EC-6: `STATUS` column absent when no row is live
 //! - EC-7: `detail::sessions` carries no state tag when no row is live
 //! - EC-8: `live::` composes with `filter::`
@@ -31,6 +31,7 @@
 //! `/proc` walk, the history join, the working/waiting split — is covered by
 //! `src/cli/liveness.rs`'s own unit tests, which build a real `/proc`-shaped
 //! tree and can therefore assert on presence.
+// BUG-668 — EC-5 asserts `2` fails the Boolean conversion, as `bogus` does
 #![ cfg( unix ) ]
 
 mod common;
@@ -193,8 +194,9 @@ fn ec_3_live_1_excludes_projects_without_an_attached_process()
 /// EC-4: Non-boolean value rejected.
 ///
 /// ## Purpose
-/// `live::` accepts only `0` or `1`. A typo must fail as an argument error
-/// before any storage access, not silently degrade to one of the two states.
+/// `live::` takes `1`, `true` or `yes` and `0`, `false` or `no`, in any case. A typo
+/// must fail as an argument error before any storage access, not silently degrade
+/// to one of the two states.
 ///
 /// ## Coverage
 /// Exit 1; non-empty stderr; no listing on stdout.
@@ -226,14 +228,14 @@ fn ec_4_live_non_boolean_rejected()
   );
 }
 
-/// EC-5: Out-of-range boolean value rejected.
+/// EC-5: A digit other than `0` or `1` rejected.
 ///
 /// ## Purpose
-/// `2` parses as an integer but is not a boolean. Covers the range check
-/// separately from EC-4's parse failure — they fail at different points.
+/// `2` is a digit but no Boolean spelling: it fails the same Boolean conversion
+/// as EC-4's `bogus`, not a range check, which a Boolean doesn't have.
 ///
 /// ## Coverage
-/// Exit 1; non-empty stderr.
+/// Exit 1; stderr gives the Boolean conversion error.
 ///
 /// ## Validation Strategy
 /// Run `.project.list live::2` from a neutral cwd.
@@ -241,7 +243,7 @@ fn ec_4_live_non_boolean_rejected()
 /// ## Related Requirements
 /// `docs/cli/param/44_live.md` — EC-5
 #[ test ]
-fn ec_5_live_out_of_range_rejected()
+fn ec_5_live_digit_other_than_zero_one_rejected()
 {
   let root = TempDir::new().unwrap();
 
@@ -254,9 +256,10 @@ fn ec_5_live_out_of_range_rejected()
     .unwrap();
 
   common::assert_exit( &out, 1 );
+  let err = common::stderr( &out );
   assert!(
-    !common::stderr( &out ).is_empty(),
-    "EC-5: live::2 must produce an error on stderr"
+    err.contains( "Cannot coerce value for argument 'live' to Boolean" ),
+    "EC-5: live::2 must fail the Boolean conversion, as live::bogus does; stderr: {err}"
   );
 }
 

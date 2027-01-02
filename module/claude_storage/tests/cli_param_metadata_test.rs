@@ -8,10 +8,12 @@
 //!
 //! - EC-1: Value 0 shows conversation content
 //! - EC-2: Value 1 suppresses content, shows metadata
-//! - EC-3: Value "true" rejected
+//! - EC-3: Value "true" accepted as on
 //! - EC-4: Omitted defaults to 0 (show content)
 //! - EC-5: `show_metadata::1` output includes entry count
 //! - EC-6: `show_metadata::1` output includes session timestamps
+// BUG-668 — EC-3: `true` shows as `1`, as unilang's Boolean parse takes it
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -29,7 +31,7 @@ use tempfile::TempDir;
 /// Exit 0; conversation content present in output.
 ///
 /// ## Validation Strategy
-/// Create session with known message text. Run `.session.show ```show_metadata::```0`.
+/// Create session with known message text. Run `.session.show show_metadata::0`.
 /// Assert output contains message text.
 ///
 /// ## Related Requirements
@@ -72,7 +74,7 @@ fn ec_1_metadata_0_shows_content()
 /// Exit 0; metadata fields present; conversation content absent.
 ///
 /// ## Validation Strategy
-/// Create session with unique message text. Run `.session.show ```show_metadata::```1`.
+/// Create session with unique message text. Run `.session.show show_metadata::1`.
 /// Assert message text absent; metadata fields present.
 ///
 /// ## Related Requirements
@@ -106,42 +108,51 @@ fn ec_2_metadata_1_suppresses_content()
   );
 }
 
-/// EC-3: Value "true" accepted as truthy boolean.
+/// EC-3: Value "true" accepted as on.
 ///
 /// ## Purpose
-/// Validates that `show_metadata::true` is accepted by the unilang boolean parser
-/// as a truthy value (equivalent to `show_metadata::1`).
+/// Validates that `show_metadata::true` turns metadata mode on, as unilang's
+/// Boolean parse takes `true` for `1`.
 ///
 /// ## Coverage
-/// Exit 0 or non-type-error exit; no type validation error emitted.
+/// Exit 0; the output equals `show_metadata::1`'s and differs from `show_metadata::0`'s.
 ///
 /// ## Validation Strategy
-/// Run `.session.show ```show_metadata::tru```e`. Assert no type validation error (may exit 1
-/// due to missing project, but not due to invalid metadata value).
+/// One session: metadata mode shows its technical fields in place of the
+/// conversation, so a `true` read as off gives `0`'s output.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/06_metadata.md` — EC-3
 #[ test ]
 fn ec_3_metadata_true_accepted()
 {
-  // Empty root, not the developer's real `~/.claude/`: the assertion is about
-  // type validation, which happens before storage is consulted, so the lookup
-  // may fail — but it must fail against a fixture, never against machine state.
   let root = TempDir::new().unwrap();
-
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".session.show" )
-    .arg( "session_id::-default_topic" )
-    .arg( "show_metadata::true" )
-    .output()
-    .unwrap();
-
-  let err = common::stderr( &out );
-  assert!(
-    !err.contains( "Invalid boolean" ) && !err.contains( "Type Error" ),
-    "EC-3: show_metadata::true must not cause a type validation error; got: {err}"
+  common::write_test_session_with_last_message(
+    root.path(),
+    "proj-md3",
+    "-default_topic",
+    2,
+    "hello world content",
   );
+  let run = | value : &str |
+  {
+    common::clg_cmd()
+      .env( "CLAUDE_STORAGE_ROOT", root.path() )
+      .arg( ".session.show" )
+      .arg( "session_id::-default_topic" )
+      .arg( "project::proj-md3" )
+      .arg( format!( "show_metadata::{value}" ) )
+      .output()
+      .unwrap()
+  };
+
+  let ( word, one, zero ) = ( run( "true" ), run( "1" ), run( "0" ) );
+  for out in [ &word, &one, &zero ]
+  {
+    common::assert_exit( out, 0 );
+  }
+  assert_ne!( common::stdout( &one ), common::stdout( &zero ), "EC-3: the fixture must tell `1` from `0`" );
+  assert_eq!( common::stdout( &word ), common::stdout( &one ), "EC-3: `true` must run as `1`" );
 }
 
 /// EC-4: Omitted defaults to 0 (show content).
@@ -195,7 +206,7 @@ fn ec_4_metadata_omitted_defaults_to_content()
 /// Exit 0; entry count field present in metadata output.
 ///
 /// ## Validation Strategy
-/// Create 4-entry session. Run `.session.show ```show_metadata::```1`. Assert output contains
+/// Create 4-entry session. Run `.session.show show_metadata::1`. Assert output contains
 /// a numeric count or "entries" label.
 ///
 /// ## Related Requirements
@@ -232,7 +243,7 @@ fn ec_5_metadata_1_includes_entry_count()
 /// Exit 0; timestamp fields present in output (ISO 8601 or similar).
 ///
 /// ## Validation Strategy
-/// Create session with synthetic timestamps. Run `.session.show ```show_metadata::```1`.
+/// Create session with synthetic timestamps. Run `.session.show show_metadata::1`.
 /// Assert output contains year or timestamp markers.
 ///
 /// ## Related Requirements

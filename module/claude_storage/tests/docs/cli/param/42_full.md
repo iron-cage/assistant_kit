@@ -1,5 +1,7 @@
 # Parameter :: `full::`
 
+<!-- BUG-649 — EC-1's hint names the `.session.tail` call that prints the turn whole -->
+
 Edge case tests for the `full::` parameter. Tests validate that `.session.tail`'s per-turn body cap folds long turns by default and that `full::1` lifts it, plus the precedence rule against `compact::`.
 
 **Source:** [param/42_full.md](../../../../docs/cli/param/42_full.md)
@@ -29,7 +31,7 @@ Edge case tests for the `full::` parameter. Tests validate that `.session.tail`'
 - **Commands:** `.session.tail`
 - **Given:** a session whose single assistant turn has a 20-line body
 - **When:** `clg .session.tail` then `clg .session.tail full::1` over the same fixture
-- **Then:** the default run prints body lines 1-8, omits line 9 onward, and emits `⋯ 12 more lines` followed by a working `.session.show session_id::… index::…` invocation; the `full::1` run prints all 20 lines and contains no `⋯` hint
+- **Then:** the default run prints body lines 1-8, omits line 9 onward, and emits `⋯ 12 more lines · clg .session.tail session_id::aaaaaaaa last::0 index::1 full::1`, the call that prints the turn whole; the `full::1` run prints all 20 lines and contains no `⋯` hint
 - **Exit:** 0 for both
 - **Source:** [param/42_full.md](../../../../docs/cli/param/42_full.md)
 

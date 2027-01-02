@@ -1,12 +1,17 @@
 //! `.usage.list` command — per-session usage table (turns, tokens, duration, dir).
 //!
 //! See `docs/cli/command/13_usage_list.md` for the full contract this implements.
-// BUG-650 — the Command column is neutralised before it is printed
+// BUG-650 — the Command and Dir columns are neutralised before they are printed
+// BUG-658 — a blank `path::` is rejected, not taken for a scope anchor
+// BUG-662 — how a miss gets its exit code 2
+// BUG-666 — a scan warns of a project or session it skips
 
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
 use claude_storage_core::{ EntryType, Project, Session, SessionStats };
-use super::storage::create_storage;
+use super::storage::{ create_storage, storage_path_param, warn_skipped_project, warn_skipped_session };
 use super::scope::{ validate_scope, resolve_scoped_projects, resolve_base_path };
+use super::format::terminal_safe;
+use super::exit_code::exit_2_error;
 
 /// Byte length of a canonical UUID session ID.
 const UUID_LEN : usize = 36;
@@ -52,7 +57,7 @@ struct UsageRow
 ///
 /// # Exit Codes
 ///
-/// Exits directly with code 2 when `scope::local` resolves no project —
+/// Fails with exit code 2 (`exit_2_error`) when `scope::local` resolves no project —
 /// matches the `.session.tail`/`.storage.show` "not found = usage error" convention.
 ///
 /// # Panics
@@ -75,13 +80,13 @@ pub fn usage_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
     return Err( ErrorData::new( ErrorCode::InternalError, "limit must be non-negative".to_string() ) );
   }
   let scope = validate_scope( cmd.get_string( "scope" ), "local" )?;
-  let path_raw = cmd.get_string( "path" );
+  let path_raw = storage_path_param( &cmd, "path" )?;
 
   let storage = create_storage()?;
   let projects = resolve_scoped_projects( &storage, &scope, path_raw )?;
   if scope == "local" && projects.is_empty()
   {
-    exit_no_project( path_raw );
+    return Err( no_project_error( path_raw ) );
   }
 
   // depth:: caps candidate distance only for the walking scopes; `local` and
@@ -112,22 +117,19 @@ pub fn usage_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   Ok( OutputData::new( output, "text" ) )
 }
 
-/// Report the missing local-scope project on stderr and exit 2.
-fn exit_no_project( path_raw : Option< &str > ) -> !
+/// The exit-2 error for a missing local-scope project.
+fn no_project_error( path_raw : Option< &str > ) -> ErrorData
 {
-  if let Some( raw ) = path_raw
+  let message = match path_raw
   {
-    match resolve_base_path( Some( raw ) )
+    Some( raw ) => match resolve_base_path( Some( raw ) )
     {
-      Ok( resolved ) => eprintln!( "No project found for path: {}", resolved.display() ),
-      Err( _ ) => eprintln!( "No project found for path: {raw}" ),
-    }
-  }
-  else
-  {
-    eprintln!( "No project found for current directory" );
-  }
-  std::process::exit( 2 );
+      Ok( resolved ) => format!( "No project found for path: {}", resolved.display() ),
+      Err( _ ) => format!( "No project found for path: {raw}" ),
+    },
+    None => "No project found for current directory".to_string(),
+  };
+  exit_2_error( message )
 }
 
 /// Build unsorted rows for every non-agent session across `projects`,
@@ -140,13 +142,29 @@ fn collect_rows(
   let mut rows = Vec::new();
   for project in projects
   {
-    let Ok( sessions ) = project.sessions() else { continue };
+    let sessions = match project.sessions()
+    {
+      Ok( sessions ) => sessions,
+      Err( e ) =>
+      {
+        warn_skipped_project( project, &e );
+        continue;
+      }
+    };
     for mut session in sessions
     {
       // Belt and braces: `Project::sessions()` already excludes `agent-*`
       // sidecar files; the guard keeps the exclusion explicit and local.
       if session.is_agent_session() { continue; }
-      let Ok( stats ) = session.stats() else { continue };
+      let stats = match session.stats()
+      {
+        Ok( stats ) => stats,
+        Err( e ) =>
+        {
+          warn_skipped_session( &session, &e );
+          continue;
+        }
+      };
       if let Some( ( cap, base ) ) = depth_filter
       {
         if beyond_depth( &stats, *cap, base ) { continue; }
@@ -185,7 +203,8 @@ fn build_row( session : &mut Session, stats : &SessionStats ) -> UsageRow
     output : stats.total_output_tokens,
     cache : stats.total_cache_read_tokens,
     dur_secs : duration_secs( stats ),
-    dir : stats.cwd.clone().unwrap_or_default(),
+    // The recorded working directory is session text like the Command column
+    dir : stats.cwd.as_deref().map( terminal_safe ).unwrap_or_default(),
     mtime : session_mtime( session ),
   }
 }
@@ -282,8 +301,8 @@ fn format_duration( secs : i64 ) -> String
 }
 
 /// First main-chain user message of the session, `<command-name>` unwrapped,
-/// newline-flattened, and truncated for the Command column. Empty when the
-/// session has no usable user entry.
+/// neutralised, newline-flattened, and truncated for the Command column. Empty
+/// when the session has no usable user entry.
 fn session_command( session : &mut Session ) -> String
 {
   let Ok( entries ) = session.entries() else { return String::new() };
@@ -291,7 +310,12 @@ fn session_command( session : &mut Session ) -> String
   {
     if !matches!( entry.entry_type, EntryType::User ) || entry.is_sidechain { continue; }
     let raw = entry.content_text();
-    let text = unwrap_command_name( &raw ).replace( [ '\r', '\n' ], " " );
+    // Fix(BUG-650): the message is settled by `terminal_safe` before flattening.
+    // Root cause: only `\r` and `\n` were replaced, so an escape sequence or `BEL`
+    //   in a prompt reached the terminal from the Command column.
+    // Pitfall: replacing the two line-break characters is layout, not safety —
+    //   every other control character still passes.
+    let text = terminal_safe( unwrap_command_name( &raw ) ).replace( '\n', " " );
     let text = text.trim();
     if text.is_empty() { continue; }
     return truncate_command( text );

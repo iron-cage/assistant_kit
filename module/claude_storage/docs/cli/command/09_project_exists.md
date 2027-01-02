@@ -1,5 +1,7 @@
 # Command :: 9. `.project.exists`
 
+<!-- BUG-660 — exit 1 also means the check couldn't run -->
+
 ### Scope
 
 - **Purpose**: Specify the `.project.exists` CLI command.
@@ -11,7 +13,7 @@ Check whether a directory has Claude Code conversation history. Exits with code 
 
 **Parameters:** `path::`, `topic::`
 
-**Exit:** `0` history found | `1` no history found
+**Exit:** `0` history found | `1` no history found, or the check couldn't run: a blank or unresolvable `path::`, a cwd that no longer exists, or an empty `topic::` or one holding `/`
 
 **Syntax:**
 ```bash
@@ -28,12 +30,12 @@ claude_storage .project.exists topic::TOPIC
 | `topic::` | [`TopicName`](../type/12_topic_name.md) | optional | — | Session topic suffix (without leading `-`) |
 
 **Algorithm (2 steps):**
-1. Resolve base path (explicit `path::` or cwd) and apply topic suffix if given
+1. Resolve base path (explicit `path::` or cwd) and apply topic suffix if given; when that fails (see **Exit**), exit 1 with its message
 2. Check for conversation history via `check_continuation` — exit 0 with `"sessions exist"` or exit 1 with `"no sessions"`
 
 **Output:**
 - Exit 0: `"sessions exist\n"` on stdout
-- Exit 1: `"no sessions"` on stderr
+- Exit 1: `"no sessions"` on stderr, or the message of what stopped the check
 
 **Examples:**
 ```bash
@@ -48,7 +50,7 @@ if clg .project.exists; then echo "Has history"; else echo "Fresh start"; fi
 ```
 
 **Notes:**
-- Exit code `1` is an informational result (no history found), not a command error
+- Exit code `1` is an informational result when stderr says `no sessions` (no history found); any other stderr names what stopped the check
 - This is the sole history-check command; `.session` was removed as a duplicate (task-014)
 
 ### Referenced Parameter Groups

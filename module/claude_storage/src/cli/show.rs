@@ -1,12 +1,22 @@
 //! `.project.show` and `.session.show` — a project overview, or one session's entries.
+// BUG-650 — record uuids and timestamps are neutralised before they are printed
 // BUG-652 — the header counts messages while `index::` counts records (unit undecided)
 // BUG-653 — without `project::`, errors after the lookup are reported as themselves
+// BUG-657 — `session_id::` is read through the shared blank check
+// BUG-658 — `project::` and `path::` are read through the shared blank checks
+// BUG-661 — how the error for a missing project names it
+// BUG-665 — a storage read error exits 2, given by `storage_error` from its cause
+// BUG-666 — a scan warns of a project or session it skips
 
 use core::fmt::Write as FmtWrite;
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
-use super::storage::{ create_storage, parse_project_parameter, find_session_mut };
+use super::storage::
+{
+  create_storage, load_project_for_param, find_session_mut, project_holding_session, session_id_param,
+  project_id_param, storage_error, storage_path_param,
+};
 use super::scope::{ validate_scope, resolve_scoped_projects, decode_project_display };
-use super::format::format_entry_content;
+use super::format::{ format_entry_content, terminal_safe };
 use super::field_selector::{ FieldSelector, format_entry_fields };
 use super::color;
 
@@ -47,7 +57,7 @@ pub fn project_show_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   // docs/cli/command/03_project_show.md).
   let show_entries = cmd.get_boolean( "show_entries" ).unwrap_or( false );
 
-  match cmd.get_string( "project" )
+  match project_id_param( &cmd )?
   {
     None => show_project_for_cwd_impl( tail_count, show_sessions_detail, show_entries, fields.as_ref(), index ),
     Some( proj ) => show_project_impl( proj, tail_count, show_sessions_detail, show_entries, fields.as_ref(), index ),
@@ -68,19 +78,11 @@ pub fn project_show_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
 pub fn session_show_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   -> core::result::Result< OutputData, ErrorData >
 {
-  // Fix(issue-030): Reject whitespace-only session_id values.
-  //
-  // Root cause: cli_main.rs quotes argv values containing spaces before joining into the
-  // REPL command line, so `session_id::   ` (spaces only) becomes `session_id::"   "`.
-  // The REPL parser preserves the whitespace-only string as a non-empty value, bypassing
-  // the prior implicit empty-check that relied on the REPL splitting spaces away.
-  //
-  // Pitfall: Always trim-validate string parameters with a "must be non-empty" constraint.
-  let session_id = match cmd.get_string( "session_id" ).map( str::trim )
-  {
-    Some( s ) if !s.is_empty() => s,
-    _ => return Err( ErrorData::new( ErrorCode::InternalError, "session_id must be non-empty".to_string() ) ),
-  };
+  // Trimmed and checked by the reader every session id goes through (issue-030, BUG-657).
+  let session_id = session_id_param( &cmd, "session_id" )?.ok_or_else
+  (
+    || ErrorData::new( ErrorCode::InternalError, "session_id must be non-empty".to_string() )
+  )?;
 
   let ( fields, index ) = parse_projection( &cmd )?;
 
@@ -107,9 +109,11 @@ pub fn session_show_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   };
 
   // scope::/path:: only steer the search — once project:: names the project, no scope is used.
-  match cmd.get_string( "project" )
+  let project = project_id_param( &cmd )?;
+  let path = storage_path_param( &cmd, "path" )?;
+  match project
   {
-    None => show_session_in_cwd_impl( session_id, opts, cmd.get_string( "scope" ), cmd.get_string( "path" ) ),
+    None => show_session_in_cwd_impl( session_id, opts, cmd.get_string( "scope" ), path ),
     Some( proj ) => show_session_in_project_impl( session_id, proj, opts ),
   }
 }
@@ -190,15 +194,20 @@ fn show_session_in_cwd_impl(
   let scope = validate_scope( scope_raw, "local" )?;
   let scoped_projects = resolve_scoped_projects( &storage, &scope, path_raw )?;
 
-  for project in &scoped_projects
-  {
-    if let Ok( output ) = format_session_output( project, session_id, &opts )
-    {
-      return Ok( output );
-    }
-  }
+  // Fix(BUG-653): find the project first, then show the session once, so an
+  //   error raised after the lookup (an out-of-range `index::`, an unreadable
+  //   session file) is reported as itself.
+  // Root cause: the loop ran `format_session_output` per project inside
+  //   `if let Ok( … )`, dropping every `Err`, then reported "not found".
+  // Pitfall: see `project_holding_session`.
+  let project = project_holding_session( &scoped_projects, session_id )?
+    .ok_or_else( || ErrorData::new
+    (
+      ErrorCode::InternalError,
+      format!( "Session '{session_id}' not found in current directory projects" ),
+    ))?;
 
-  Err( ErrorData::new( ErrorCode::InternalError, format!( "Session '{session_id}' not found in current directory projects" ) ) )
+  format_session_output( project, session_id, &opts )
 }
 
 /// Helper: Show session in specific project
@@ -210,20 +219,7 @@ fn show_session_in_project_impl(
 {
   let storage = create_storage()?;
 
-  // Parse project parameter
-  let proj_id = parse_project_parameter( project_param )
-    .map_err( | e | ErrorData::new
-    (
-      ErrorCode::InternalError,
-      format!( "Invalid project parameter: {e}" )
-    ))?;
-
-  let project = storage.load_project( &proj_id )
-    .map_err( | e | ErrorData::new
-    (
-      ErrorCode::InternalError,
-      format!( "Failed to load project {}: {e}", format_project_id( &proj_id ) )
-    ))?;
+  let project = load_project_for_param( &storage, project_param )?;
 
   format_session_output( &project, session_id, &opts )
 }
@@ -240,11 +236,7 @@ fn show_project_for_cwd_impl(
   let storage = create_storage()?;
 
   let project = storage.load_project_for_cwd()
-    .map_err( | e | ErrorData::new
-    (
-      ErrorCode::InternalError,
-      format!( "Failed to load project from current directory: {e}" )
-    ))?;
+    .map_err( | e | storage_error( format!( "Failed to load project from current directory: {e}" ), &e ) )?;
 
   format_project_output( &project, tail_count, show_sessions_detail, show_entries, fields, index )
 }
@@ -261,34 +253,9 @@ fn show_project_impl(
 {
   let storage = create_storage()?;
 
-  // Parse project parameter
-  let proj_id = parse_project_parameter( project_param )
-    .map_err( | e | ErrorData::new
-    (
-      ErrorCode::InternalError,
-      format!( "Invalid project parameter: {e}" )
-    ))?;
-
-  let project = storage.load_project( &proj_id )
-    .map_err( | e | ErrorData::new
-    (
-      ErrorCode::InternalError,
-      format!( "Failed to load project {}: {e}", format_project_id( &proj_id ) )
-    ))?;
+  let project = load_project_for_param( &storage, project_param )?;
 
   format_project_output( &project, tail_count, show_sessions_detail, show_entries, fields, index )
-}
-
-/// Helper: Render a `ProjectId` as the plain identifier text a user typed or
-/// would recognize — never `{:?}`, which leaks the enum variant name (e.g.
-/// `Uuid("does-not-exist-project")` instead of `does-not-exist-project`).
-fn format_project_id( id : &claude_storage_core::ProjectId ) -> String
-{
-  match id
-  {
-    claude_storage_core::ProjectId::Uuid( s ) => s.clone(),
-    claude_storage_core::ProjectId::Path( p ) => p.display().to_string(),
-  }
 }
 
 /// Helper: Format session output (extracted logic)
@@ -308,7 +275,7 @@ fn format_session_output(
 {
   // Find session
   let mut sessions = project.all_sessions()
-    .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to list sessions: {e}" ) ) )?;
+    .map_err( | e | storage_error( format!( "Failed to list sessions: {e}" ), &e ) )?;
 
   // Fix(issue-011): Support partial UUID matching (first 8 chars)
   //
@@ -323,7 +290,7 @@ fn format_session_output(
 
   // Get session stats
   let stats = session.stats()
-    .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to get session stats: {e}" ) ) )?;
+    .map_err( | e | storage_error( format!( "Failed to get session stats: {e}" ), &e ) )?;
 
   // Format output
   let mut output = String::new();
@@ -363,7 +330,7 @@ fn format_session_output(
     if opts.show_entries
     {
       let entries = session.entries()
-        .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to load entries: {e}" ) ) )?;
+        .map_err( | e | storage_error( format!( "Failed to load entries: {e}" ), &e ) )?;
 
       output.push_str( "\nEntries:\n" );
 
@@ -383,8 +350,8 @@ fn format_session_output(
             output,
             "{}. {role_label} · {} · {}",
             idx + 1,
-            entry.uuid,
-            entry.timestamp
+            terminal_safe( &entry.uuid ),
+            terminal_safe( &entry.timestamp )
           ).unwrap();
         }
       }
@@ -398,7 +365,7 @@ fn format_session_output(
     output.push( '\n' );
 
     let entries = session.entries()
-      .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to load entries: {e}" ) ) )?;
+      .map_err( | e | storage_error( format!( "Failed to load entries: {e}" ), &e ) )?;
 
     // `index::` narrows the entry set to one message (original position
     // preserved for display numbering); `fields::` swaps chat-log content
@@ -444,14 +411,15 @@ fn write_session_metadata_block(
   writeln!( output, "User Entries: {}", stats.user_entries ).unwrap();
   writeln!( output, "Assistant Entries: {}", stats.assistant_entries ).unwrap();
 
+  // Record timestamps are session text like any other (BUG-650)
   if let Some( first ) = &stats.first_timestamp
   {
-    writeln!( output, "First Entry: {first}" ).unwrap();
+    writeln!( output, "First Entry: {}", terminal_safe( first ) ).unwrap();
   }
 
   if let Some( last ) = &stats.last_timestamp
   {
-    writeln!( output, "Last Entry: {last}" ).unwrap();
+    writeln!( output, "Last Entry: {}", terminal_safe( last ) ).unwrap();
   }
 }
 
@@ -464,7 +432,8 @@ fn write_session_metadata_block(
 fn format_entry_raw( idx : usize, entry : &claude_storage_core::Entry ) -> String
 {
   let role_label = color::role( &format!( "{:?}", entry.entry_type ) );
-  format!( "{}. {role_label} · {} · {}\n", idx + 1, entry.uuid, entry.timestamp )
+  let ( uuid, timestamp ) = ( terminal_safe( &entry.uuid ), terminal_safe( &entry.timestamp ) );
+  format!( "{}. {role_label} · {uuid} · {timestamp}\n", idx + 1 )
 }
 
 /// Helper: Narrow an entry slice to the message at 1-based position `index`,
@@ -491,20 +460,24 @@ fn narrow_by_index(
 
 /// Result of `scan_sessions`: earliest `first_timestamp`, latest
 /// `last_timestamp`, and the index of the most-recently-active session.
-type SessionScanResult = core::result::Result< ( Option< String >, Option< String >, Option< usize > ), ErrorData >;
+type SessionScan = ( Option< String >, Option< String >, Option< usize > );
 
 /// Helper: Single pass computing the project's aggregate first/last entry
 /// timestamps and the index of the most-recently-active session — keyed on
 /// each session's `SessionStats.last_timestamp`, never filesystem mtime.
-fn scan_sessions( sessions : &mut [ claude_storage_core::Session ] ) -> SessionScanResult
+///
+/// A session whose stats can't be read is passed over, with no warning of its
+/// own: `project_stats()` has warned of it already (BUG-666).
+fn scan_sessions( sessions : &mut [ claude_storage_core::Session ] ) -> SessionScan
 {
   let mut first : Option< String > = None;
   let mut last : Option< String > = None;
   let mut best_idx : Option< usize > = None;
-  for ( idx, session ) in sessions.iter_mut().enumerate()
+  let readable = sessions.iter_mut()
+    .enumerate()
+    .filter_map( | ( idx, session ) | session.stats().ok().map( | s | ( idx, s ) ) );
+  for ( idx, s ) in readable
   {
-    let s = session.stats()
-      .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to get session stats: {e}" ) ) )?;
     if let Some( ft ) = &s.first_timestamp
     {
       if first.as_deref().map_or( true, | f | ft.as_str() < f ) { first = Some( ft.clone() ); }
@@ -514,7 +487,7 @@ fn scan_sessions( sessions : &mut [ claude_storage_core::Session ] ) -> SessionS
       if last.as_deref().map_or( true, | l | lt.as_str() > l ) { last = Some( lt.clone() ); best_idx = Some( idx ); }
     }
   }
-  Ok( ( first, last, best_idx ) )
+  ( first, last, best_idx )
 }
 
 /// Helper: Write the project summary block (Path, Storage, session/entry
@@ -543,8 +516,9 @@ fn write_project_summary_block(
   ).unwrap();
   writeln!( output, "Total Entries: {}", stats.total_entries ).unwrap();
 
-  let first = first.unwrap_or( "unknown" );
-  let last = last.unwrap_or( "unknown" );
+  // Record timestamps are session text like any other (BUG-650)
+  let first = terminal_safe( first.unwrap_or( "unknown" ) );
+  let last = terminal_safe( last.unwrap_or( "unknown" ) );
   writeln!( output, "First Entry: {first}" ).unwrap();
   writeln!( output, "Last Entry: {last}" ).unwrap();
 }
@@ -566,7 +540,7 @@ fn write_tail_window(
 ) -> core::result::Result< (), ErrorData >
 {
   let entries = session.entries()
-    .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to load entries: {e}" ) ) )?;
+    .map_err( | e | storage_error( format!( "Failed to load entries: {e}" ), &e ) )?;
 
   let sliced = if tail_count == 0 || tail_count >= entries.len()
   {
@@ -602,25 +576,24 @@ fn write_tail_window(
 /// Helper: Append the full per-session list (`detail::sessions`) — ID, entry
 /// count, last timestamp. Rendering logic unchanged from the pre-task
 /// implementation; only its call site is now conditionally gated.
+///
+/// As in [`scan_sessions`], a session whose stats can't be read is left out:
+/// `project_stats()` has warned of it (BUG-666).
 fn write_per_session_list(
   output   : &mut String,
   sessions : &mut [ claude_storage_core::Session ],
-) -> core::result::Result< (), ErrorData >
+)
 {
   output.push_str( "Sessions:\n" );
 
-  for session in sessions.iter_mut()
+  let readable = sessions.iter_mut()
+    .filter_map( | session | session.stats().ok().map( | stats | ( session, stats ) ) );
+  for ( session, session_stats ) in readable
   {
-    let session_stats = session.stats()
-      .map_err( | e | ErrorData::new
-      (
-        ErrorCode::InternalError,
-        format!( "Failed to get session stats: {e}" )
-      ))?;
-
-    // Standard: ID + entry count + last timestamp
+    // Standard: ID + entry count + last timestamp, neutralised like all
+    // session text (BUG-650)
     let last = session_stats.last_timestamp
-      .unwrap_or_else( || "unknown".to_string() );
+      .map_or_else( || "unknown".to_string(), | timestamp | terminal_safe( &timestamp ) );
 
     // Fix(issue-028): derive "entry"/"entries" from count — sibling of session_count fix.
     // Root cause: hardcoded "entries" produced "(1 entries, last: ...)".
@@ -632,7 +605,6 @@ fn write_per_session_list(
       last
     ).unwrap();
   }
-  Ok( () )
 }
 
 /// Helper: Format project output (extracted logic)
@@ -646,10 +618,10 @@ fn format_project_output(
 ) -> core::result::Result< OutputData, ErrorData >
 {
   let stats = project.project_stats()
-    .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to get project stats: {e}" ) ) )?;
+    .map_err( | e | storage_error( format!( "Failed to get project stats: {e}" ), &e ) )?;
 
   let mut sessions = project.sessions()
-    .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to list sessions: {e}" ) ) )?;
+    .map_err( | e | storage_error( format!( "Failed to list sessions: {e}" ), &e ) )?;
 
   let mut output = String::new();
 
@@ -666,7 +638,7 @@ fn format_project_output(
     return Ok( OutputData::new( output.trim_end().to_string(), "text" ) );
   }
 
-  let ( first, last, best_idx ) = scan_sessions( &mut sessions )?;
+  let ( first, last, best_idx ) = scan_sessions( &mut sessions );
   write_project_summary_block( &mut output, project, &stats, first.as_deref(), last.as_deref() );
   output.push( '\n' );
 
@@ -683,7 +655,7 @@ fn format_project_output(
   if show_sessions_detail
   {
     output.push( '\n' );
-    write_per_session_list( &mut output, &mut sessions )?;
+    write_per_session_list( &mut output, &mut sessions );
     output = output.trim_end().to_string();
   }
 

@@ -1,5 +1,7 @@
 # Command :: `.session_dir.locate`
 
+<!-- BUG-659 — INT-7 gives `topic::""`, which reaches the check -->
+
 Integration tests for the `.session_dir.locate` command. Tests verify session directory path computation, topic handling, and validation.
 
 **Source:** [command/10_session_dir_locate.md](../../../../docs/cli/command/10_session_dir_locate.md)
@@ -121,11 +123,11 @@ clg .session_dir.locate path::.
 
 **Command:**
 ```
-clg .session_dir.locate path::/home/user/project topic::
+clg .session_dir.locate path::/home/user/project 'topic::""'
 ```
 
 **Expected behavior:**
-- Error message on stderr about empty topic
+- Error message `topic must be non-empty` on stderr; a bare `topic::` is a parse error instead
 - Exit code: 1
 - **Source:** [command/10_session_dir_locate.md](../../../../docs/cli/command/10_session_dir_locate.md)
 

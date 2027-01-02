@@ -1,5 +1,7 @@
 # User Story :: 2. Find Past Conversation
 
+<!-- BUG-663 — the examples' binary -->
+
 **Persona:** developer
 **Goal:** Locate a specific past Claude Code conversation by project, content, or session metadata.
 **Benefit:** Resume or reference earlier work without manually browsing `~/.claude/projects/`.
@@ -65,7 +67,7 @@
 
 **Step 1: List projects to identify the relevant project**
 ```bash
-cls .project.list detail::projects
+clg .project.list detail::projects
 # /home/user/projects/my_app (14)
 # /home/user/projects/web_service (8)
 # /home/user/projects/data_pipeline (3)
@@ -74,7 +76,7 @@ cls .project.list detail::projects
 
 **Step 2: Search by content keyword**
 ```bash
-cls .session.search query::authentication
+clg .session.search query::authentication
 # 3 matches
 #
 # [2024-01-15T14-30-22-abc1] user
@@ -89,7 +91,7 @@ cls .session.search query::authentication
 
 **Step 3: Narrow to a specific project**
 ```bash
-cls .session.search query::authentication project::my_app
+clg .session.search query::authentication project::my_app
 # 2 matches
 #
 # [2024-01-15T14-30-22-abc1] user
@@ -101,7 +103,7 @@ cls .session.search query::authentication project::my_app
 
 **Step 4: Filter by session metadata**
 ```bash
-cls .project.list filter::my_app min_entries::10 agent::0
+clg .project.list filter::my_app min_entries::10 agent::0
 # /home/user/projects/my_app (4 sessions match filter)
 #   2024-01-15T14-30-22-abc1 (24 entries)
 #   2024-01-16T09-01-33-def4 (18 entries)
@@ -111,7 +113,7 @@ cls .project.list filter::my_app min_entries::10 agent::0
 
 **Step 5: View session details**
 ```bash
-cls .session.show session_id::abc123
+clg .session.show session_id::abc123
 # Session: abc123 · 24 entries
 # Path: /home/user/projects/my_app
 # Agent Session: false
@@ -132,7 +134,7 @@ cls .session.show session_id::abc123
 
 **Session not found:**
 ```bash
-cls .session.search query::keyword
+clg .session.search query::keyword
 # Omit project:: to search all projects (the default scope::global); if no results, try a different keyword.
 # Note: scope::local/under/relevant/around (with path::) narrows the project set searched
 # instead of sweeping all of storage — see the Scope Configuration parameter group.
@@ -140,7 +142,7 @@ cls .session.search query::keyword
 
 **Project not recognized:**
 ```bash
-cls .project.list type::all
+clg .project.list type::all
 # Lists all project types including UUID-named projects
 ```
 
@@ -148,12 +150,12 @@ cls .project.list type::all
 
 **Browse by project tree:**
 ```bash
-cls .project.list
+clg .project.list
 # Output: per-project session listing with grouping
 ```
 
 **Filter agent sub-sessions only:**
 ```bash
-cls .project.list agent::1
+clg .project.list agent::1
 # Output: only agent-spawned sessions
 ```

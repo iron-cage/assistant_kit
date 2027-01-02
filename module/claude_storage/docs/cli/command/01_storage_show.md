@@ -1,5 +1,7 @@
 # Command :: 1. `.storage.show`
 
+<!-- BUG-668 — Output Control's excluded params gain `show_results::` -->
+
 ### Scope
 
 - **Purpose**: Specify the `.storage.show` CLI command.
@@ -75,7 +77,7 @@ claude_storage .storage.show show_tokens::1
 
 | # | Group | Membership | Excluded Params |
 |---|-------|------------|-----------------|
-| 1 | [Output Control](../param_group/01_output_control.md) | Partial | `show_stat::`, `show_tree::` |
+| 1 | [Output Control](../param_group/01_output_control.md) | Partial | `show_stat::`, `show_tree::`, `show_topic::`, `show_results::` |
 | 5 | [Scope Configuration](../param_group/05_scope_configuration.md) | Partial | `scope::` |
 
 ### Referenced Parameters

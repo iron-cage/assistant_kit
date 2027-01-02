@@ -1,5 +1,7 @@
 # Parameter :: `query::`
 
+<!-- BUG-659 — EC-2 gives `query::""`, which reaches the check; EC-6 quotes its spaces -->
+
 Edge case tests for the `query::` parameter. Tests validate required enforcement, alias, and empty-value rejection.
 
 **Source:** [param/11_query.md](../../../../docs/cli/param/11_query.md)
@@ -47,8 +49,8 @@ Edge case tests for the `query::` parameter. Tests validate required enforcement
 
 - **Commands:** `.session.search`
 - **Given:** clean environment
-- **When:** `clg .session.search query::`
-- **Then:** `query must be non-empty`; + error message `query must be non-empty`
+- **When:** `clg .session.search 'query::""'`
+- **Then:** error message `query must be non-empty`; a bare `query::` is a parse error instead
 - **Exit:** 1
 - **Source:** [param/11_query.md](../../../../docs/cli/param/11_query.md)
 
@@ -91,7 +93,7 @@ Edge case tests for the `query::` parameter. Tests validate required enforcement
 
 - **Commands:** `.session.search`
 - **Given:** clean environment
-- **When:** `clg .session.search query::   ` (value is spaces only)
+- **When:** `clg .session.search 'query::   '` (value is spaces only)
 - **Then:** Error indicating query must be non-empty.; + error about whitespace-only query value
 - **Exit:** 1
 - **Source:** [param/11_query.md](../../../../docs/cli/param/11_query.md)

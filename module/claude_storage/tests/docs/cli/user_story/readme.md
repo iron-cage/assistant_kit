@@ -1,5 +1,7 @@
 # User Story Test Index
 
+<!-- BUG-660 — story 003's count gains RWS-6 and RWS-7 -->
+
 Acceptance criteria test plans for `docs/cli/user_story/`.
 Mirror of [user_story/](../../../../docs/cli/user_story/readme.md).
 
@@ -34,11 +36,11 @@ Mirror of [user_story/](../../../../docs/cli/user_story/readme.md).
 |------|-------|
 | [001_audit_session_history.md](001_audit_session_history.md) | 5 |
 | [002_find_past_conversation.md](002_find_past_conversation.md) | 5 |
-| [003_export_session_for_review.md](003_export_session_for_review.md) | 5 |
+| [003_export_session_for_review.md](003_export_session_for_review.md) | 7 |
 | [004_query_storage_programmatically.md](004_query_storage_programmatically.md) | 5 |
 | [005_resume_claude_session.md](005_resume_claude_session.md) | 5 |
 | [006_quick_context_refresh.md](006_quick_context_refresh.md) | 4 |
-| **Total** | **29** |
+| **Total** | **31** |
 
 ### Related Documentation
 

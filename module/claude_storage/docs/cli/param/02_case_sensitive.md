@@ -1,5 +1,7 @@
 # Parameter :: 2. `case_sensitive::`
 
+<!-- BUG-668 — a Boolean takes `1`/`true`/`yes` and `0`/`false`/`no`, in any case -->
+
 ### Scope
 
 - **Purpose**: Specify the `case_sensitive::` CLI parameter.
@@ -14,7 +16,7 @@ Enable case-sensitive matching in search operations.
 **Fundamental Type:** Boolean flag
 
 **Constraints:**
-- Valid values: `0`, `1`
+- Valid values: `1`, `true` or `yes` turn it on; `0`, `false` or `no` turn it off, in any case; anything else is an argument error (exit 1)
 - `0` = case-insensitive (default)
 - `1` = case-sensitive
 
@@ -29,15 +31,16 @@ Enable case-sensitive matching in search operations.
 # Valid values
 case_sensitive::0     # Case-insensitive (default)
 case_sensitive::1     # Case-sensitive
+case_sensitive::true  # Case-sensitive, as case_sensitive::1
 
 # Invalid values
-case_sensitive::true  # Not a boolean: "case_sensitive must be 0 or 1"
+case_sensitive::abc   # Argument Error: Cannot coerce value for argument 'case_sensitive' to Boolean. Invalid boolean value
 ```
 
 ### Referenced Type
 | Type | Kind | Fundamental | Key Constraint |
 |------|------|-------------|----------------|
-| Boolean | Base type | Boolean flag | `0` (false) or `1` (true) |
+| Boolean | Base type | Boolean flag | `1`, `true`, `yes` on; `0`, `false`, `no` off |
 
 ### Referenced Commands
 | # | Command | Default | Notes |

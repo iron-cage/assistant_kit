@@ -1,6 +1,8 @@
 # Parameter Group :: Session Identification
 
-Interaction tests for the Session Identification group (`session_id::`). Tests verify direct session access behavior in `.session.show` and `.session.export`.
+<!-- BUG-649 — CC-7: `.session.tail` resolves `session_id::` as `.session.show` does -->
+
+Interaction tests for the Session Identification group (`session_id::`). Tests verify direct session access behavior in `.session.show`, `.session.export` and `.session.tail`.
 
 **Source:** [param_group/03_session_identification.md](../../../../docs/cli/param_group/03_session_identification.md)
 
@@ -14,11 +16,12 @@ Interaction tests for the Session Identification group (`session_id::`). Tests v
 | CC-4 | session_id:: required in both .session.export and .session.show | Required |
 | CC-5 | session_id:: depends on project:: for scoping | Dependency |
 | CC-6 | session_id:: without project:: resolves via cwd | Dependency |
+| CC-7 | session_id:: resolves the same session in .session.tail as in .session.show | Cross-Command Consistency |
 
 ## Test Coverage Summary
 
 - Cross-Command: 2 tests (CC-1, CC-2)
-- Cross-Command Consistency: 1 test (CC-3)
+- Cross-Command Consistency: 2 tests (CC-3, CC-7)
 - Required: 1 test (CC-4)
 - Dependency: 2 tests (CC-5, CC-6)
 
@@ -82,4 +85,15 @@ Interaction tests for the Session Identification group (`session_id::`). Tests v
 - **When:** `clg .session.show session_id::-default_topic` (no `project::`)
 - **Then:** Session content from `project-a`'s `-default_topic` session.; session resolved via cwd-matched project
 - **Exit:** 0
+- **Source:** [param_group/03_session_identification.md](../../../../docs/cli/param_group/03_session_identification.md)
+
+---
+
+### CC-7: session_id:: resolves the same session in .session.tail as in .session.show
+
+- **Given:** two sessions in one project, `aaaa1111-…` and `aaaa2222-…`, each ending with its own marker message
+- **When:** `clg .session.tail session_id::aaaa1111` and `clg .session.show session_id::aaaa1111`; then both with `session_id::aaaa`
+- **Then:** both print the first session's message and not the second's; given the prefix both sessions start with, both fail with one message,
+  `session_id 'aaaa' matches 2 sessions: aaaa1111-…, aaaa2222-…`
+- **Exit:** 0, then 1
 - **Source:** [param_group/03_session_identification.md](../../../../docs/cli/param_group/03_session_identification.md)

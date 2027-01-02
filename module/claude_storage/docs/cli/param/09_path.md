@@ -1,5 +1,7 @@
 # Parameter :: 9. `path::`
 
+<!-- BUG-658 — a blank value is rejected by every command that takes `path::` -->
+
 ### Scope
 
 - **Purpose**: Specify the `path::` CLI parameter.
@@ -13,7 +15,7 @@ Path argument. Semantics differ by command — see command sections for exact be
 
 **Fundamental Type:** String
 
-**Constraints:** Command-dependent (see table below)
+**Constraints:** Non-empty — every command rejects an empty or spaces-only value with `path must be non-empty`; the rest is command-dependent (see table below)
 
 **Default:** Command-dependent
 

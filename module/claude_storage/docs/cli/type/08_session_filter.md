@@ -1,5 +1,7 @@
 # Type :: 8. `SessionFilter`
 
+<!-- BUG-657 — `.project.list` rejects `""` as documented -->
+
 ### Scope
 
 - **Purpose**: Specify the `SessionFilter` semantic type.
@@ -15,28 +17,27 @@
 - DEFAULT = unset (no filter applied)
 
 **Constraints:**
-- Non-empty string when provided
+- Non-empty string when provided; surrounding spaces are trimmed first, so spaces alone are empty
 - Match semantics: case-insensitive substring of session filename stem (without `.jsonl`)
 
 **Parsing:**
 ```
-Validate non-empty string:
+Trim, then validate non-empty string:
   Input: "commit" → SessionFilter("commit")
   Input: ""       → Error("session filter must be non-empty")
+  Input: "   "    → Error("session filter must be non-empty")
 ```
 
 **Methods:**
 - `get() -> string` — Raw substring value
 - `matches(session_id: string) -> boolean` — True if session ID contains substring (case-insensitive)
 
-**Commands:** `.storage.count`, `.session.search`, `.project.list`
+**Commands:** `.project.list` (in `.storage.count` and `.session.search`, `session::` is a [`SessionId`](09_session_id.md))
 
 ### Referenced Commands
 
 | # | Command | Via Parameter |
 |---|---------|---------------|
-| 4 | [`.storage.count`](../command/04_storage_count.md) | `session::` |
-| 5 | [`.session.search`](../command/05_session_search.md) | `session::` |
 | 7 | [`.project.list`](../command/07_project_list.md) | `session::` |
 
 ### Referenced Parameters

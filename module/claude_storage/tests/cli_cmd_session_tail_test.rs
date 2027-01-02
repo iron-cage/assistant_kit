@@ -22,11 +22,12 @@
 //! - INT-5: `path::` resolves a different directory's project
 //! - INT-6: Fewer entries than requested prints all available (also covers EC-6)
 //! - INT-7: Exit code 2 when cwd has no project
+//! - INT-49: Exit code 2 when `path::` has no project
 //! - INT-8: Negative `last::` is rejected with exit code 1 (also covers EC-4)
 //! - INT-9: No args falls back to the most recent session when no `-default_topic` session exists
 //! - INT-10: No args picks the most recently modified session among multiple candidates
 //! - INT-11: No args excludes agent sessions from the most-recent fallback
-//! - INT-34: No args falls back past a newer zero-entry session to an older, genuinely resumable one (BUG-645)
+//! - INT-50: No args falls back past a newer zero-entry session to an older, genuinely resumable one (BUG-645)
 //! - INT-12: Consecutive records sharing one `message.id` collapse into one turn
 //! - INT-13: Array-form user `message.content` is parsed, not silently dropped
 //! - INT-14: A tool call renders its input summary and its result's line count
@@ -63,9 +64,10 @@
 //! - INT-34: Plain `index::N` selects one turn, and the header names its global ordinal
 //! - INT-35: `fields::all index::N` renders the same field-block as `.session.show`'s
 //!
-//! **Tool results and fold hints.** INT-36..INT-46 cover `show_results::`, which prints
+//! **Tool results and fold hints.** INT-36..INT-48 cover `show_results::`, which prints
 //! each tool result beneath the call that produced it, and the fold hint, which names
-//! the `.session.tail` call that prints a folded turn whole.
+//! the `.session.tail` call that prints a folded turn whole. Every hint test follows
+//! the hint through `sh`, as a reader pasting it would.
 //!
 //! - INT-36: `show_results::1` prints each result behind a `│` gutter; unset and `0` print none
 //! - INT-37: A failed call's output prints beneath its `↳ error` label
@@ -75,19 +77,27 @@
 //! - INT-41: `compact::1` and `fields::` win over `show_results::1`
 //! - INT-42: A result body prints what a terminal would have shown, with no control characters
 //! - INT-43: Folded, a result line past 304 columns is cut short, and the hint says so
-//! - INT-44: A fold hint repeats `path::`, quoted when the path holds a space
+//! - EC-10 (`45_show_results.md`): any Boolean spelling turns `show_results::` on; a non-boolean is rejected
+//! - INT-44: A fold hint repeats `path::`, quoted and escaped as a shell needs it
 //! - INT-45: A fold hint names its session, so it never drifts to a newer one
 //! - INT-46: `session_id::` selects a session by ID or unique prefix; with `topic::` it is rejected
+//! - INT-47: A fold hint spells its session's id out when another session shares its prefix
+//! - INT-48: A fold hint's `index::` is the turn's ordinal in the whole session
 //! - BUG-649 reproducer: following a fold hint prints the lines it hid in a multi-record turn
 //! - BUG-650 reproducer: control sequences in session content never reach stdout raw
 //! - BUG-651 reproducer: wide characters stay inside the 76-column render width
+//! - BUG-656 reproducer: a topic holding `/` gets the documented error, not a session lookup
 // BUG-002 — real assertions replacing the "didn't hang" cheating tests
 // BUG-488 — INT-9..INT-11 added for the -default_topic fallback fix
 // TSK-619 — INT-25..INT-33 added for `.session.tail` `fields::`/`index::` parity with `.project.show`/`.session.show`
-// BUG-645 — INT-34 added for the zero-entry-session content-qualification fix
-// BUG-649 — reproducer, plus INT-17 and INT-44..INT-46, for the fold hint that names its own call
+// BUG-645 — INT-50 added for the zero-entry-session content-qualification fix
+// BUG-649 — the fold hint naming its own call: reproducer, INT-17, INT-44..INT-48; INT-50 was a second INT-34
 // BUG-650 — reproducer, plus INT-42, for control sequences carried by session content
 // BUG-651 — reproducer for wide characters in the 76-column layout
+// BUG-656 — reproducer for a `topic::` value holding `/`
+// BUG-659 — EC-5 names the check it reaches: a bare `last::` is the instruction parser's error
+// BUG-662 — INT-7 and INT-49 pin the two misses that exit 2 one-shot
+// BUG-668 — `45_show_results.md` EC-10: any Boolean spelling, as unilang's parse takes it
 
 mod common;
 
@@ -323,7 +333,7 @@ fn int_6_fewer_entries_than_requested_shows_all()
 /// with no matching storage project exits 2, not the standard error exit 1.
 ///
 /// ## Coverage
-/// Exit 2; stderr non-empty.
+/// Exit 2; stderr is exactly the missing-project message.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/command/12_session_tail.md` — INT-7
@@ -343,7 +353,45 @@ fn int_7_exit_2_when_no_project_for_cwd()
     .unwrap();
 
   common::assert_exit( &out, 2 );
-  assert!( !common::stderr( &out ).is_empty(), "INT-7: expected non-empty stderr for missing project" );
+  assert_eq!(
+    common::stderr( &out ), "No project found for current directory\n",
+    "INT-7: stderr must name the missing cwd project, and nothing else"
+  );
+}
+
+/// INT-49: Exit code 2 when `path::` names a directory with no project.
+///
+/// ## Purpose
+/// Validates `.session.tail`'s other exit-2 miss: with `path::` given, the
+/// missing project is the path's, and the message names that path.
+///
+/// ## Coverage
+/// Exit 2; stderr is exactly the missing-project message naming the path; stdout empty.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_session_tail.md` — INT-49
+#[ test ]
+fn int_49_exit_2_when_no_project_for_path()
+{
+  let root      = tempfile::TempDir::new().unwrap();
+  let elsewhere = tempfile::TempDir::new().unwrap();
+  let path      = elsewhere.path().to_str().unwrap();
+
+  // No fixture written — CLAUDE_STORAGE_ROOT has no project for `path`.
+
+  let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
+    .arg( ".session.tail" )
+    .arg( format!( "path::{path}" ) )
+    .output()
+    .unwrap();
+
+  common::assert_exit( &out, 2 );
+  assert_eq!(
+    common::stderr( &out ), format!( "No project found for path: {path}\n" ),
+    "INT-49: stderr must name the path's missing project, and nothing else"
+  );
+  assert!( common::stdout( &out ).is_empty(), "INT-49: stdout must be empty on exit 2" );
 }
 
 /// INT-8: Negative `last::` is rejected with exit code 1.
@@ -493,7 +541,7 @@ fn int_11_no_args_excludes_agent_sessions_from_fallback()
   assert!( !text.contains( "agent session marker" ), "did not expect the agent session's content: {text}" );
 }
 
-/// INT-34: No args falls back past a newer zero-entry session to an older,
+/// INT-50: No args falls back past a newer zero-entry session to an older,
 /// genuinely resumable one.
 ///
 /// ## Purpose
@@ -510,7 +558,7 @@ fn int_11_no_args_excludes_agent_sessions_from_fallback()
 /// empty/near-empty output instead.
 ///
 /// ## Related Requirements
-/// `tests/docs/cli/command/12_session_tail.md` — INT-34
+/// `tests/docs/cli/command/12_session_tail.md` — INT-50
 // test_kind: bug_reproducer(BUG-645)
 //
 // ## Root Cause
@@ -540,7 +588,7 @@ fn int_11_no_args_excludes_agent_sessions_from_fallback()
 // case — the zero-entry fixture here is non-empty on disk (one `system` line) but
 // carries no conversation entries at all.
 #[ test ]
-fn int_34_no_args_falls_back_past_newer_zero_entry_session()
+fn int_50_no_args_falls_back_past_newer_zero_entry_session()
 {
   let root = tempfile::TempDir::new().unwrap();
   let cwd  = tempfile::TempDir::new().unwrap();
@@ -577,10 +625,11 @@ fn int_34_no_args_falls_back_past_newer_zero_entry_session()
 ///
 /// ## Purpose
 /// Validates that an empty value for the Integer-typed `last` parameter is
-/// rejected by the framework's own type parsing, before the routine ever runs.
+/// rejected by the framework's own instruction parser, before the routine ever
+/// runs: a bare `last::` has no value, so it never reaches the type parsing.
 ///
 /// ## Coverage
-/// Exit 1; stderr non-empty.
+/// Exit 1; the error names `last`.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/25_last.md` — EC-5
@@ -594,7 +643,8 @@ fn ec_5_empty_last_value_rejected()
     .unwrap();
 
   common::assert_exit( &out, 1 );
-  assert!( !common::stderr( &out ).is_empty(), "EC-5: expected non-empty stderr for empty `last::` value" );
+  let stderr = common::stderr( &out );
+  assert!( stderr.contains( "last" ), "EC-5: the error must name `last`; got: {stderr}" );
 }
 
 /// EC-7: Non-integer `last::` value is rejected.
@@ -820,7 +870,7 @@ impl Fixture
   }
 
   /// Run the `clg …` invocation a fold hint line names, as a reader pasting
-  /// it into a shell would: everything after `· clg `, split into words.
+  /// it into a shell would: everything after `· clg `, through `sh -c`.
   fn follow_hint( &self, hint : &str ) -> std::process::Output
   {
     self.follow_hint_in( self.cwd.path(), hint )
@@ -830,10 +880,17 @@ impl Fixture
   fn follow_hint_in( &self, cwd : &std::path::Path, hint : &str ) -> std::process::Output
   {
     let invocation = hint.split( " · clg " ).nth( 1 ).unwrap_or_else( || panic!( "hint names no clg command: {hint}" ) );
-    let words = shell_words( invocation );
-    let ( command, args ) = words.split_first().unwrap_or_else( || panic!( "hint names no command: {hint}" ) );
-    let args : Vec< &str > = args.iter().map( String::as_str ).collect();
-    self.run_in( cwd, command, &args )
+    // `"$0"` is the binary's own path, passed as the script's first argument so
+    // it needs no quoting of its own; a real shell then parses the hint's words,
+    // quotes and escapes exactly as it would for a reader.
+    std::process::Command::new( "sh" )
+      .arg( "-c" )
+      .arg( format!( "\"$0\" {invocation}" ) )
+      .arg( common::clg_cmd().get_program() )
+      .env( "CLAUDE_STORAGE_ROOT", self.root.path() )
+      .current_dir( cwd )
+      .output()
+      .unwrap()
   }
 }
 
@@ -841,47 +898,6 @@ impl Fixture
 fn fold_hint( text : &str ) -> Option< &str >
 {
   text.lines().find( | line | line.starts_with( "⋯ " ) )
-}
-
-/// Split a pasted command line into argv words the way a POSIX shell does for
-/// what a hint can hold: whitespace separates words, and double quotes group
-/// a word that contains spaces, the quotes themselves being removed.
-fn shell_words( line : &str ) -> Vec< String >
-{
-  let mut words = Vec::new();
-  let mut current = String::new();
-  let mut in_word = false;
-  let mut quoted = false;
-
-  for ch in line.chars()
-  {
-    match ch
-    {
-      '"' =>
-      {
-        quoted = !quoted;
-        in_word = true;
-      }
-      c if c.is_whitespace() && !quoted =>
-      {
-        if in_word
-        {
-          words.push( core::mem::take( &mut current ) );
-          in_word = false;
-        }
-      }
-      c =>
-      {
-        current.push( c );
-        in_word = true;
-      }
-    }
-  }
-  if in_word
-  {
-    words.push( current );
-  }
-  words
 }
 
 /// `count` numbered lines `{prefix}01`, `{prefix}02`, … joined by a JSON-escaped newline.
@@ -905,7 +921,7 @@ fn one_call_session( command : &str, result_json : &str, is_error : bool ) -> Ve
 fn backdate( path : &std::path::Path, seconds : u64 )
 {
   std::fs::File::options().write( true ).open( path ).unwrap()
-    .set_modified( std::time::SystemTime::now() - std::time::Duration::from_secs( seconds ) ).unwrap();
+    .set_modified( std::time::SystemTime::now() - core::time::Duration::from_secs( seconds ) ).unwrap();
 }
 
 /// Run `.session.tail` once with the given extra args against a session built from `lines`.
@@ -2120,17 +2136,57 @@ fn int_43_folded_long_result_line_is_cut_short()
   assert!( !full.contains( '⋯' ), "INT-43: full::1 must not raise a hint" );
 }
 
+/// `45_show_results.md` EC-10: `show_results::` takes any Boolean spelling.
+///
+/// ## Purpose
+/// The parameter's doc gives unilang's six spellings, in any case: a word must
+/// print the results just as `1` does, and a non-boolean must fail as an
+/// argument error.
+///
+/// ## Coverage
+/// `show_results::YES` prints what `show_results::1` prints, which differs from
+/// `show_results::0`'s output; `show_results::abc` exits 1 with unilang's
+/// Boolean coercion error.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/param/45_show_results.md` — EC-10
+#[ test ]
+fn ec_10_show_results_takes_any_boolean_spelling()
+{
+  let fixture = Fixture::new( &one_call_session( "ls", r#""RESULTLINEA""#, false ) );
+
+  let word = fixture.tail( &[ "show_results::YES" ] );
+  let one = fixture.tail( &[ "show_results::1" ] );
+  let zero = fixture.tail( &[ "show_results::0" ] );
+  for out in [ &word, &one, &zero ]
+  {
+    common::assert_exit( out, 0 );
+  }
+  assert_ne!( common::stdout( &one ), common::stdout( &zero ), "EC-10: the fixture must tell `1` from `0`" );
+  assert_eq!( common::stdout( &word ), common::stdout( &one ), "EC-10: `YES` must print as `1`" );
+
+  let bad = fixture.tail( &[ "show_results::abc" ] );
+  common::assert_exit( &bad, 1 );
+  assert_eq!(
+    common::stderr( &bad ).trim_end(),
+    "Argument Error: Cannot coerce value for argument 'show_results' to Boolean. Invalid boolean value",
+    "EC-10: a non-boolean must fail with unilang's coercion error"
+  );
+}
+
 /// INT-44: A fold hint repeats `path::`, quoted when the path holds a space.
 ///
 /// ## Purpose
 /// The hint re-resolves the session the way the original call did. A call
 /// that named its project with `path::` — here from an unrelated working
-/// directory, through a path containing a space — must get a hint that lands
-/// on the same session when pasted into a shell from that same directory.
+/// directory, through a path holding a space, a `$` and a backtick — must get
+/// a hint that lands on the same session when pasted into a shell from that
+/// same directory: quoted, with the characters a shell would expand escaped.
 ///
 /// ## Coverage
-/// Exit 0; the hint carries `path::"…"`; following it from the unrelated
-/// directory prints the folded turn's last line.
+/// Exit 0; the hint carries `path::"…"` with `$` and `` ` `` escaped;
+/// following it through `sh` from the unrelated directory prints the folded
+/// turn's last line.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/command/12_session_tail.md` — INT-44
@@ -2138,16 +2194,18 @@ fn int_43_folded_long_result_line_is_cut_short()
 fn int_44_hint_repeats_a_quoted_path()
 {
   let body = numbered_json_lines( "BODYLINE", 20 );
-  let cwd = tempfile::Builder::new().prefix( "tail dir " ).tempdir().unwrap();
+  let cwd = tempfile::Builder::new().prefix( "tail $dir `x` " ).tempdir().unwrap();
   let fixture = Fixture::at( cwd, RENDER_SESSION, &[ assistant_entry( 1, "msg_long", &format!( r#"[{{"type":"text","text":"{body}"}}]"# ) ) ] );
   let elsewhere = tempfile::TempDir::new().unwrap();
-  let path_arg = format!( "path::{}", fixture.cwd.path().display() );
+  let path = fixture.cwd.path().display().to_string();
+  let path_arg = format!( "path::{path}" );
 
   let out = fixture.run_in( elsewhere.path(), ".session.tail", &[ &path_arg ] );
   let text = common::stdout( &out );
   common::assert_exit( &out, 0 );
   let hint = fold_hint( &text ).unwrap_or_else( || panic!( "INT-44: no fold hint:\n{text}" ) );
-  assert!( hint.contains( &format!( "path::\"{}\"", fixture.cwd.path().display() ) ), "INT-44: hint must repeat the quoted path: {hint}" );
+  let quoted = format!( "path::\"{}\"", path.replace( '$', "\\$" ).replace( '`', "\\`" ) );
+  assert!( hint.contains( &quoted ), "INT-44: hint must repeat the quoted path `{quoted}`: {hint}" );
 
   let followed = fixture.follow_hint_in( elsewhere.path(), hint );
   let followed_text = common::stdout( &followed );
@@ -2207,6 +2265,7 @@ fn int_45_hint_names_its_session()
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/command/12_session_tail.md` — INT-46
+/// `tests/docs/cli/param/14_session_id.md` — EC-8
 #[ test ]
 fn int_46_session_id_selects_the_session()
 {
@@ -2233,6 +2292,88 @@ fn int_46_session_id_selects_the_session()
   assert!(
     common::stderr( &both ).contains( "session_id:: and topic:: both name a session" ),
     "INT-46: giving both must be rejected:\n{}", common::stderr( &both )
+  );
+}
+
+/// INT-47: A fold hint names its session by the whole id when another shares its prefix.
+///
+/// ## Purpose
+/// The hint names a session by its first 8 characters only while that
+/// prefix is the session's alone — otherwise following the hint would be
+/// rejected as ambiguous. Sharing it, the hint spells the whole id out.
+///
+/// ## Coverage
+/// Exit 0; with two sessions starting `aaaaaaaa`, the hint carries the
+/// shown session's full id; following it prints that session's folded line
+/// and nothing of the other.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_session_tail.md` — INT-47
+#[ test ]
+fn int_47_hint_spells_out_an_id_whose_prefix_is_shared()
+{
+  let body = numbered_json_lines( "SHOWNLINE", 20 );
+  let content = format!( r#"[{{"type":"text","text":"{body}"}}]"# );
+  let fixture = Fixture::new( &[ assistant_entry( 1, "msg_shown", &content ) ] );
+  let other = fixture.add_session
+  (
+    "aaaaaaaa-1111-2222-3333-444444444444",
+    &[ assistant_entry( 1, "msg_other", r#"[{"type":"text","text":"OTHERSESSION"}]"# ) ],
+  );
+  backdate( &other, 3600 );
+
+  let text = common::stdout( &fixture.tail( &[] ) );
+  let hint = fold_hint( &text ).unwrap_or_else( || panic!( "INT-47: no fold hint:\n{text}" ) );
+  assert!(
+    hint.contains( &format!( "session_id::{RENDER_SESSION} " ) ),
+    "INT-47: hint must spell the whole id out: {hint}"
+  );
+
+  let followed = fixture.follow_hint( hint );
+  let followed_text = common::stdout( &followed );
+  common::assert_exit( &followed, 0 );
+  assert!(
+    followed_text.contains( "SHOWNLINE20" ) && !followed_text.contains( "OTHERSESSION" ),
+    "INT-47: the hint must land on its own session:\n{followed_text}"
+  );
+}
+
+/// INT-48: A fold hint's `index::` is the turn's ordinal in the whole session.
+///
+/// ## Purpose
+/// The hint lists every turn (`last::0`) and picks one with `index::`, so
+/// the index must be the turn's position in the session, not its position in
+/// the `last::` window the original call printed.
+///
+/// ## Coverage
+/// Exit 0; in a three-turn session printed with `last::2`, the folded middle
+/// turn's hint names `index::2`; following it prints that turn, not the first.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_session_tail.md` — INT-48
+#[ test ]
+fn int_48_hint_index_is_the_session_ordinal()
+{
+  let body = numbered_json_lines( "MIDDLELINE", 20 );
+  let fixture = Fixture::new( &
+  [
+    user_entry( 1, r#""FIRSTTURN""# ),
+    assistant_entry( 2, "msg_middle", &format!( r#"[{{"type":"text","text":"{body}"}}]"# ) ),
+    user_entry( 3, r#""LASTTURN""# ),
+  ] );
+
+  let text = common::stdout( &fixture.tail( &[ "last::2" ] ) );
+  assert!(
+    !text.contains( "FIRSTTURN" ),
+    "INT-48 premise: `last::2` must leave the first turn out:\n{text}"
+  );
+  let hint = fold_hint( &text ).unwrap_or_else( || panic!( "INT-48: no fold hint:\n{text}" ) );
+  assert!( hint.contains( " last::0 index::2 " ), "INT-48: hint must name the session ordinal: {hint}" );
+
+  let followed = common::stdout( &fixture.follow_hint( hint ) );
+  assert!(
+    followed.contains( "MIDDLELINE20" ) && !followed.contains( "FIRSTTURN" ),
+    "INT-48: following the hint must print the folded turn:\n{followed}"
   );
 }
 
@@ -2305,18 +2446,21 @@ fn bug_649_fold_hint_reaches_lines_hidden_in_a_multi_record_turn()
 
 /// BUG-650 reproducer: control sequences carried by session content never
 /// reach stdout raw — not from the chat-log, the field projection,
-/// `.session.show`, `.session.search`'s excerpts or `.usage.list`'s commands.
+/// `.session.show`, `.session.search`'s excerpts, `.usage.list`'s commands,
+/// `.project.list`'s topics, or the record fields the overviews print.
 ///
 /// # Root Cause
 ///
 /// Every command that prints transcript text copied it to stdout verbatim:
 /// the shared content renderer (`render_blocks_impl`), the `fields::`
-/// projection (`push_content_field`), `.session.search`'s excerpt and
-/// `.usage.list`'s Command column (which replaced `\r`/`\n` but nothing
-/// else). Transcript text is untrusted — a tool result, a web page or a
-/// pasted prompt can carry escape sequences, bare `\r` and `BEL` — and
-/// printed raw they recolour, retitle, clear or overwrite the terminal.
-/// `NO_COLOR` and the non-TTY check govern only this crate's own decoration.
+/// projection (`push_content_field`), `.session.search`'s excerpt,
+/// `.usage.list`'s Command column and `.project.list`'s topic (both replaced
+/// `\r`/`\n` and nothing else), and the record fields printed beside them —
+/// entry timestamps, the recorded working directory, model names. Transcript
+/// text is untrusted — a tool result, a web page or a pasted prompt can carry
+/// escape sequences, bare `\r` and `BEL` — and printed raw they recolour,
+/// retitle, clear or overwrite the terminal. `NO_COLOR` and the non-TTY
+/// check govern only this crate's own decoration.
 ///
 /// # Why Not Caught
 ///
@@ -2330,9 +2474,10 @@ fn bug_649_fold_hint_reaches_lines_hidden_in_a_multi_record_turn()
 /// `format::terminal_safe` neutralises content before rendering: escape
 /// sequences are dropped whole, a line redrawn with bare `\r` keeps what the
 /// terminal would have left, and other control characters are dropped. The
-/// chat views, search excerpts and usage commands print through it. The
-/// `fields::` view, which promises exact values, prints each control
-/// character as a visible `\u001b`-style escape instead.
+/// chat views, search excerpts, usage commands, project topics and every
+/// printed record field go through it. The `fields::` view shows what each
+/// attribute holds, so it prints each control character as a visible
+/// `\u001b`-style escape instead.
 ///
 /// # Prevention
 ///
@@ -2348,36 +2493,65 @@ fn bug_649_fold_hint_reaches_lines_hidden_in_a_multi_record_turn()
 #[ test ]
 fn bug_650_content_control_sequences_never_reach_stdout_raw()
 {
+  const ESC_CONTENT : &str = concat!
+  (
+    r#"[{"type":"text","text":"RED\u001b[31mTEXT\u001b[0m"},"#,
+    r#"{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"echo \u001b[2Jcleared"}}]"#,
+  );
+
   let lines = vec!
   [
-    user_entry( 1, r#""PROMPT\u001b]0;retitled\u0007TEXT""# ),
-    assistant_entry( 2, "msg_esc", r#"[{"type":"text","text":"RED\u001b[31mTEXT\u001b[0m"},{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"echo \u001b[2Jcleared"}}]"# ),
+    // The first record carries the session's first timestamp and its
+    // recorded working directory; both get escapes of their own.
+    user_entry( 1, r#""PROMPT\u001b]0;retitled\u0007TEXT""# )
+      .replace( r#""timestamp":"2025-01-01T00:01:00Z""#, r#""timestamp":"2025-01-01T00:01:00Z\u001b[2J""# )
+      .replace( r#""cwd":"/tmp""#, r#""cwd":"/tmp\u001b]0;cwd\u0007""# ),
+    assistant_entry( 2, "msg_esc", ESC_CONTENT )
+      .replace( r#""model":"claude-test""#, r#""model":"claude-test\u001b[31m""# ),
     user_entry( 3, r#"[{"type":"tool_result","tool_use_id":"toolu_01","content":"50%\r\u001b[K100%\u0007","is_error":true}]"# ),
   ];
   let fixture = Fixture::new( &lines );
   let show_id = format!( "session_id::{RENDER_SESSION}" );
 
+  // ( command, text its output must hold — proof the escape-laden value was printed, output )
   let runs =
   [
-    ( ".session.tail last::0", fixture.tail( &[ "last::0" ] ) ),
-    ( ".session.tail last::0 fields::content", fixture.tail( &[ "last::0", "fields::content" ] ) ),
-    ( ".session.show", fixture.show( &[ &show_id ] ) ),
-    ( ".session.search query::PROMPT", fixture.run( ".session.search", &[ "query::PROMPT" ] ) ),
-    ( ".usage.list", fixture.run( ".usage.list", &[] ) ),
+    ( ".session.tail last::0", "PROMPT", fixture.tail( &[ "last::0" ] ) ),
+    ( ".session.tail last::0 fields::content", "PROMPT", fixture.tail( &[ "last::0", "fields::content" ] ) ),
+    ( ".session.show", "First Entry: 2025-01-01T00:01:00Z", fixture.show( &[ &show_id ] ) ),
+    ( ".session.search query::PROMPT", "PROMPT", fixture.run( ".session.search", &[ "query::PROMPT" ] ) ),
+    ( ".usage.list", "PROMPT", fixture.run( ".usage.list", &[] ) ),
+    (
+      ".project.list detail::sessions show_topic::1",
+      "PROMPT",
+      fixture.run( ".project.list", &[ "detail::sessions", "show_topic::1" ] ),
+    ),
+    ( ".project.show", "First Entry: 2025-01-01T00:01:00Z", fixture.run( ".project.show", &[] ) ),
+    (
+      ".usage.aggregate group::project",
+      "/tmp",
+      fixture.run( ".usage.aggregate", &[ "group::project", "columns::group,project,first,last" ] ),
+    ),
+    (
+      ".usage.aggregate group::model",
+      "claude-test",
+      fixture.run( ".usage.aggregate", &[ "group::model" ] ),
+    ),
+    ( ".usage.price", "claude-test", fixture.run( ".usage.price", &[] ) ),
   ];
 
-  for ( label, out ) in &runs
+  for ( label, premise, out ) in &runs
   {
     common::assert_exit( out, 0 );
     let text = common::stdout( out );
-    assert!( text.contains( "PROMPT" ), "BUG-650 premise: `{label}` must print the prompt:\n{text:?}" );
+    assert!( text.contains( premise ), "BUG-650 premise: `{label}` must print `{premise}`:\n{text:?}" );
     assert!(
       !text.contains( [ '\u{1b}', '\r', '\u{7}' ] ),
       "BUG-650: `{label}` printed raw control characters:\n{text:?}"
     );
   }
 
-  let fields_text = common::stdout( &runs[ 1 ].1 );
+  let fields_text = common::stdout( &runs[ 1 ].2 );
   assert!(
     fields_text.contains( r"PROMPT\u001b]0;retitled\u0007TEXT" ),
     "BUG-650: `fields::` must spell control characters out, not drop them:\n{fields_text}"
@@ -2442,4 +2616,65 @@ fn bug_651_wide_characters_stay_inside_the_render_width()
   let wide_row = compact_text.lines().find( | l | l.contains( '表' ) )
     .unwrap_or_else( || panic!( "BUG-651 premise: no compact row for the wide turn:\n{compact_text}" ) );
   assert!( columns( wide_row ) <= 76, "BUG-651: a compact row must fit 76 columns, got {}: {wide_row}", columns( wide_row ) );
+}
+
+/// BUG-656 reproducer: `.session.tail` rejects a topic holding `/` with the
+/// error every other `topic::` command gives.
+///
+/// # Root Cause
+///
+/// `validate_topic` was private to `session.rs`, which holds the other five
+/// `topic::` routines. `.session.tail` resolves its own session and never
+/// called it, so `topic::a/b` became a search for `-a/b` that could only fail,
+/// as "Session not found for topic: a/b".
+///
+/// # Why Not Caught
+///
+/// The tail tests covered topic resolution (exact match, missing session,
+/// conflict with `session_id::`), never an invalid value. The one
+/// `topic::a/b` test belonged to `.session_dir.ensure`.
+///
+/// # Fix Applied
+///
+/// `validate_topic` is `pub( super )`, and `tail_routine` calls it on
+/// `topic::` as soon as the value is read, before the project lookup, whose
+/// "No project found" would otherwise answer first outside a project.
+///
+/// # Prevention
+///
+/// Each `topic::` command is tested with a value holding `/`, from a
+/// directory with no project as well as from the project's own.
+///
+/// # Pitfall
+///
+/// A value that can never match looks harmless because the lookup fails
+/// anyway, but the failure then names the wrong cause.
+// test_kind: bug_reproducer(BUG-656)
+#[ test ]
+fn bug_656_topic_holding_a_slash_is_rejected_as_documented()
+{
+  let fixture = Fixture::new( &[ user_entry( 1, r#""hello""# ) ] );
+  let no_project = tempfile::TempDir::new().unwrap();
+
+  for topic in [ "topic::a/b", "topic::../work" ]
+  {
+    let runs =
+    [
+      ( "the project's directory", fixture.tail( &[ topic ] ) ),
+      ( "a directory with no project", fixture.run_in( no_project.path(), ".session.tail", &[ topic ] ) ),
+    ];
+    for ( place, out ) in runs
+    {
+      let stderr = common::stderr( &out );
+      assert!(
+        out.status.code() == Some( 1 ) && stderr.contains( "topic must not contain path separators" ),
+        "BUG-656: `{topic}` from {place} must exit 1 with the documented error, got {:?}:\n{stderr}",
+        out.status.code()
+      );
+      assert!(
+        !stderr.contains( "Session not found" ),
+        "BUG-656: `{topic}` was looked up as a session:\n{stderr}"
+      );
+    }
+  }
 }

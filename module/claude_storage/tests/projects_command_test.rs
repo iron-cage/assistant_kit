@@ -18,6 +18,7 @@
 //! - `projects_output_format_test.rs` — output format: path headers, agent collapse (IT-17..IT-29)
 //! - `projects_scope_around_test.rs` — `scope::around` neighborhood semantics (IT-57..IT-59)
 //! - `projects_zero_byte_count_bug.rs` — zero-byte session exclusion (IT-54..IT-56)
+// BUG-668 — `agent::` takes a Boolean's six spellings
 
 mod common;
 
@@ -316,11 +317,12 @@ fn output_uses_plural_noun_when_zero_sessions_found()
 // Validation: agent::2 (out of range) → exit 1
 //
 // ## Purpose
-// Validates that the agent parameter only accepts boolean values (0 or 1).
-// Values outside that range must be rejected with a descriptive error.
+// Validates that the agent parameter only accepts boolean values (1, true or
+// yes and 0, false or no, in any case); any other value must be rejected with
+// a descriptive error.
 //
 // ## Coverage
-// Boolean validation: value > 1. Complements EC-6 (scope validation) and
+// Boolean validation: a digit other than 0 or 1. Complements EC-6 (scope validation) and
 // `invalid_min_entries_rejected` (numeric validation).
 //
 // ## Validation Strategy
@@ -328,7 +330,7 @@ fn output_uses_plural_noun_when_zero_sessions_found()
 // before projects_routine is entered.
 //
 // ## Related Requirements
-// `agent::` is documented as accepting 0 or 1 only.
+// `agent::` is documented as a Boolean: 1, true, yes, 0, false or no.
 // ─────────────────────────────────────────────────────────────────────────────
 #[ test ]
 fn agent_value_out_of_range_rejected()

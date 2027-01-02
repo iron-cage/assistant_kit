@@ -24,6 +24,7 @@
 //! The test asserts the spec behavior (exit 1). If the implementation has accepted
 //! cwd-default semantics (issue-037), this test will fail — that is expected and
 //! documents the divergence between spec INT-3 and the live implementation.
+// BUG-659 — INT-7 gives `topic::""`, which reaches the check
 
 mod common;
 
@@ -226,7 +227,8 @@ fn int_6_path_dot_resolves_to_cwd()
 
 /// INT-7: Empty `topic::` rejected.
 ///
-/// `topic::` (empty) must produce an error and exit 1.
+/// `topic::""` must exit 1 with `topic must be non-empty`; a bare `topic::` is the
+/// parser's error, which never reaches the check.
 #[ test ]
 fn int_7_empty_topic_rejected()
 {
@@ -238,15 +240,15 @@ fn int_7_empty_topic_rejected()
     .env( "HOME", home.path() )
     .arg( ".session_dir.locate" )
     .arg( format!( "path::{base}" ) )
-    .arg( "topic::" )
+    .arg( "topic::\"\"" )
     .output()
     .unwrap();
 
   common::assert_exit( &out, 1 );
-  let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
+  let stderr = common::stderr( &out );
   assert!(
-    !combined.is_empty(),
-    "must produce error output for empty topic::"
+    stderr.contains( "topic must be non-empty" ),
+    "INT-7: `topic::\"\"` must give the documented error; got: {stderr}"
   );
 }
 

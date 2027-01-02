@@ -1,5 +1,7 @@
 # Command :: `.session.locate`
 
+<!-- BUG-659 — SP-8 gives `topic::""` and `session::""`, which reach the checks -->
+
 Integration tests for the `.session.locate` command. Tests verify session file path resolution for all three selectors (`latest::` default, `session::`, fork-mode `topic::`), base-path canonicalization, selector mutual exclusion, validation, and the exit-2 empty-storage contract.
 
 **Source:** [command/16_session_locate.md](../../../../docs/cli/command/16_session_locate.md)
@@ -142,14 +144,15 @@ clg .session.locate path::{tempdir} latest::1 topic::x
 
 **Command:**
 ```
-clg .session.locate path::{tempdir} topic::
+clg .session.locate path::{tempdir} 'topic::""'
 clg .session.locate path::{tempdir} topic::a/b
-clg .session.locate path::{tempdir} session::
+clg .session.locate path::{tempdir} 'session::""'
 clg .session.locate path::{tempdir} session::a/b
 ```
 
 **Expected behavior:**
-- All four rejected with a validation error on stderr
+- Each rejected on stderr: `topic must be non-empty`, `topic must not contain path separators`,
+  and `session must be a non-empty UUID (no path separators)` for both `session::` values
 - Exit code: 1
 - **Source:** [command/16_session_locate.md](../../../../docs/cli/command/16_session_locate.md), [param/13_session.md](../../../../docs/cli/param/13_session.md), [param/17_topic.md](../../../../docs/cli/param/17_topic.md)
 

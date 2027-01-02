@@ -1,5 +1,7 @@
 # Pitfall: Cross-Command Bug Propagation
 
+<!-- BUG-664 — its source citations name an item and its file, not a line -->
+
 ### Scope
 
 - **Purpose**: Document the cross-command bug propagation pitfall.
@@ -44,6 +46,6 @@ run the grep.
 
 ### Sources
 
-- `src/cli/search.rs:89,108,129` — repeated propagation-fix comments from issues #009, #012
-- `src/cli/count.rs:110,147` — same pattern from issues #010, #012
+- `search_routine()` (`src/cli/search.rs`) — repeated propagation-fix comments: two `Fix(issue-012)`, each noting `.count`/`.search`/`.export` shared the bug
+- `count_routine()` (`src/cli/count.rs`) — the same two `Fix(issue-012)` comments, and `Fix(issue-009)`
 - `changelog.md` — issues 009, 010, 012 each required multi-file fixes

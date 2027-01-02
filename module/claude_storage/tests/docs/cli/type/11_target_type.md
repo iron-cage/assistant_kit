@@ -1,5 +1,7 @@
 # Type :: 11. `TargetType`
 
+<!-- BUG-667 — `entry_type::`/`target::` take any case, and fail with the documented message -->
+
 Type constraint tests for `TargetType` — count target selector enum.
 
 **Source:** [type/11_target_type.md](../../../../docs/cli/type/11_target_type.md)
@@ -62,4 +64,4 @@ Type constraint tests for `TargetType` — count target selector enum.
 
 - **Given:** Input string `"lines"`
 - **When:** `TargetType` is parsed
-- **Then:** Rejected; error message is `target must be projects|sessions|entries, got lines`
+- **Then:** Rejected; error message is `target must be projects|sessions|entries|conversations, got lines`

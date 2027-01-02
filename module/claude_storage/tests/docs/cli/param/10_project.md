@@ -1,5 +1,8 @@
 # Parameter :: `project::`
 
+<!-- BUG-658 — EC-6 gives `project::""`, which reaches the routine; a bare `project::` is a parse error -->
+<!-- BUG-661 — EC-5's message for a missing project -->
+
 Edge case tests for the `project::` parameter. Tests validate multi-format identifier resolution and default behavior.
 
 **Source:** [param/10_project.md](../../../../docs/cli/param/10_project.md) | [type/05_project_id.md](../../../../docs/cli/type/05_project_id.md)
@@ -81,7 +84,7 @@ Edge case tests for the `project::` parameter. Tests validate multi-format ident
 - **Commands:** `.project.show`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
 - **When:** `clg .project.show project::nonexistent-project-zzz`
-- **Then:** `project not found: nonexistent-project-zzz`; + error message `project not found: nonexistent-project-zzz`
+- **Then:** stderr starts `Failed to load project nonexistent-project-zzz: Project not found: `, naming the project as given
 - **Exit:** 1
 - **Source:** [param/10_project.md](../../../../docs/cli/param/10_project.md)
 
@@ -90,9 +93,9 @@ Edge case tests for the `project::` parameter. Tests validate multi-format ident
 ### EC-6: Empty value rejected
 
 - **Commands:** `.project.show`
-- **Given:** clean environment
-- **When:** `clg .project.show project::`
-- **Then:** Error about empty project value (e.g., `project must be non-empty`).; + error about empty project identifier
+- **Given:** storage holding a project
+- **When:** `clg .project.show 'project::""'`
+- **Then:** error message `project must be non-empty` from the routine; a bare `project::` is a parse error instead
 - **Exit:** 1
 - **Source:** [param/10_project.md](../../../../docs/cli/param/10_project.md)
 

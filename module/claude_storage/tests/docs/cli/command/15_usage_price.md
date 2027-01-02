@@ -1,5 +1,7 @@
 # Command :: `.usage.price`
 
+<!-- BUG-662 — INT-15 and INT-16 specify two of the misses that exit 2 -->
+
 Integration tests for the `.usage.price` command, implemented in `tests/cli_cmd_usage_price_test.rs`. Tests verify default current-conversation resolution (single row, no TOTAL), multi-conversation selection with the TOTAL row and request-order preservation, exact/prefix session ID resolution across projects (ambiguous and unknown IDs rejected, duplicates collapsed, cross-project duplicate IDs tie-broken to the richest copy), agent fold-in across BOTH agent layouts with the `agents::0` opt-out, argument validation raised before any storage access, a hand-computed golden pricing render (cache-TTL split, unknown-TTL fallback, multi-model summation, `<synthetic>` skip, compaction count, max context), and exit codes. Core aggregation arithmetic (dedup by `message.id`, TTL clamping, model bucket ordering) is covered line-by-line in `claude_storage_core/tests/cost_report_test.rs` — these tests exercise the CLI contract end-to-end through the binary.
 
 **Source:** [command/15_usage_price.md](../../../../docs/cli/command/15_usage_price.md)
@@ -22,6 +24,8 @@ Integration tests for the `.usage.price` command, implemented in `tests/cli_cmd_
 | INT-12 | `path::` anchors default resolution to another project | Default Resolution |
 | INT-13 | Duplicate requests for one conversation collapse to one row | ID Resolution |
 | INT-14 | A session ID duplicated across projects resolves to the richest copy | ID Resolution |
+| INT-15 | A `path::` project holding no session exits 2 | Exit Codes |
+| INT-16 | A `path::` that can't be resolved exits 2 | Exit Codes |
 
 ## Test Coverage Summary
 
@@ -31,7 +35,7 @@ Integration tests for the `.usage.price` command, implemented in `tests/cli_cmd_
 - Agent Fold-In: 2 tests (INT-6, INT-7)
 - Input Validation: 2 tests (INT-8, INT-9)
 - Pricing: 1 test (INT-10)
-- Exit Codes: 1 test (INT-11)
+- Exit Codes: 3 tests (INT-11, INT-15, INT-16)
 
 ## Test Cases
 
@@ -250,3 +254,33 @@ CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .usage.price session_ids::ffff6666-...
 - The `Fix(BUG-528)` tie-break applies: the copy with the greatest entry count is reported — byte-exact row with the 3-call copy's numbers (`Req` 3, `Input` 30, `Total` 45); exactly one body row, never both, never the poorer copy
 - Exit code: 0
 - **Source:** [command/15_usage_price.md](../../../../docs/cli/command/15_usage_price.md), [param/39_session_ids.md](../../../../docs/cli/param/39_session_ids.md)
+
+---
+
+### INT-15: A `path::` project holding no session exits 2
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .usage.price path::/tmp/empty
+```
+
+**Expected behavior:**
+- Fixture: a project directory for `/tmp/empty` holding no session file, in an otherwise empty storage
+- stderr is exactly `No session found in project`; stdout is empty
+- Exit code: 2
+- **Source:** [command/15_usage_price.md](../../../../docs/cli/command/15_usage_price.md)
+
+---
+
+### INT-16: A `path::` that can't be resolved exits 2
+
+**Command:**
+```
+env -u HOME CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .usage.price path::~/x
+```
+
+**Expected behavior:**
+- Fixture: valid empty storage; `HOME` is unset, so `~` can't be expanded
+- stderr is one line, `No project found for path: ~/x (Failed to get HOME directory: …)`, naming the path as given and why it couldn't be resolved
+- Exit code: 2
+- **Source:** [command/15_usage_price.md](../../../../docs/cli/command/15_usage_price.md)

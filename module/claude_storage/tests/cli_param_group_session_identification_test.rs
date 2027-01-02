@@ -12,6 +12,8 @@
 //! - CC-4: `session_id::` required in `.session.export` and `.session.show`
 //! - CC-5: `session_id::` depends on `project::` for scoping
 //! - CC-6: `session_id::` without `project::` resolves via cwd
+//! - CC-7: `session_id::` resolves the same session in `.session.tail` as in `.session.show`
+// BUG-649 — CC-7: `.session.tail` resolves `session_id::` as `.session.show` does
 
 mod common;
 
@@ -305,4 +307,66 @@ fn cc_6_session_id_without_project_resolves_via_cwd()
     "CC-6: .session.show session_id:: via cwd must produce content; stderr: {}",
     common::stderr( &out )
   );
+}
+
+/// CC-7: `session_id::` resolves the same session in `.session.tail` as in `.session.show`.
+///
+/// ## Purpose
+/// `.session.tail` takes `session_id::` through the lookup `.session.show`
+/// uses: the ID itself, else the one session it prefixes, else an error
+/// naming the sessions an ambiguous prefix starts. The same value must land
+/// on the same session, or fail the same way, in both commands.
+///
+/// ## Coverage
+/// Two sessions starting `aaaa`: `aaaa1111` exits 0 in both commands, each
+/// printing the first session's message and not the second's; `aaaa` exits 1
+/// in both, with the same message naming both sessions.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/param_group/03_session_identification.md` — CC-7
+#[ test ]
+fn cc_7_session_id_resolves_the_same_session_in_tail_and_show()
+{
+  let root = TempDir::new().unwrap();
+  let project_dir = root.path().join( "tailproj" );
+  std::fs::create_dir_all( &project_dir ).unwrap();
+  for ( session_id, marker ) in
+  [
+    ( "aaaa1111-0000-4000-8000-000000000001", "FIRSTSESSIONMARKER" ),
+    ( "aaaa2222-0000-4000-8000-000000000002", "SECONDSESSIONMARKER" ),
+  ]
+  {
+    common::write_path_project_session_with_last_message( root.path(), &project_dir, session_id, 2, marker );
+  }
+  let run = | command : &str, value : &str |
+  {
+    common::clg_cmd()
+      .env( "CLAUDE_STORAGE_ROOT", root.path() )
+      .current_dir( &project_dir )
+      .arg( command )
+      .arg( format!( "session_id::{value}" ) )
+      .output()
+      .unwrap()
+  };
+
+  for command in [ ".session.tail", ".session.show" ]
+  {
+    let out = run( command, "aaaa1111" );
+    let text = common::stdout( &out );
+    common::assert_exit( &out, 0 );
+    assert!(
+      text.contains( "FIRSTSESSIONMARKER" ) && !text.contains( "SECONDSESSIONMARKER" ),
+      "CC-7: `{command} session_id::aaaa1111` must print the first session:\n{text}"
+    );
+  }
+
+  let ( tail, show ) = ( run( ".session.tail", "aaaa" ), run( ".session.show", "aaaa" ) );
+  common::assert_exit( &tail, 1 );
+  common::assert_exit( &show, 1 );
+  let message = common::stderr( &tail );
+  assert!(
+    message.contains( "session_id 'aaaa' matches 2 sessions: aaaa1111-" ),
+    "CC-7: an ambiguous prefix must name the sessions it starts:\n{message}"
+  );
+  assert_eq!( message, common::stderr( &show ), "CC-7: both commands must reject an ambiguous prefix alike" );
 }

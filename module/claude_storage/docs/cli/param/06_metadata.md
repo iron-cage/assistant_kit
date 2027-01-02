@@ -1,5 +1,7 @@
 # Parameter :: 6. `show_metadata::`
 
+<!-- BUG-668 — a Boolean takes `1`/`true`/`yes` and `0`/`false`/`no`, in any case -->
+
 ### Scope
 
 - **Purpose**: Specify the `show_metadata::` CLI parameter.
@@ -14,7 +16,7 @@ Show session metadata only, suppressing conversation content.
 **Fundamental Type:** Boolean flag
 
 **Constraints:**
-- Valid values: `0`, `1`
+- Valid values: `1`, `true` or `yes` turn it on; `0`, `false` or `no` turn it off, in any case; anything else is an argument error (exit 1)
 - `0` = show conversation content (default)
 - `1` = show technical metadata only
 
@@ -33,7 +35,7 @@ show_metadata::1    # Metadata only
 ### Referenced Type
 | Type | Kind | Fundamental | Key Constraint |
 |------|------|-------------|----------------|
-| Boolean | Base type | Boolean flag | `0` (false) or `1` (true) |
+| Boolean | Base type | Boolean flag | `1`, `true`, `yes` on; `0`, `false`, `no` off |
 
 ### Referenced Commands
 | # | Command | Default | Notes |

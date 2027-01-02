@@ -50,6 +50,7 @@
 //! - INT-66: removed with `.list` (task 633); the ID stays retired
 //!
 //! Tests INT-26..INT-50: → `cli_cmd_project_list_summary_test.rs`
+// BUG-668 — INT-52 lists the six spellings a Boolean takes
 
 mod common;
 
@@ -956,7 +957,7 @@ fn int_51_scope_invalid_value_rejected()
 ///
 /// ## Purpose
 /// Verify `.project.list agent::invalid` is rejected as an argument error —
-/// `invalid` is not a valid boolean value (accepted: `0`, `1`).
+/// `invalid` is not a valid boolean value (accepted: `1`, `true`, `yes`, `0`, `false`, `no`, in any case).
 ///
 /// ## Coverage
 /// Exit code exactly 1; non-empty stderr describing the argument error; no

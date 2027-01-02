@@ -13,7 +13,7 @@
 //! **Pitfall**: Always test the user-facing output, not just internal functions
 //!
 //! This integration test validates that:
-//! 1. Default `.session.show ``session_id::``X` displays conversation content
+//! 1. Default `.session.show session_id::X` displays conversation content
 //! 2. `metadata::1` parameter shows only metadata (old behavior)
 //! 3. Content format is readable (timestamps, role labels, text)
 //!
@@ -23,6 +23,7 @@
 //! tokens/resources". Tests ran green on CI (path absent) while never actually asserting anything.
 //! Pitfall: `if !path.exists() { return; }` is indistinguishable from a real pass in test output.
 //! Use `CLAUDE_STORAGE_ROOT` + `TempDir` to guarantee assertions execute on every run.
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 

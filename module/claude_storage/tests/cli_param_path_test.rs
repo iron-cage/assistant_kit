@@ -13,6 +13,8 @@
 //! - EC-5, EC-6: removed with `.list` (task 633); the IDs stay retired
 //! - EC-7: Default in .project.exists resolves to cwd
 //! - EC-8: Nonexistent path in .project.exists exits with code 1 (not error)
+// BUG-658 — EC-4 gives `path::""`, which reaches the routine, not the bare form the parser rejects
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -30,7 +32,7 @@ use tempfile::TempDir;
 /// Exit 0; status output references the given absolute path.
 ///
 /// ## Validation Strategy
-/// Create a storage root. Run `.storage.show ``path::``{abs_path}`. Assert exit 0.
+/// Create a storage root. Run `.storage.show path::{abs_path}`. Assert exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/09_path.md` — EC-1
@@ -59,7 +61,7 @@ fn ec_1_path_absolute_accepted_in_status()
 /// Exit 0; ~ expanded correctly and storage at that path reported.
 ///
 /// ## Validation Strategy
-/// Set HOME to a temp dir. Run `.storage.show ``path::``~/.claude/`. Assert exit 0.
+/// Set HOME to a temp dir. Run `.storage.show path::~/.claude/`. Assert exit 0.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/09_path.md` — EC-2
@@ -89,7 +91,7 @@ fn ec_2_path_tilde_expanded_in_status()
 /// Exit 1 (no history for this path); relative path format accepted.
 ///
 /// ## Validation Strategy
-/// Create fixture. Run `.project.exists ``path::subdir``/project`.
+/// Create fixture. Run `.project.exists path::subdir/project`.
 /// Assert exit 1 (not-found is acceptable; format not rejected).
 ///
 /// ## Related Requirements
@@ -118,30 +120,34 @@ fn ec_3_path_relative_accepted_in_exists()
 /// EC-4: Empty value rejected.
 ///
 /// ## Purpose
-/// Validates that `path::` with empty value is rejected.
+/// Validates that `path::` with an empty value is rejected by the routine.
 ///
 /// ## Coverage
 /// Exit 1; error message "path must be non-empty".
 ///
 /// ## Validation Strategy
-/// Run `.storage.show path::`. Assert exit 1 and error mentions path.
+/// Run `.storage.show path::""`; a bare `path::` fails at the parser instead, so it
+/// never reaches this check. Assert exit 1 and the routine's message.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/09_path.md` — EC-4
 #[ test ]
 fn ec_4_path_empty_rejected()
 {
+  let root = TempDir::new().unwrap();
+
   let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .arg( ".storage.show" )
-    .arg( "path::" )
+    .arg( "path::\"\"" )
     .output()
     .unwrap();
 
   common::assert_exit( &out, 1 );
-  let combined = format!( "{}{}", common::stderr( &out ), common::stdout( &out ) );
+  let stderr = common::stderr( &out );
   assert!(
-    combined.contains( "path" ),
-    "EC-4: error must mention 'path'; got: {combined}"
+    stderr.contains( "path must be non-empty" ),
+    "EC-4: `path::\"\"` must be rejected by the routine; got: {stderr}"
   );
 }
 
@@ -198,7 +204,7 @@ fn ec_7_path_default_resolves_to_cwd()
 /// Exit 1; graceful not-found message (not a crash or exception).
 ///
 /// ## Validation Strategy
-/// Run `.project.exists ``path::``/tmp/nonexistent-dir-xyzabc`. Assert exit 1
+/// Run `.project.exists path::/tmp/nonexistent-dir-xyzabc`. Assert exit 1
 /// and no stack trace in stderr.
 ///
 /// ## Related Requirements

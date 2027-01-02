@@ -3,25 +3,46 @@
 // BUG-649 — the fold hint names the `.session.tail` call that prints its turn whole
 // BUG-651 — compact rows are measured and elided in display columns
 // BUG-654 — `topic::` names exactly one session
+// BUG-656 — `topic::` is checked like every other topic command's
+// BUG-657 — `session_id::` is read through the shared blank check
+// BUG-658 — a blank `path::` is rejected, not looked up as a project
+// BUG-662 — how a miss gets its exit code 2
+// BUG-665 — a storage read error exits 2, given by `storage_error` from its cause
 
 use core::fmt::Write as FmtWrite;
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
 use claude_storage_core::{ ContentBlock, Entry, EntryType };
 use super::color;
-use super::storage::{ create_storage, resolve_path_parameter, find_session_mut, most_recent_session_mut };
+use super::storage::
+{
+  create_storage, resolve_path_parameter, find_session_mut, most_recent_session_mut, session_id_param,
+  storage_error, storage_path_param,
+};
+use super::session::validate_topic;
+use super::exit_code::exit_2_error;
 use super::field_selector::{ FieldSelector, format_entry_fields };
 use super::format::
 {
   RULE_WIDTH, ToolResultSummary, ToolResults,
-  ellipsize, format_clock, join_pieces, now_epoch_seconds, relative_time, render_blocks_annotated,
+  display_width, ellipsize, format_clock, now_epoch_seconds, relative_time, render_block,
+  render_blocks_annotated, terminal_safe,
 };
 
 /// Body lines shown per turn before the remainder is folded behind a hint.
 ///
 /// Eight lines is roughly a short paragraph — enough to recognise a turn without
 /// letting one long answer push the rest of the window off screen. `full::1`
-/// lifts the limit entirely.
+/// lifts the limit entirely. Result lines printed by `show_results::1` count
+/// toward it like any other body line.
 const DEFAULT_BODY_LINES : usize = 8;
+
+/// Widest a tool-result line prints while its turn is folded, in display
+/// columns: four rows of the [`RULE_WIDTH`] layout.
+///
+/// Machine output — minified JSON, base64, a log record — often arrives as one
+/// enormous line that would fill the screen on its own. Folded, such a line is
+/// cut here and the hint says so; `full::1` prints it whole.
+const RESULT_LINE_MAX : usize = 4 * RULE_WIDTH;
 
 /// One conversation turn: the entries a single API response (or a single user
 /// message) is spread across.
@@ -62,12 +83,6 @@ impl< 'a > Turn< 'a >
     &self.entries[ self.entries.len() - 1 ].timestamp
   }
 
-  /// 1-based session position of the turn's last entry, for `.session.show index::`
-  fn last_position( &self ) -> usize
-  {
-    self.positions[ self.positions.len() - 1 ]
-  }
-
   /// Every content block across the turn's entries
   fn blocks( &self ) -> Vec< ContentBlock >
   {
@@ -86,12 +101,26 @@ struct RenderOptions
   compact : bool,
   /// Print every body line instead of folding after [`DEFAULT_BODY_LINES`]
   full : bool,
-  /// Attribute-projection selector; when set, overrides `compact`/`full`
-  /// entirely and renders one field-block per entry in each in-view turn
+  /// Print each tool result's body beneath the call it answers
+  show_results : bool,
+  /// Attribute-projection selector; when set, overrides `compact`/`full`/
+  /// `show_results` entirely and renders one field-block per entry in each
+  /// in-view turn
   fields : Option< FieldSelector >,
   /// 1-based position narrowing the in-view turn set (within the
   /// `last::`-windowed slice) to exactly one turn
   index : Option< usize >,
+}
+
+/// How a fold hint selects its turn's session again.
+struct Reselect
+{
+  /// The session's id, as short as it can be while still naming the session
+  /// uniquely in its project ([`pinned_session_id`])
+  session : String,
+  /// The `path::` the call resolved its project from, resolved — `None` when
+  /// the project came from the working directory
+  path : Option< String >,
 }
 
 /// Display the last N turns of a session (most-recent context refresh).
@@ -101,19 +130,24 @@ struct RenderOptions
 ///   non-agent session, last 4 turns
 /// - `last::N` (alias `l::N`) → last N turns (`last::0` = all turns, uncapped)
 /// - `full::1` → print every body line instead of folding long turns
+/// - `show_results::1` → print each tool result beneath the call it answers
 /// - `compact::1` → one line per turn
-/// - `topic::NAME` → session `-NAME` explicitly, instead of the recency fallback
+/// - `topic::NAME` → session `-NAME` exactly, instead of the recency fallback
+/// - `session_id::ID` → the session with id `ID`, or the one whose id starts
+///   with it, instead of the recency fallback
 /// - `path::DIR` → resolve the project from `DIR` instead of the current directory
 ///
 /// # Errors
 ///
-/// Returns error (exit 1) if `last` is negative, or if the session cannot be located.
+/// Returns error (exit 1) if `last` is negative, `session_id` is blank, `topic`
+/// is empty or holds `/`, both `session_id` and `topic` are given, or the
+/// session cannot be located.
 ///
 /// # Exit Codes
 ///
-/// Exits directly with code 2 (bypassing the standard exit-1 error path) when no
-/// project exists for the resolved directory — matches the `.storage.show` command's
-/// "not found = usage error" convention (see `status.rs`).
+/// Fails with exit code 2 (`exit_2_error`) when no project exists for the resolved
+/// directory — matches the `.storage.show` command's "not found = usage error"
+/// convention (see `status.rs`).
 ///
 /// # Panics
 ///
@@ -155,27 +189,55 @@ pub fn tail_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   {
     compact : cmd.get_boolean( "compact" ).unwrap_or( false ),
     full : cmd.get_boolean( "full" ).unwrap_or( false ),
+    show_results : cmd.get_boolean( "show_results" ).unwrap_or( false ),
     fields,
     index,
   };
 
+  let session_param = session_id_param( &cmd, "session_id" )?;
   let topic = cmd.get_string( "topic" );
-
-  let storage = create_storage()?;
-  let path_param = cmd.get_string( "path" );
-
-  let project = if let Some( raw_path ) = path_param
+  if session_param.is_some() && topic.is_some()
   {
-    let resolved = resolve_path_parameter( raw_path )
-      .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to resolve path '{raw_path}': {e}" ) ) )?;
-    if let Ok( project ) = storage.load_project_for_path( &resolved )
+    return Err( ErrorData::new
+    (
+      ErrorCode::InternalError,
+      "session_id:: and topic:: both name a session; give only one".to_string(),
+    ));
+  }
+  // Fix(BUG-656): the value is checked like every other `topic::` command's,
+  //   before the project lookup, which would otherwise answer first.
+  // Root cause: `validate_topic` was private to `session.rs`, so `topic::a/b`
+  //   was searched for as `-a/b` and reported as a missing session.
+  // Pitfall: a value that can never match looks harmless because the lookup
+  //   fails anyway, but the failure then names the wrong cause.
+  if let Some( topic ) = topic
+  {
+    validate_topic( topic )?;
+  }
+
+  let path_raw = storage_path_param( &cmd, "path" )?;
+  let storage = create_storage()?;
+  let resolved_path = match path_raw
+  {
+    Some( raw_path ) => Some
+    (
+      resolve_path_parameter( raw_path ).map_err( | e |
+      {
+        ErrorData::new( ErrorCode::InternalError, format!( "Failed to resolve path '{raw_path}': {e}" ) )
+      } )?
+    ),
+    None => None,
+  };
+
+  let project = if let Some( resolved ) = &resolved_path
+  {
+    if let Ok( project ) = storage.load_project_for_path( resolved )
     {
       project
     }
     else
     {
-      eprintln!( "No project found for path: {resolved}" );
-      std::process::exit( 2 );
+      return Err( exit_2_error( format!( "No project found for path: {resolved}" ) ) );
     }
   }
   else if let Ok( project ) = storage.load_project_for_cwd()
@@ -184,43 +246,24 @@ pub fn tail_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   }
   else
   {
-    eprintln!( "No project found for current directory" );
-    std::process::exit( 2 );
+    return Err( exit_2_error( "No project found for current directory".to_string() ) );
   };
 
   let project_label = project_label( &project );
 
   let mut sessions = project.all_sessions()
-    .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to list sessions: {e}" ) ) )?;
+    .map_err( | e | storage_error( format!( "Failed to list sessions: {e}" ), &e ) )?;
+  // Every id in the project, so the fold hint can name its session by the
+  // shortest id no other session shares — collected before the lookup below
+  // borrows `sessions` mutably.
+  let ids : Vec< String > = sessions.iter().map( | s | s.id().to_string() ).collect();
 
-  // Fix(BUG-488)
-  // Root cause: an explicit topic:: always resolved to session `-{topic}` via
-  //   exact/substring ID match, but with no topic:: given, the code guessed a
-  //   fixed `-default_topic` ID even though real Claude Code sessions are
-  //   UUID-named — the guess could never match, so the common case (bare
-  //   `.tail` in a project with only native sessions) always failed.
-  // Pitfall: a "default value" is not always the right fallback strategy —
-  //   when the default collides with a naming scheme that never occurs in
-  //   production data, prefer resolving by an orthogonal signal (recency)
-  //   over guessing an ID that happens to match the parameter's own default.
-  let session = if let Some( topic ) = topic
-  {
-    let session_id = format!( "-{topic}" );
-    // Report the error against `topic` (what the user typed), not
-    // `session_id` (the internally-prepended `-{topic}` form `find_session_mut`
-    // matches against) — a caller-facing message must not leak an internal
-    // naming convention the user never entered.
-    find_session_mut( &mut sessions, &session_id )
-      .map_err( | _ | ErrorData::new( ErrorCode::InternalError, format!( "Session not found for topic: {topic}" ) ) )?
-  }
-  else
-  {
-    most_recent_session_mut( &mut sessions )?
-  };
+  let session = select_session( &mut sessions, session_param, topic )?;
 
   let session_id = session.id().to_string();
+  let reselect = Reselect { session : pinned_session_id( &session_id, &ids ), path : resolved_path };
   let entries = session.entries()
-    .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to load entries: {e}" ) ) )?;
+    .map_err( | e | storage_error( format!( "Failed to load entries: {e}" ), &e ) )?;
 
   let results = collect_tool_results( entries );
   let turns = group_turns( entries, &results );
@@ -236,8 +279,70 @@ pub fn tail_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
     &turns[ turns.len() - last_count.. ]
   };
 
-  let rendered = render( &project_label, &session_id, &turns, window, &results, &options )?;
+  let rendered = render( &project_label, &session_id, &reselect, &turns, window, &results, &options )?;
   Ok( OutputData::new( rendered, "text" ) )
+}
+
+/// The session a call names: the one `session_param` gives, matched as
+/// `session_id::` is; else the session `-{topic}`; else the most recent
+/// non-agent session with entries.
+///
+/// # Errors
+///
+/// Returns `ErrorData` when the named session is missing or `session_param`
+/// starts several ids, or no non-agent session has entries.
+fn select_session< 's >(
+  sessions      : &'s mut [ claude_storage_core::Session ],
+  session_param : Option< &str >,
+  topic         : Option< &str >,
+) -> core::result::Result< &'s mut claude_storage_core::Session, ErrorData >
+{
+  // Fix(BUG-488)
+  // Root cause: an explicit topic:: always resolved to session `-{topic}` via
+  //   exact/substring ID match, but with no topic:: given, the code guessed a
+  //   fixed `-default_topic` ID even though real Claude Code sessions are
+  //   UUID-named — the guess could never match, so the common case (bare
+  //   `.tail` in a project with only native sessions) always failed.
+  // Pitfall: a "default value" is not always the right fallback strategy —
+  //   when the default collides with a naming scheme that never occurs in
+  //   production data, prefer resolving by an orthogonal signal (recency)
+  //   over guessing an ID that happens to match the parameter's own default.
+  if let Some( session_id ) = session_param
+  {
+    find_session_mut( sessions, session_id )
+  }
+  else if let Some( topic ) = topic
+  {
+    // Fix(BUG-654): the topic names the session `-{topic}`, compared for equality.
+    // Root cause: the lookup went through `find_session_mut`'s prefix rule, so
+    //   `topic::work` could open `-workday` — whichever the directory listed first.
+    // Pitfall: a name spelled out in full is not an abbreviation; the prefix rule
+    //   exists for shortened UUIDs and must not reach named sessions.
+    let topic_id = format!( "-{topic}" );
+    // Report the error against `topic` (what the user typed), not `topic_id`
+    // (the internally-prepended `-{topic}` form) — a caller-facing message must
+    // not leak an internal naming convention the user never entered.
+    sessions.iter_mut()
+      .find( | s | s.id() == topic_id )
+      .ok_or_else
+      (
+        || ErrorData::new( ErrorCode::InternalError, format!( "Session not found for topic: {topic}" ) )
+      )
+  }
+  else
+  {
+    most_recent_session_mut( sessions )
+  }
+}
+
+/// The id a fold hint names `session_id` by: its 8-character
+/// [`short_session_id`] when no other of the project's session `ids` starts
+/// with that, else the whole id — which the lookup's exact match always finds.
+fn pinned_session_id( session_id : &str, ids : &[ String ] ) -> String
+{
+  let short = short_session_id( session_id );
+  let shared = ids.iter().any( | id | id != session_id && id.starts_with( &short ) );
+  if shared { session_id.to_string() } else { short }
 }
 
 /// Short human label for a project — the directory's own name, or its UUID.
@@ -259,7 +364,7 @@ fn project_label( project : &claude_storage_core::Project ) -> String
 /// Built across the whole session rather than the displayed window, so a tool
 /// call at the very start of the window still shows what it returned even when
 /// the answering record falls outside the slice.
-fn collect_tool_results( entries : &[ Entry ] ) -> ToolResults
+fn collect_tool_results( entries : &[ Entry ] ) -> ToolResults< '_ >
 {
   let mut results = ToolResults::new();
 
@@ -270,7 +375,7 @@ fn collect_tool_results( entries : &[ Entry ] ) -> ToolResults
       if let ContentBlock::ToolResult { tool_use_id, content, is_error } = block
       {
         let lines = if content.trim().is_empty() { 0 } else { content.lines().count() };
-        results.insert( tool_use_id.clone(), ToolResultSummary { lines, is_error : *is_error } );
+        results.insert( tool_use_id.clone(), ToolResultSummary { lines, is_error : *is_error, content } );
       }
     }
   }
@@ -288,7 +393,10 @@ fn collect_tool_results( entries : &[ Entry ] ) -> ToolResults
 /// A turn is dropped when it renders empty: a pure tool-result turn contributes
 /// nothing of its own (its content is folded onto the `⚙` line that invoked it),
 /// and a turn whose only blocks are empty text carries nothing to read.
-fn group_turns< 'a >( entries : &'a [ Entry ], results : &ToolResults ) -> Vec< Turn< 'a > >
+/// `show_results::1` never changes which turns survive — a result prints under
+/// its call, in the call's turn — so turn ordinals mean the same with or
+/// without it.
+fn group_turns< 'a >( entries : &'a [ Entry ], results : &ToolResults< '_ > ) -> Vec< Turn< 'a > >
 {
   let mut turns : Vec< Turn< 'a > > = Vec::new();
   let mut previous_message_id : Option< &str > = None;
@@ -332,9 +440,10 @@ fn render
 (
   project_label : &str,
   session_id : &str,
+  reselect : &Reselect,
   turns : &[ Turn< '_ > ],
   window : &[ Turn< '_ > ],
-  results : &ToolResults,
+  results : &ToolResults< '_ >,
   options : &RenderOptions,
 ) -> core::result::Result< String, ErrorData >
 {
@@ -370,7 +479,7 @@ fn render
 
   let blocks : Vec< String > = shown
     .iter()
-    .map( | &( ordinal, turn ) | render_one_turn( ordinal, turn, session_id, results, now, options ) )
+    .map( | &( ordinal, turn ) | render_one_turn( ordinal, turn, reselect, results, now, options ) )
     .collect();
 
   // One join, not a push-per-turn: a trailing separator after the last turn is
@@ -384,13 +493,12 @@ fn render
 /// Helper: Pick the one rendering strategy for a single in-view turn —
 /// field-block (`fields::`, wins outright), compact one-liner, or the
 /// default full turn block.
-#[ allow( clippy::too_many_arguments ) ]
 fn render_one_turn
 (
   ordinal : usize,
   turn : &Turn< '_ >,
-  session_id : &str,
-  results : &ToolResults,
+  reselect : &Reselect,
+  results : &ToolResults< '_ >,
   now : i64,
   options : &RenderOptions,
 ) -> String
@@ -405,7 +513,7 @@ fn render_one_turn
   }
   else
   {
-    turn_block( turn, session_id, results, now, options.full )
+    turn_block( ordinal, turn, reselect, results, now, options )
   }
 }
 
@@ -497,40 +605,246 @@ pub fn short_session_id( session_id : &str ) -> String
   session_id.chars().take( 8 ).collect()
 }
 
-/// A full turn: rule-line header, then the body, folded unless `full` is set.
-fn turn_block( turn : &Turn< '_ >, session_id : &str, results : &ToolResults, now : i64, full : bool ) -> String
+/// One line of a turn's body.
+struct BodyLine
+{
+  /// The line as rendered, colour included
+  text : String,
+  /// Whether it belongs to a tool result, printed behind the `│` gutter
+  is_result : bool,
+}
+
+impl BodyLine
+{
+  /// A line of the turn's own content, or the blank line between two pieces
+  fn chat( text : &str ) -> Self
+  {
+    Self { text : text.to_string(), is_result : false }
+  }
+
+  /// A line of a tool result
+  fn result( text : &str ) -> Self
+  {
+    Self { text : text.to_string(), is_result : true }
+  }
+
+  /// The line as printed, and whether printing cut it short.
+  ///
+  /// A result line follows a muted `│` gutter — a bare one when the line is
+  /// blank, so nothing trails it — and is cut to `limit` display columns when
+  /// wider.
+  fn print( &self, limit : Option< usize > ) -> ( String, bool )
+  {
+    if !self.is_result
+    {
+      return ( self.text.clone(), false );
+    }
+
+    let gutter = color::muted( "│" );
+    if self.text.is_empty()
+    {
+      return ( gutter, false );
+    }
+
+    match limit
+    {
+      Some( max ) if display_width( &self.text ) > max =>
+        ( format!( "{gutter} {}", ellipsize( &self.text, max ) ), true ),
+      _ => ( format!( "{gutter} {}", self.text ), false ),
+    }
+  }
+}
+
+/// The pieces of a turn's body — one per block that renders anything — each
+/// split into its lines.
+///
+/// With `show_results`, a tool call's piece continues with its result's lines,
+/// neutralised by `terminal_safe` and trimmed at the end. An empty result
+/// adds none: its `↳ empty` label already says everything.
+fn turn_pieces(
+  turn         : &Turn< '_ >,
+  results      : &ToolResults< '_ >,
+  show_results : bool,
+) -> Vec< Vec< BodyLine > >
+{
+  turn.blocks()
+    .iter()
+    .filter_map( | block |
+    {
+      let mut piece : Vec< BodyLine > = render_block( block, Some( results ) )?
+        .split( '\n' )
+        .map( BodyLine::chat )
+        .collect();
+
+      let answered = match block
+      {
+        ContentBlock::ToolUse { id, .. } if show_results =>
+          results.get( id ).filter( | result | result.lines > 0 ),
+        _ => None,
+      };
+      if let Some( result ) = answered
+      {
+        let text = terminal_safe( result.content );
+        piece.extend( text.lines().map( | line | BodyLine::result( line.trim_end() ) ) );
+      }
+
+      Some( piece )
+    })
+    .collect()
+}
+
+/// Join a turn's pieces into its body.
+///
+/// A blank line separates two pieces only when at least one of them spans
+/// multiple lines. Consecutive one-liners — a run of tool calls, typically —
+/// stay packed, so a turn that made four calls reads as a list of four rather
+/// than four paragraphs. A call printed with its result spans several lines,
+/// so it is set apart like any other paragraph.
+fn join_pieces( pieces : Vec< Vec< BodyLine > > ) -> Vec< BodyLine >
+{
+  let mut body = Vec::new();
+  let mut previous_spans = false;
+
+  for ( position, piece ) in pieces.into_iter().enumerate()
+  {
+    let spans = piece.len() > 1;
+    if position > 0 && ( previous_spans || spans )
+    {
+      body.push( BodyLine::chat( "" ) );
+    }
+    previous_spans = spans;
+    body.extend( piece );
+  }
+
+  body
+}
+
+/// A full turn: rule-line header, then the body, folded unless `full::1` is set.
+///
+/// Folded, the body stops after [`DEFAULT_BODY_LINES`] lines and a result line
+/// is cut at [`RESULT_LINE_MAX`] columns; either raises a hint line naming the
+/// call that prints the turn whole.
+fn turn_block
+(
+  ordinal : usize,
+  turn : &Turn< '_ >,
+  reselect : &Reselect,
+  results : &ToolResults< '_ >,
+  now : i64,
+  options : &RenderOptions,
+) -> String
 {
   let mut out = rule_line( turn, now );
   out.push( '\n' );
 
-  let body = join_pieces( &render_blocks_annotated( &turn.blocks(), results ) );
-  let lines : Vec< &str > = body.lines().collect();
+  let body = join_pieces( turn_pieces( turn, results, options.show_results ) );
 
   // Fold only when the hint actually buys space — it occupies a line itself, so
   // hiding a single line behind it saves nothing and reads as censorship.
-  if full || lines.len() <= DEFAULT_BODY_LINES + 1
+  let shown = if options.full || body.len() <= DEFAULT_BODY_LINES + 1
   {
-    out.push_str( &body );
-    return out;
+    body.len()
+  }
+  else
+  {
+    DEFAULT_BODY_LINES
+  };
+  let limit = if options.full { None } else { Some( RESULT_LINE_MAX ) };
+
+  let mut cut = 0;
+  let printed : Vec< String > = body[ ..shown ]
+    .iter()
+    .map( | line |
+    {
+      let ( text, was_cut ) = line.print( limit );
+      cut += usize::from( was_cut );
+      text
+    })
+    .collect();
+  out.push_str( &printed.join( "\n" ) );
+
+  let hidden = body.len() - shown;
+  if hidden > 0 || cut > 0
+  {
+    let hint = fold_hint( hidden, cut, ordinal, reselect, options.show_results );
+    write!( out, "\n{}", color::muted( &hint ) ).unwrap();
   }
 
-  let hidden = lines.len() - DEFAULT_BODY_LINES;
-  let line_noun = if hidden == 1 { "line" } else { "lines" };
-
-  out.push_str( &lines[ ..DEFAULT_BODY_LINES ].join( "\n" ) );
-  write!
-  (
-    out,
-    "\n{}",
-    color::muted( &format!
-    (
-      "⋯ {hidden} more {line_noun} · clg .session.show session_id::{} index::{}",
-      short_session_id( session_id ),
-      turn.last_position(),
-    ))
-  ).unwrap();
-
   out
+}
+
+/// `⋯ 12 more lines · clg .session.tail session_id::aaaaaaaa last::0 index::3 full::1`
+///
+/// Says what the fold left out — lines hidden, result lines cut short — and
+/// names the `.session.tail` call that prints this turn whole: the session by
+/// id, so a newer session can't take its place; the `path::` the call resolved
+/// its project from; every turn (`last::0`), so `index::` is the turn's ordinal
+/// in the session; and `show_results::1` when the call had it, so the lines
+/// the hint promises are the lines it prints.
+fn fold_hint(
+  hidden       : usize,
+  cut          : usize,
+  ordinal      : usize,
+  reselect     : &Reselect,
+  show_results : bool,
+) -> String
+{
+  let noun = | count : usize | if count == 1 { "line" } else { "lines" };
+
+  let mut left_out = Vec::new();
+  if hidden > 0
+  {
+    left_out.push( format!( "{hidden} more {}", noun( hidden ) ) );
+  }
+  if cut > 0
+  {
+    left_out.push( format!( "{cut} {} cut short", noun( cut ) ) );
+  }
+
+  // Fix(BUG-649): the hint reprints the folded turn with `.session.tail` itself.
+  // Root cause: it named `.session.show index::<last record>`, but `.session.show`'s
+  //   `index::` selects one record and a turn spans several — the folded lines sat
+  //   in earlier records, so the hint printed a fragment. It also named no project
+  //   and no `show_results::`, and the session only by its 8-character prefix.
+  // Pitfall: a "run this to see more" hint is a command; test it by running it.
+  let mut call = format!( "clg .session.tail session_id::{}", shell_quote( &reselect.session ) );
+  if let Some( path ) = &reselect.path
+  {
+    write!( call, " path::{}", shell_quote( path ) ).unwrap();
+  }
+  write!( call, " last::0 index::{ordinal} full::1" ).unwrap();
+  if show_results
+  {
+    call.push_str( " show_results::1" );
+  }
+
+  format!( "⋯ {} · {call}", left_out.join( ", " ) )
+}
+
+/// `value` as one shell word: as it is when it holds only characters no POSIX
+/// shell treats specially, else in double quotes, with the four characters
+/// still special inside them (`"`, `\`, `$`, `` ` ``) escaped.
+fn shell_quote( value : &str ) -> String
+{
+  let plain = !value.is_empty()
+    && value.chars().all( | c | c.is_ascii_alphanumeric() || "/._-+,:@%=~".contains( c ) );
+  if plain
+  {
+    return value.to_string();
+  }
+
+  let mut quoted = String::with_capacity( value.len() + 2 );
+  quoted.push( '"' );
+  for c in value.chars()
+  {
+    if matches!( c, '"' | '\\' | '$' | '`' )
+    {
+      quoted.push( '\\' );
+    }
+    quoted.push( c );
+  }
+  quoted.push( '"' );
+  quoted
 }
 
 /// `-- Claude ----------------------------------- 17h ago · 16:40 --`
@@ -544,7 +858,7 @@ fn rule_line( turn : &Turn< '_ >, now : i64 ) -> String
   let left = format!( "── {} ", turn.speaker() );
   let right = format!( " {} · {} ──", relative_time( turn.timestamp(), now ), format_clock( turn.timestamp() ) );
   let fill = RULE_WIDTH
-    .saturating_sub( left.chars().count() + right.chars().count() )
+    .saturating_sub( display_width( &left ) + display_width( &right ) )
     .max( 3 );
 
   format!
@@ -557,7 +871,7 @@ fn rule_line( turn : &Turn< '_ >, now : i64 ) -> String
 }
 
 /// `  249  17h  Claude  first line of the turn, elided to fit…`
-fn compact_line( ordinal : usize, turn : &Turn< '_ >, results : &ToolResults, now : i64 ) -> String
+fn compact_line( ordinal : usize, turn : &Turn< '_ >, results : &ToolResults< '_ >, now : i64 ) -> String
 {
   let age = relative_time( turn.timestamp(), now );
   let age = age.strip_suffix( " ago" ).unwrap_or( &age );
@@ -566,7 +880,14 @@ fn compact_line( ordinal : usize, turn : &Turn< '_ >, results : &ToolResults, no
   let one_line = body.split_whitespace().collect::< Vec< _ > >().join( " " );
 
   let prefix = format!( "{ordinal:>4}  {age:>4}  {:<6}  ", turn.speaker() );
-  let room = RULE_WIDTH.saturating_sub( prefix.chars().count() ).max( 16 );
+  // Fix(BUG-651): the row is measured in display columns, and `ellipsize` walks
+  //   the body's own colour codes as zero-width, never cutting one.
+  // Root cause: the room and the elision both counted `char`s, so every wide
+  //   character overran the row by a column, and with colour on, the codes of
+  //   the `⚙` lines were counted as text and could be cut in half.
+  // Pitfall: a string that already holds escape codes has no meaningful
+  //   character count; elide it with a colour-aware walk, or before colouring.
+  let room = RULE_WIDTH.saturating_sub( display_width( &prefix ) ).max( 16 );
 
   format!( "{}{}", color::muted( &prefix ), ellipsize( &one_line, room ) )
 }

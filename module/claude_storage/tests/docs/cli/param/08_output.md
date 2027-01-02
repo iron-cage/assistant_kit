@@ -1,5 +1,8 @@
 # Parameter :: `output::`
 
+<!-- BUG-658 — EC-5 and EC-8 give a blank `output::` to an export that would otherwise write -->
+<!-- BUG-660 — EC-6's exit code for a failed write -->
+
 Edge case tests for the `output::` parameter. Tests validate required enforcement, path handling, and overwrite behavior.
 
 **Source:** [param/08_output.md](../../../../docs/cli/param/08_output.md)
@@ -81,9 +84,9 @@ Edge case tests for the `output::` parameter. Tests validate required enforcemen
 ### EC-5: Empty value rejected
 
 - **Commands:** `.session.export`
-- **Given:** clean environment
-- **When:** `clg .session.export session_id::-default_topic output::`
-- **Then:** stderr contains an error indicating the path must be non-empty.; error indicating empty path is invalid
+- **Given:** session `-default_topic` in the cwd's project
+- **When:** `clg .session.export session_id::-default_topic 'output::""'`
+- **Then:** error message `path must be non-empty` from the routine, nothing written; a bare `output::` is a parse error instead
 - **Exit:** 1
 - **Source:** [param/08_output.md](../../../../docs/cli/param/08_output.md)
 
@@ -94,7 +97,7 @@ Edge case tests for the `output::` parameter. Tests validate required enforcemen
 - **Commands:** `.session.export`
 - **Given:** `export CLAUDE_STORAGE_ROOT=/tmp/test-fixture`
 - **When:** `clg .session.export session_id::-default_topic output::/nonexistent/dir/file.md`
-- **Then:** stderr contains an error indicating the parent directory does not exist.; error about nonexistent parent directory
+- **Then:** stderr is one line starting `Export failed:`, naming the file it couldn't create and why; nothing is written
 - **Exit:** 2
 - **Source:** [param/08_output.md](../../../../docs/cli/param/08_output.md)
 
@@ -114,8 +117,8 @@ Edge case tests for the `output::` parameter. Tests validate required enforcemen
 ### EC-8: Whitespace-only path rejected
 
 - **Commands:** `.session.export`
-- **Given:** clean environment
+- **Given:** session `-default_topic` in the cwd's project
 - **When:** `clg .session.export session_id::-default_topic output::" "`
-- **Then:** stderr contains an error indicating the path is invalid or empty.; error indicating whitespace-only path is invalid
+- **Then:** error message `path must be non-empty`; no file named by the space is written
 - **Exit:** 1
 - **Source:** [param/08_output.md](../../../../docs/cli/param/08_output.md)

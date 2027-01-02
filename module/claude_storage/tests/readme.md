@@ -1,5 +1,17 @@
 # Test Suite Organization
 
+<!-- BUG-654 — `session_lookup_contains_regression_bug.rs`'s entries -->
+<!-- BUG-657 — `session_lookup_contains_regression_bug.rs`'s entries -->
+<!-- BUG-658 — `parameter_validation_test.rs`'s entries -->
+<!-- BUG-659 — `parameter_validation_test.rs`'s entries -->
+<!-- BUG-662 — `cli_repl_eof_test.rs`'s table row -->
+<!-- BUG-663 — `doc_invocation_test.rs`'s entries -->
+<!-- BUG-664 — `doc_source_citation_test.rs`'s entries; two issue entries name items, not lines -->
+<!-- BUG-665 — `cli_unreadable_storage_test.rs`'s entries -->
+<!-- BUG-666 — `cli_unreadable_storage_test.rs`'s entries -->
+<!-- BUG-668 — `doc_boolean_param_test.rs`'s entries, and the guideline for Booleans -->
+<!-- BUG-669 — `doc_code_span_test.rs`'s and `doc_boolean_param_test.rs`'s entries -->
+
 ## Overview
 
 The claude_storage test suite uses automated tests for parameter validation and integration testing, with manual tests for exploratory and user experience validation.
@@ -17,16 +29,21 @@ tests/
 │   └── readme.md                          # Manual testing plan for this crate
 ├── cli_commands.rs                        # CLI command storage operations
 ├── cli_sanity.rs                          # CLI binary build and run verification
+├── cli_unreadable_storage_test.rs         # Unreadable storage: read errors exit 2, scans warn (BUG-665, BUG-666)
 ├── command_naming_test.rs                 # Canonical .subject.verb dispatch and namespace help
 ├── command_shortcut_test.rs               # One-word shortcuts as byte-identical aliases
 ├── command_version_consistency_test.rs    # Command version consistency tests
 ├── content_display_integration_test.rs    # Content display behavior tests
 ├── count_command_bug_fix.rs               # .storage.count context-awareness bug fix (Bug #003)
 ├── count_command_test.rs                  # .storage.count target::conversations tests (IT-T04..IT-T05)
+├── doc_boolean_param_test.rs              # Boolean param docs give every value the parser takes (BUG-668)
+├── doc_code_span_test.rs                  # Doc-comment code spans show no stray backticks (BUG-669)
+├── doc_invocation_test.rs                 # Doc examples run a real binary, command and parameters (BUG-663)
+├── doc_source_citation_test.rs            # Doc citations name an item and its file, not a line (BUG-664)
 ├── export_command_test.rs                 # .session.export parameter validation tests (Phase 1C)
 ├── help_command_coverage_test.rs          # Every registered command appears in `clg .` help
 ├── lib_test.rs                            # Library API smoke tests
-├── parameter_validation_test.rs           # Multi-command parameter validation tests
+├── parameter_validation_test.rs           # Parameter validation; blank values rejected (BUG-658/659)
 ├── path_resolution_test.rs                # Path resolution unit tests
 ├── project_parameter_bug_fix.rs           # Project parameter parsing tests
 ├── project_parameter_multi_command_bug.rs # Project parameter across commands (#012)
@@ -34,7 +51,7 @@ tests/
 ├── search_command_test.rs                 # .session.search parameter validation tests (Phase 1B)
 ├── search_session_partial_uuid_bug.rs     # .session.search session partial UUID fix (issue-020)
 ├── search_special_characters_bug.rs       # Special character handling (Bug #006, #007)
-├── session_lookup_contains_regression_bug.rs # Session lookup prefix-vs-substring matching (BUG-490)
+├── session_lookup_contains_regression_bug.rs # Prefix lookup, exact first, blank rejected (BUG-490/654/657)
 ├── session_path_command_test.rs           # .project.locate/.project.exists/.session_dir.locate/.session_dir.ensure lifecycle commands
 ├── projects_command_test.rs               # .project.list filter/validation/output formatting (show_tree, session/agent/min_entries filters, IT-14..IT-16, IT-50)
 ├── projects_edge_case_test.rs             # .project.list scope parameter acceptance/rejection (EC-1..EC-9)
@@ -70,9 +87,13 @@ tests/
 | `content_display_integration_test.rs` | Test content-first display (REQ-011) |
 | `count_command_bug_fix.rs` | Test .storage.count context-awareness and path projects |
 | `count_command_test.rs` | Test .storage.count target::conversations (IT-T04..IT-T05) |
+| `doc_boolean_param_test.rs` | Boolean param docs give every value the parser takes (BUG-668) |
+| `doc_code_span_test.rs` | Doc-comment code spans show no stray backticks (BUG-669) |
+| `doc_invocation_test.rs` | Doc examples run a real binary, command and parameters (BUG-663) |
+| `doc_source_citation_test.rs` | Doc citations name an item and its file, not a line (BUG-664) |
 | `export_command_test.rs` | Validate .session.export command parameters |
 | `help_command_coverage_test.rs` | Verify every `unilang.commands.yaml` command appears in `clg .` help |
-| `parameter_validation_test.rs` | Validate CLI parameter handling |
+| `parameter_validation_test.rs` | Validate CLI parameter handling; blank and empty values rejected (BUG-658, BUG-659) |
 | `path_resolution_test.rs` | Test path:: parameter smart detection |
 | `project_parameter_bug_fix.rs` | Test project parameter ID resolution |
 | `project_parameter_multi_command_bug.rs` | Test project parameter across commands |
@@ -80,7 +101,7 @@ tests/
 | `search_command_test.rs` | Validate .session.search command parameters |
 | `search_session_partial_uuid_bug.rs` | Test partial UUID matching in .session.search session filter |
 | `search_special_characters_bug.rs` | Test special character handling in queries |
-| `session_lookup_contains_regression_bug.rs` | Test session-ID lookup requires prefix match, not substring-anywhere (BUG-490) |
+| `session_lookup_contains_regression_bug.rs` | Test session-ID lookup: prefix only, exact first, blank rejected (BUG-490, BUG-654, BUG-657) |
 | `session_path_command_test.rs` | Test .project.locate/.project.exists/.session_dir.locate/.session_dir.ensure lifecycle commands |
 | `projects_command_test.rs` | Test .project.list filter/validation/output formatting (show_tree, session/agent/min_entries filters, IT-14..IT-16, IT-50) |
 | `projects_edge_case_test.rs` | Test .project.list scope parameter acceptance/rejection edge cases (EC-1..EC-9) |
@@ -109,10 +130,11 @@ tests/
 | `cli_cmd_session_dir_locate_test.rs` | Spec-driven integration tests for `.session_dir.locate` command |
 | `cli_cmd_session_dir_ensure_test.rs` | Spec-driven integration tests for `.session_dir.ensure` command |
 | `cli_cmd_session_locate_test.rs` | Spec-driven integration tests for `.session.locate` command |
-| `cli_cmd_session_tail_test.rs` | Spec-driven integration tests for `.session.tail` command (INT-1..INT-8) |
+| `cli_cmd_session_tail_test.rs` | Spec-driven integration tests for `.session.tail` command (INT-1..INT-49) |
 | `cli_cmd_usage_list_test.rs` | Spec-driven integration tests for `.usage.list` command (INT-1..INT-21) |
-| `cli_cmd_usage_price_test.rs` | Spec-driven integration tests for `.usage.price` command (INT-1..INT-14) |
-| `cli_repl_eof_test.rs` | REPL EOF clean-exit reproducers, timeout-guarded (task-482) |
+| `cli_cmd_usage_price_test.rs` | Spec-driven integration tests for `.usage.price` command (INT-1..INT-16) |
+| `cli_repl_eof_test.rs` | REPL session-lifetime reproducers: EOF, exit, failing commands (task-482, BUG-662) |
+| `cli_unreadable_storage_test.rs` | Unreadable storage: read errors exit 2, scans warn (BUG-665, BUG-666) |
 | `cli_param_agent_test.rs` | Edge case tests for `agent::` parameter |
 | `cli_param_case_sensitive_test.rs` | Edge case tests for `case_sensitive::` parameter |
 | `cli_param_count_test.rs` | Edge case tests for `count::` parameter |
@@ -153,7 +175,7 @@ tests/
 | `cli_param_validation_test.rs` | Contract tests for PF-1..4 parameter validation pitfall cases |
 | `cli_liveness_unit_test.rs` | Unit tests for `src/cli/liveness.rs` attachment-state detection |
 | `cli_field_selector_unit_test.rs` | Unit tests for `src/cli/field_selector.rs` `fields::` selector (TC-1..TC-9) |
-| `cli_format_unit_test.rs` | Unit tests for `src/cli/format.rs` timestamp rendering |
+| `cli_format_unit_test.rs` | Unit tests for `src/cli/format.rs` rendering helpers |
 | `cli_color_unit_test.rs` | Unit tests for `src/cli/color.rs` ANSI color-emission decision |
 | `cli_projects_overview_unit_test.rs` | Unit tests for `src/cli/projects_overview.rs` totals line |
 | `cli_tail_unit_test.rs` | Unit tests for `src/cli/tail.rs` session-id shortening |
@@ -297,7 +319,7 @@ All parameters must have validation tests:
 - Optional parameters → test default value behavior
 - Enumerated values → test invalid value rejection
 - Ranges → test boundary values and out-of-range rejection
-- Booleans → test invalid value rejection (not 0 or 1)
+- Booleans → test invalid value rejection (none of `1`/`true`/`yes` or `0`/`false`/`no`)
 
 ### No Mocking
 
@@ -370,7 +392,7 @@ nextest summary count is the real coverage count, not a filtered subset.
 ### Finding #009: .count target parameter validation
 - **Issue**: Missing validation for target parameter (accepted invalid values)
 - **Tests**: 4 tests added in `parameter_validation_test.rs`
-- **Fix**: Added validation at `src/cli/mod.rs:1151-1157`
+- **Fix**: Added validation in `count_routine()` (`src/cli/count.rs`)
 - **Documentation**: Fix(issue-009) comment in source
 
 ### Finding #010: .search verbosity parameter validation ✅ Superseded (verbosity removed)
@@ -537,10 +559,10 @@ nextest summary count is the real coverage count, not a filtered subset.
 ### issue-time-not-local: `format_clock`/`format_timestamp` displayed raw UTC digits mislabeled as local time
 
 - **Issue**: Displayed session timestamps sliced `HH:MM`/`{date} HH:MM` directly out of the raw UTC ISO 8601 string, so the displayed clock/timestamp was silently mislabeled as local time while actually being UTC — correct only for readers in UTC+0
-- **Tests**: `test_format_clock_converts_to_local_timezone`, `test_format_timestamp_converts_to_local_timezone` in `src/cli/format.rs`'s `format_tests` module; both marked `bug_reproducer(issue-time-not-local)`
+- **Tests**: `test_format_clock_converts_to_local_timezone` and `test_format_timestamp_converts_to_local_timezone` in `tests/cli_format_unit_test.rs`; both marked `bug_reproducer(issue-time-not-local)`
 - **Fix**: Both functions now parse the timestamp as RFC 3339 via a new `parse_utc` helper (`chrono`, feature-gated behind `cli`), convert `with_timezone( &Local )`, then format
 - **Root Cause**: No timezone conversion was ever applied; the value looked like a wall clock but was never converted off the wire format it arrived in. `relative_time` was unaffected — epoch-second subtraction is timezone-agnostic by construction
-- **Documentation**: Fix(issue-time-not-local) comment on `format_clock` in `src/cli/format.rs:365`; 5-section test docs on both `_converts_to_local_timezone` tests in the same file's `format_tests` module
+- **Documentation**: Fix(issue-time-not-local) comment on `format_clock` in `src/cli/format.rs`; 5-section test docs on both `_converts_to_local_timezone` tests in `tests/cli_format_unit_test.rs`
 
 ## Manual Testing
 

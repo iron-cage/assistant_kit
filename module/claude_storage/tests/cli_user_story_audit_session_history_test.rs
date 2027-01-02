@@ -11,6 +11,7 @@
 //! - RWS-3: Status outputs machine-readable format
 //! - RWS-4: Count `target::sessions` returns bare integer
 //! - RWS-5: Path override inspects alternate storage root
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -152,7 +153,7 @@ fn rws_3_status_outputs_machine_readable_format()
 ///
 /// ## Purpose
 /// End-to-end acceptance test: developer checks exact session count for
-/// threshold scripting; `.storage.count ```target::session```s` returns a bare integer.
+/// threshold scripting; `.storage.count target::sessions` returns a bare integer.
 ///
 /// ## Coverage
 /// Bare integer output; no labels; usable in shell arithmetic; exit 0.

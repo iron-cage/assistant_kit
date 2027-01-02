@@ -1,5 +1,8 @@
 # Parameter :: 8. `output::`
 
+<!-- BUG-658 — a blank value is rejected, not written to a file named by it -->
+<!-- BUG-659 — the empty example is quoted, `'output::""'`; the shell leaves a bare `output::` otherwise -->
+
 ### Scope
 
 - **Purpose**: Specify the `output::` CLI parameter.
@@ -14,7 +17,7 @@ Output file path for export operations.
 **Fundamental Type:** String (filesystem path)
 
 **Constraints:**
-- Must be a non-empty string
+- Must be a non-empty string; spaces only counts as empty (`path must be non-empty`)
 - Parent directory must exist (error if parent does not exist)
 - File is overwritten without warning if it exists
 
@@ -32,7 +35,8 @@ output::/home/user/exports/chat.md   # Absolute path
 output::~/exports/session.json       # Home-relative path
 
 # Error cases
-output::                             # Empty path error
+'output::""'                         # Empty path error; unquoted, the shell passes a bare output::
+output::"   "                        # Spaces-only path error
 output::/nonexistent/dir/file.md     # Parent directory does not exist
 ```
 

@@ -1,5 +1,7 @@
 # Parameter :: 3. `show_entries::`
 
+<!-- BUG-668 — a Boolean takes `1`/`true`/`yes` and `0`/`false`/`no`, in any case -->
+
 ### Scope
 
 - **Purpose**: Specify the `show_entries::` CLI parameter.
@@ -14,7 +16,7 @@ Render the currently-displayed entry window as a raw UUID/type/timestamp list in
 **Fundamental Type:** Boolean flag
 
 **Constraints:**
-- Valid values: `0`, `1`
+- Valid values: `1`, `true` or `yes` turn it on; `0`, `false` or `no` turn it off, in any case; anything else is an argument error (exit 1)
 - `0` = formatted content (default)
 - `1` = raw entry list (UUID, type, timestamp — no message content)
 
@@ -34,7 +36,7 @@ show_entries::1                                     # .project.show: last last::
 ### Referenced Type
 | Type | Kind | Fundamental | Key Constraint |
 |------|------|-------------|----------------|
-| Boolean | Base type | Boolean flag | `0` (false) or `1` (true) |
+| Boolean | Base type | Boolean flag | `1`, `true`, `yes` on; `0`, `false`, `no` off |
 
 ### Referenced Commands
 | # | Command | Default | Notes |

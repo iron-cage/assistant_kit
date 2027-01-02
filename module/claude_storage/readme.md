@@ -1,5 +1,8 @@
 # claude_storage
 
+<!-- BUG-660 — the exit codes a script can meet include 2 -->
+<!-- BUG-668 — `agent::` and `live::` take a Boolean's other spellings too -->
+
 CLI tool for exploring and analyzing Claude Code's filesystem-based conversation storage.
 
 ## Files
@@ -241,13 +244,13 @@ Scoped project list with per-project session aggregation.
 - `type::uuid|path|all` (optional) - Project naming filter
 - `detail::projects|sessions` (optional, default: projects) - One line per project, or every session listed
 - `session::{id}` (optional) - Filter sessions by ID substring (case-insensitive)
-- `agent::0|1` (optional) - Session type filter (0 = main only, 1 = agent only, unset = all)
+- `agent::0|1` (optional; `false`/`true` and `no`/`yes` work too) - Session type filter (0 = main only, 1 = agent only, unset = all)
 - `min_entries::{n}` (optional) - Filter by minimum entry count
 - `since_days::{n}` (optional) - Only sessions modified within the last N days (0 = last 24 hours)
 - `limit::{n}` (optional, default: 0) - Max main sessions per project (0 = unlimited)
 - `show_tree::1` (optional) - Nest projects by directory, or agents under their root session
 - `show_topic::1` (optional) - Append each conversation's first user message to its line
-- `live::0|1` (optional) - Filter by attached Claude Code process (unset = all)
+- `live::0|1` (optional; `false`/`true` and `no`/`yes` work too) - Filter by attached Claude Code process (unset = all)
 - `ids::1` (optional) - Output raw conversation IDs for `project::` (scripting mode)
 - `project::{id}` (optional) - Project ID; scopes `ids::` output (required with `ids::1`)
 - `count::1` (optional) - With `ids::1`, output only the count as a bare integer
@@ -291,7 +294,7 @@ Check whether a project directory has existing conversation history.
 - `path::{dir}` (optional, default: current directory) - Directory to check
 - `topic::{name}` (optional) - Session topic name, appended as `-{topic}`
 
-**Exit codes**: `0` = history exists, `1` = it does not.
+**Exit codes**: `0` = history exists, `1` = it does not, or the check couldn't run: a blank or unresolvable `path::`, a cwd that no longer exists, or an empty `topic::` or one holding `/`.
 
 **Examples**:
 ```bash
@@ -435,7 +438,8 @@ compactions, max context, and estimated USD cost.
 
 **Exit codes**:
 - 0: Success
-- 1: Error
+- 1: Error, such as an invalid argument
+- 2: A storage read or write error, or for some commands a project or session not found; each command's `Exit` line in [`docs/cli/command/`](docs/cli/command/readme.md) says which
 
 **Examples**:
 ```bash

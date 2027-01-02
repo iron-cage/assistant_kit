@@ -8,10 +8,12 @@
 //!
 //! - EC-1: Value 0 shows summary view
 //! - EC-2: Value 1 shows all entry records
-//! - EC-3: Value "yes" rejected
+//! - EC-3: Value "yes" accepted as on
 //! - EC-4: Omitted defaults to 0 (summary view)
 //! - EC-5: `show_entries::1` with small session shows all entries
 //! - EC-6: `show_entries::1` output includes UUID and timestamp per entry
+// BUG-668 — EC-3: `yes` shows as `1`, as unilang's Boolean parse takes it
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -30,7 +32,7 @@ use tempfile::TempDir;
 /// Exit 0; summary output without individual entry records.
 ///
 /// ## Validation Strategy
-/// Create a session. Run `.session.show ``session_id::`` ``show_entries::``0`.
+/// Create a session. Run `.session.show session_id:: show_entries::0`.
 /// Assert exit 0.
 ///
 /// ## Related Requirements
@@ -67,7 +69,7 @@ fn ec_1_entries_0_shows_summary_view()
 /// Exit 0; individual entry records listed in output.
 ///
 /// ## Validation Strategy
-/// Create a session. Run `.session.show ``session_id::`` ``show_entries::``1`.
+/// Create a session. Run `.session.show session_id:: show_entries::1`.
 /// Assert exit 0 and non-empty output.
 ///
 /// ## Related Requirements
@@ -95,42 +97,46 @@ fn ec_2_entries_1_shows_all_records()
   );
 }
 
-/// EC-3: Value "yes" accepted as truthy boolean.
+/// EC-3: Value "yes" accepted as on.
 ///
 /// ## Purpose
-/// Validates that `show_entries::yes` is accepted by the unilang boolean parser
-/// as a truthy value (equivalent to `show_entries::1`).
+/// Validates that `show_entries::yes` turns the raw entry list on, as unilang's
+/// Boolean parse takes `yes` for `1`.
 ///
 /// ## Coverage
-/// Exit 0 or non-type-error exit; no type validation error emitted.
+/// Exit 0; the output equals `show_entries::1`'s and differs from `show_entries::0`'s.
 ///
 /// ## Validation Strategy
-/// Run `.session.show ``session_id::`` ``show_entries::ye``s`. Assert no type error (may exit 1
-/// due to missing project, but not due to invalid entries value).
+/// One session, shown in metadata mode, where `show_entries::1` appends the raw
+/// entry list: a `yes` read as off gives `0`'s output.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/03_entries.md` — EC-3
 #[ test ]
 fn ec_3_entries_yes_accepted()
 {
-  // Empty root, not the developer's real `~/.claude/`: the assertion is about
-  // type validation, which happens before storage is consulted, so the lookup
-  // may fail — but it must fail against a fixture, never against machine state.
   let root = TempDir::new().unwrap();
+  common::write_test_session( root.path(), "proj-ent3", "-default_topic", 4 );
+  let run = | value : &str |
+  {
+    common::clg_cmd()
+      .env( "CLAUDE_STORAGE_ROOT", root.path() )
+      .arg( ".session.show" )
+      .arg( "session_id::-default_topic" )
+      .arg( "project::proj-ent3" )
+      .arg( "show_metadata::1" )
+      .arg( format!( "show_entries::{value}" ) )
+      .output()
+      .unwrap()
+  };
 
-  let out = common::clg_cmd()
-    .env( "CLAUDE_STORAGE_ROOT", root.path() )
-    .arg( ".session.show" )
-    .arg( "session_id::-default_topic" )
-    .arg( "show_entries::yes" )
-    .output()
-    .unwrap();
-
-  let err = common::stderr( &out );
-  assert!(
-    !err.contains( "Invalid boolean" ) && !err.contains( "Type Error" ),
-    "EC-3: show_entries::yes must not cause a type validation error; got: {err}"
-  );
+  let ( word, one, zero ) = ( run( "yes" ), run( "1" ), run( "0" ) );
+  for out in [ &word, &one, &zero ]
+  {
+    common::assert_exit( out, 0 );
+  }
+  assert_ne!( common::stdout( &one ), common::stdout( &zero ), "EC-3: the fixture must tell `1` from `0`" );
+  assert_eq!( common::stdout( &word ), common::stdout( &one ), "EC-3: `yes` must run as `1`" );
 }
 
 /// EC-4: Omitted defaults to 0 (summary view).
@@ -173,7 +179,7 @@ fn ec_4_omitted_defaults_to_summary_view()
 /// Exit 0; entry record count equals fixture session's actual entry count.
 ///
 /// ## Validation Strategy
-/// Create a 3-entry session. Run `.session.show ``session_id::`` ``show_entries::``1`.
+/// Create a 3-entry session. Run `.session.show session_id:: show_entries::1`.
 /// Assert exit 0 and non-empty output.
 ///
 /// ## Related Requirements
@@ -210,7 +216,7 @@ fn ec_5_entries_1_small_session_shows_all()
 /// Exit 0; UUID-format string and timestamp string present in output.
 ///
 /// ## Validation Strategy
-/// Create session with known UUIDs. Run `.session.show ``session_id::`` ``show_entries::``1`.
+/// Create session with known UUIDs. Run `.session.show session_id:: show_entries::1`.
 /// Assert output contains "uuid" or timestamp markers.
 ///
 /// ## Related Requirements

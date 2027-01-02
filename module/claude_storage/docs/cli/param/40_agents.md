@@ -1,5 +1,7 @@
 # Parameter :: 40. `agents::`
 
+<!-- BUG-668 — `agents::` is an Integer, `0` or `1`, not a Boolean -->
+
 ### Scope
 
 - **Purpose**: Specify the `agents::` CLI parameter.
@@ -9,7 +11,7 @@
 
 Agent fold-in toggle for [`.usage.price`](../command/15_usage_price.md): whether each conversation's row aggregates its family's agent sessions or the root session alone.
 
-**Type:** Boolean
+**Type:** Integer
 
 **Fundamental Type:** Integer (`0`/`1`)
 
@@ -37,7 +39,7 @@ Agent fold-in toggle for [`.usage.price`](../command/15_usage_price.md): whether
 ### Referenced Type
 | Type | Kind | Fundamental | Key Constraint |
 |------|------|-------------|----------------|
-| Boolean | Base type | Integer | Only `0` or `1` |
+| Integer | Base type | Integer | Only `0` or `1` |
 
 ### Referenced Commands
 | # | Command | Default | Notes |

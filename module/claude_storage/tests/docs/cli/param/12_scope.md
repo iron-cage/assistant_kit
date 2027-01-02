@@ -1,5 +1,7 @@
 # Parameter :: `scope::`
 
+<!-- BUG-664 — names the scope doc's invalid-value error instead of giving its line -->
+
 Edge case tests for the `scope::` parameter. Tests validate enum parsing and per-variant behavior.
 
 **Source:** [param/12_scope.md](../../../../docs/cli/param/12_scope.md) | [type/07_scope_value.md](../../../../docs/cli/type/07_scope_value.md) | [param_group/05_scope_configuration.md](../../../../docs/cli/param_group/05_scope_configuration.md)
@@ -139,7 +141,7 @@ The project path in the summary header belongs to the child project, confirming 
 - **Commands:** `.project.list`
 - **Given:** clean environment (validation precedes storage access)
 - **When:** `clg .project.list scope::bogus`
-- **Then:** stderr contains the canonical message `scope must be relevant|local|under|global|around, got bogus` — the value list ends `global|around` exactly as documented at [param/12_scope.md](../../../../docs/cli/param/12_scope.md) line 19, not the pre-Task-512 `around|global` drift
+- **Then:** stderr contains the canonical message `scope must be relevant|local|under|global|around, got bogus` — the value list ends `global|around` exactly as [param/12_scope.md](../../../../docs/cli/param/12_scope.md) gives its invalid-value error, not the pre-Task-512 `around|global` drift
 - **Exit:** 1
 - **Source:** [param/12_scope.md](../../../../docs/cli/param/12_scope.md)
 

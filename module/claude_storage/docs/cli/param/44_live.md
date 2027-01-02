@@ -1,5 +1,7 @@
 # Parameter :: 44. `live::`
 
+<!-- BUG-668 — a Boolean takes `1`/`true`/`yes` and `0`/`false`/`no`, in any case -->
+
 ### Scope
 
 - **Purpose**: Specify the `live::` CLI parameter.
@@ -11,10 +13,11 @@ Attached-process filter for [`.project.list`](../command/07_project_list.md): na
 
 **Type:** Boolean
 
-**Fundamental Type:** Integer (`0`/`1`)
+**Fundamental Type:** Boolean
 
 **Constraints:**
-- Accepts only `0` or `1`; any other value is an argument error, rejected before any storage access (Finding #010 convention)
+- Valid values: `1`, `true` or `yes` turn it on; `0`, `false` or `no` turn it off, in any case; anything else is an argument error (exit 1)
+- A bad value is rejected before any storage access (Finding #010 convention)
 - Unset is a third state, distinct from `0`: no filtering at all
 
 **Default:** unset — every scoped project is listed, live or not.
@@ -47,7 +50,7 @@ Attached-process filter for [`.project.list`](../command/07_project_list.md): na
 ### Referenced Type
 | Type | Kind | Fundamental | Key Constraint |
 |------|------|-------------|----------------|
-| Boolean | Base type | Integer | Only `0` or `1`; unset means no filtering |
+| Boolean | Base type | Boolean | `1`, `true`, `yes` on; `0`, `false`, `no` off; unset means no filtering |
 
 ### Referenced Commands
 | # | Command | Default | Notes |

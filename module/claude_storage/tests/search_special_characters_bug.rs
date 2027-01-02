@@ -13,7 +13,7 @@
 //! - Quoted strings (`"..."`) should protect all characters, but don't
 //!
 //! **Error Flow:**
-//! 1. User types: `claude_storage .search ``query::``"Bug #003"`
+//! 1. User types: `claude_storage .search query::"Bug #003"`
 //! 2. Unilang tokenizer scans input character-by-character
 //! 3. Finds `#` at position 19 (inside quoted string)
 //! 4. Raises parse error: "Unexpected token '#' in arguments"
@@ -116,6 +116,7 @@
 //! Framework selection criteria must include real-world usage testing, not just API
 //! review. The unilang framework works well for simple cases but breaks on edge cases
 //! that real users encounter frequently (bug numbers, hashtags, questions).
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 

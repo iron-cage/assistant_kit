@@ -1,5 +1,7 @@
 # Parameter :: `path::`
 
+<!-- BUG-658 — EC-4 gives `path::""`, which reaches the routine; a bare `path::` is a parse error -->
+
 Edge case tests for the `path::` parameter. Tests validate semantics per-command, path expansion, and empty value handling.
 
 **Source:** [param/09_path.md](../../../../docs/cli/param/09_path.md) | [type/10_storage_path.md](../../../../docs/cli/type/10_storage_path.md)
@@ -70,8 +72,8 @@ Edge case tests for the `path::` parameter. Tests validate semantics per-command
 
 - **Commands:** `.storage.show`
 - **Given:** clean environment
-- **When:** `clg .storage.show path::`
-- **Then:** `path must be non-empty`; + error message `path must be non-empty`
+- **When:** `clg .storage.show 'path::""'`
+- **Then:** error message `path must be non-empty` from the routine; a bare `path::` is a parse error instead
 - **Exit:** 1
 - **Source:** [param/09_path.md](../../../../docs/cli/param/09_path.md)
 

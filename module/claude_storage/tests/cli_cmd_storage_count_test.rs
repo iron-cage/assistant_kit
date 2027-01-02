@@ -24,6 +24,7 @@
 //! - T08: default/global `target::projects` proven to use the fast `count_projects()`
 //!   path (not silently rerouted through the resolver) via an unloadable directory
 //!   entry only the fast path counts
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
@@ -76,7 +77,7 @@ fn int_1_default_count_returns_project_count()
 /// INT-2: `target::sessions` with `project::` returns session count.
 ///
 /// ## Purpose
-/// Verify that `target::sessions ``project::alph``a` returns the count of sessions
+/// Verify that `target::sessions project::alpha` returns the count of sessions
 /// in the specified project.
 ///
 /// ## Coverage
@@ -84,7 +85,7 @@ fn int_1_default_count_returns_project_count()
 ///
 /// ## Validation Strategy
 /// Write project alpha (path contains "alpha") with 4 sessions. Run
-/// `clg .storage.count ``target::sessions`` ``project::alph``a`. Assert output is 4.
+/// `clg .storage.count target::sessions project::alpha`. Assert output is 4.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/command/04_storage_count.md` — INT-2
@@ -117,7 +118,7 @@ fn int_2_target_sessions_with_project_returns_session_count()
 /// INT-3: `target::entries` with `project::` and `session::` returns entry count.
 ///
 /// ## Purpose
-/// Verify that `target::entries ``project::alpha`` ``session::s``1` returns the
+/// Verify that `target::entries project::alpha session::s1` returns the
 /// entry count for that specific session.
 ///
 /// ## Coverage
@@ -125,7 +126,7 @@ fn int_2_target_sessions_with_project_returns_session_count()
 ///
 /// ## Validation Strategy
 /// Write project alpha with session s1 (7 entries). Run `clg .storage.count
-/// ``target::entries`` ``project::alpha`` ``session::s``1`. Assert output is 7.
+/// target::entries project::alpha session::s1`. Assert output is 7.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/command/04_storage_count.md` — INT-3
@@ -237,7 +238,7 @@ fn int_5_exit_code_0_on_success()
 /// Error on stderr; no count on stdout; exit 1.
 ///
 /// ## Validation Strategy
-/// Run `clg .storage.count ``target::widget``s`. Assert exit 1 and stderr non-empty.
+/// Run `clg .storage.count target::widgets`. Assert exit 1 and stderr non-empty.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/command/04_storage_count.md` — INT-6
@@ -271,7 +272,7 @@ fn int_6_exit_code_1_on_invalid_target_value()
 /// Output is integer 6 (2 + 3 + 1); exit 0.
 ///
 /// ## Validation Strategy
-/// Write 3 projects with 2, 3, and 1 sessions. Run `clg .storage.count ``target::session``s`.
+/// Write 3 projects with 2, 3, and 1 sessions. Run `clg .storage.count target::sessions`.
 /// Assert output is 6.
 ///
 /// ## Related Requirements
@@ -309,7 +310,7 @@ fn int_7_target_sessions_no_project_counts_all_sessions()
 /// INT-8: `target::entries` with no `session::` counts all entries in project.
 ///
 /// ## Purpose
-/// Verify that `target::entries ``project::alph``a` without a `session::` filter
+/// Verify that `target::entries project::alpha` without a `session::` filter
 /// sums entries across all sessions in the project.
 ///
 /// ## Coverage
@@ -317,7 +318,7 @@ fn int_7_target_sessions_no_project_counts_all_sessions()
 ///
 /// ## Validation Strategy
 /// Write project alpha with 2 sessions: s1 (5 entries), s2 (3 entries).
-/// Run `clg .storage.count ``target::entries`` ``project::alph``a`. Assert output is 8.
+/// Run `clg .storage.count target::entries project::alpha`. Assert output is 8.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/command/04_storage_count.md` — INT-8

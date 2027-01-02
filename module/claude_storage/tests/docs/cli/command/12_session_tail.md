@@ -1,14 +1,20 @@
 # Command :: `.session.tail`
 
-<!-- BUG-649 — INT-17 and INT-44..INT-46 specify the fold hint that names its own call -->
+<!-- BUG-649 — INT-17 and INT-44..INT-48 specify the fold hint that names its own call; INT-50 was a second INT-34 -->
+<!-- BUG-662 — INT-7 and INT-49 specify the two misses that exit 2 -->
 
-Integration tests for the `.session.tail` command, in two families.
+Integration tests for the `.session.tail` command, in four families.
 
-**Resolution** (INT-1..INT-11) verifies zero-parameter defaults, window size control, topic resolution, the most-recently-modified-session fallback, and not-found handling. Its fixtures are built from entry counts; record shape is irrelevant, and each fixture entry happens to form its own turn, so "entries" and "turns" coincide there.
+**Resolution** (INT-1..INT-11, INT-49, INT-50) verifies zero-parameter defaults, window size control, topic resolution,
+the most-recently-modified-session fallback, which passes over a session with no entries, and not-found handling. Its fixtures are built from entry counts; record shape is irrelevant, and each fixture entry happens to form its own turn, so "entries" and "turns" coincide there.
 
 **Rendering** (INT-12..INT-23) verifies how records become turns and how turns are drawn. Its fixtures are raw JSONL written line by line, because every case is *about* a record shape — a shared `message.id`, array-form content, a `tool_use`/`tool_result` pair, an unmodelled block type. These shapes cannot be expressed by an entry count.
 
 **Field/Index Projection** (INT-25..INT-35, TSK-619) verifies the `fields::`/`index::` attribute-projection surface extended from `.project.show`/`.session.show`. `index::` counts **turns** within the `last::`-windowed slice, never raw entries and never the session's global turn count; `fields::` projects every entry of every in-view turn, one field-block per entry — a multi-entry turn (shared `message.id`) yields multiple blocks, not one. INT-34 additionally covers default (non-`fields`, non-`compact`) rendering's own session-header ordinal label, and INT-35 is a live cross-command comparison against `.session.show` for the same entry — both added after an independent acceptance review found the original INT-25..INT-33 set under-covered relative to the task's own Test Matrix.
+
+**Tool Results and Fold Hints** (INT-36..INT-48) verify `show_results::`, which prints each tool result beneath the call it answers,
+and the fold hint, which names the `.session.tail` call that prints a folded turn whole. Every hint case runs the hint's call,
+as a reader pasting it would: a hint that merely looks right proves nothing.
 
 **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md)
 
@@ -23,10 +29,12 @@ Integration tests for the `.session.tail` command, in two families.
 | INT-5 | path:: resolves a different directory's project | Project Scope |
 | INT-6 | Fewer entries than requested prints all available | Boundary |
 | INT-7 | Exit code 2 when cwd has no project | Exit Codes |
+| INT-49 | Exit code 2 when `path::` has no project | Exit Codes |
 | INT-8 | Negative last:: is rejected with exit code 1 | Input Validation |
 | INT-9 | No args falls back to the most recent session when no `-default_topic` session exists | Recency Fallback |
 | INT-10 | No args picks the most recently modified session among multiple candidates | Recency Fallback |
 | INT-11 | No args excludes agent sessions from the most-recent fallback | Recency Fallback |
+| INT-50 | No args falls back past a newer zero-entry session to an older, genuinely resumable one | Recency Fallback |
 | INT-12 | Consecutive records sharing one `message.id` collapse into one turn | Turn Grouping |
 | INT-13 | Array-form user `message.content` is parsed, not silently dropped | Content Parsing |
 | INT-14 | A tool call renders its input summary and its result's line count | Tool Rendering |
@@ -52,6 +60,19 @@ Integration tests for the `.session.tail` command, in two families.
 | INT-33 | `fields::all` exposes the full 18-name canonical vocabulary on `.session.tail` | Field/Index Projection |
 | INT-34 | Plain `index::N` in default rendering labels the session header with the turn's true global ordinal | Field/Index Projection |
 | INT-35 | `fields::all index::N` renders the identical field-block `.session.show` renders for the same entry | Field/Index Projection |
+| INT-36 | `show_results::1` prints each tool result beneath its call | Tool Results |
+| INT-37 | A failed call's output prints beneath its `↳ error` label | Tool Results |
+| INT-38 | An empty result prints no body | Tool Results |
+| INT-39 | Result lines count toward the fold, and the hint keeps `show_results::1` | Tool Results |
+| INT-40 | `full::1 show_results::1` prints a 65-line result whole | Tool Results |
+| INT-41 | `compact::1` and `fields::` win over `show_results::1` | Tool Results |
+| INT-42 | A result body prints what a terminal would have shown | Tool Results |
+| INT-43 | Folded, a result line past 304 columns is cut short, and the hint says so | Tool Results |
+| INT-44 | A fold hint repeats `path::`, quoted and escaped as a shell needs it | Fold Hint |
+| INT-45 | A fold hint names its session, so it never drifts to a newer one | Fold Hint |
+| INT-46 | `session_id::` selects a session by ID or unique prefix; with `topic::` it is rejected | Session Selection |
+| INT-47 | A fold hint spells its session's ID out when another session shares its prefix | Fold Hint |
+| INT-48 | A fold hint's `index::` is the turn's ordinal in the whole session | Fold Hint |
 
 ## Test Coverage Summary
 
@@ -60,16 +81,19 @@ Integration tests for the `.session.tail` command, in two families.
 - Topic Resolution: 1 test (INT-4)
 - Project Scope: 1 test (INT-5)
 - Boundary: 1 test (INT-6)
-- Exit Codes: 1 test (INT-7)
+- Exit Codes: 2 tests (INT-7, INT-49)
 - Input Validation: 1 test (INT-8)
-- Recency Fallback: 3 tests (INT-9, INT-10, INT-11)
+- Recency Fallback: 4 tests (INT-9, INT-10, INT-11, INT-50)
 - Turn Grouping: 3 tests (INT-12, INT-15, INT-16)
 - Content Parsing: 3 tests (INT-13, INT-21, INT-23)
 - Tool Rendering: 3 tests (INT-14, INT-22, INT-24)
 - Layout: 5 tests (INT-17, INT-18, INT-18b, INT-19, INT-20)
 - Field/Index Projection: 11 tests (INT-25..INT-35)
+- Tool Results: 8 tests (INT-36..INT-43)
+- Fold Hint: 4 tests (INT-44, INT-45, INT-47, INT-48)
+- Session Selection: 1 test (INT-46)
 
-**Total:** 36 integration cases
+**Total:** 51 integration cases
 
 ## Test Cases
 
@@ -175,7 +199,7 @@ CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail
 
 **Expected behavior:**
 - Fixture: run from a directory (e.g., `/tmp`) that has no matching storage project
-- Error message on stderr indicating the current directory has no project in storage
+- stderr is exactly `No project found for current directory`
 - Exit code: 2
 - **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md)
 
@@ -334,7 +358,8 @@ CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail full::1
 
 **Expected behavior:**
 - Fixture: one assistant record with a 20-line body
-- Default run: body lines 1-8 present, line 9 absent, and a `⋯ 12 more lines` hint naming a `.session.show session_id::… index::…` invocation that resolves to this turn
+- Default run: body lines 1-8 present, line 9 absent, and the hint `⋯ 12 more lines · clg .session.tail session_id::aaaaaaaa last::0 index::1 full::1`,
+  the call that prints this turn whole
 - `full::1` run: all 20 lines present, no `⋯` anywhere
 - Exit code: 0 for both
 - **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md), [param/42_full.md](../../../../docs/cli/param/42_full.md)
@@ -634,3 +659,246 @@ CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.show session_id::<id> fields:
 - The `"1. Assistant"`-headed field-block extracted from each command's output is identical field-for-field — both call sites delegate to the same `field_selector::format_entry_fields`, and only a live side-by-side run proves they pass it the same arguments
 - Exit code: 0 on both
 - **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md), [command/03_project_show.md](../../../../docs/cli/command/03_project_show.md), [param/32_fields.md](../../../../docs/cli/param/32_fields.md)
+
+---
+
+### INT-36: `show_results::1` prints each tool result beneath its call
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail last::1 show_results::1
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail last::1
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail last::1 show_results::0
+```
+
+**Expected behavior:**
+- Fixture: one `git status --short` call whose result, in a later record, is `RESULTLINEA`, a tab-led `RESULTLINEB`, a blank line and `RESULTLINED`
+- `show_results::1`: the `⚙ Bash · git status --short` headline and its `↳ 4 lines` label are unchanged
+- Beneath them: `│ RESULTLINEA`, `│ ` and a tab before `RESULTLINEB`, a bare `│`, and `│ RESULTLINED`
+- Unset and `show_results::0`: no result line
+- Exit code: 0
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md), [param/45_show_results.md](../../../../docs/cli/param/45_show_results.md)
+
+---
+
+### INT-37: A failed call's output prints beneath its `↳ error` label
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail show_results::1
+```
+
+**Expected behavior:**
+- Fixture: one call whose error result is `cat: missing: No such file` and `second error line`
+- `↳ error` is followed by `│ cat: missing: No such file` and `│ second error line`
+- Exit code: 0
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md), [param/45_show_results.md](../../../../docs/cli/param/45_show_results.md)
+
+---
+
+### INT-38: An empty result prints no body
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail show_results::1
+```
+
+**Expected behavior:**
+- Fixture: one turn of two calls: `true`, whose result is empty, and `echo ONLY`, whose result is `ONLY`
+- No `│` line follows `↳ empty`; a blank line, then `⚙ Bash · echo ONLY`, its `↳ 1 line` label and `│ ONLY`
+- Exit code: 0
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md), [param/45_show_results.md](../../../../docs/cli/param/45_show_results.md)
+
+---
+
+### INT-39: Result lines count toward the fold, and the hint keeps `show_results::1`
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail show_results::1
+```
+
+**Expected behavior:**
+- Fixture: one call whose result is 20 lines, `RESULT01` to `RESULT20`
+- The headline and `RESULT01` to `RESULT07` print; `RESULT08` does not
+- The hint reads `⋯ 13 more lines · clg .session.tail …` and carries `show_results::1`; running its call prints `│ RESULT20`
+- Exit code: 0
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md), [param/45_show_results.md](../../../../docs/cli/param/45_show_results.md)
+
+---
+
+### INT-40: `full::1 show_results::1` prints a 65-line result whole
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail last::0 full::1 show_results::1
+```
+
+**Expected behavior:**
+- Fixture: one call whose result is 65 lines, `RESULT01` to `RESULT65`
+- `↳ 65 lines` is followed by `│ RESULT01` through `│ RESULT65`, and no `⋯` hint prints
+- Exit code: 0
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md), [param/45_show_results.md](../../../../docs/cli/param/45_show_results.md)
+
+---
+
+### INT-41: `compact::1` and `fields::` win over `show_results::1`
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail compact::1 show_results::1
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail fields::content show_results::1
+```
+
+**Expected behavior:**
+- Fixture: one call whose result is two lines
+- Each prints, byte for byte, what it prints without `show_results::1`
+- Exit code: 0
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md), [param/45_show_results.md](../../../../docs/cli/param/45_show_results.md)
+
+---
+
+### INT-42: A result body prints what a terminal would have shown
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail show_results::1
+```
+
+**Expected behavior:**
+- Fixture: one `cargo build` call whose result holds a progress line, `50%`, a carriage return, an erase-line escape and `100%` with a bell, then `DONE` in colour escapes
+- `↳ 2 lines` is followed by `│ 100%` and `│ DONE`
+- No escape, carriage return or bell reaches stdout
+- Exit code: 0
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md), [param/45_show_results.md](../../../../docs/cli/param/45_show_results.md)
+
+---
+
+### INT-43: Folded, a result line past 304 columns is cut short, and the hint says so
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail show_results::1
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail show_results::1 full::1
+```
+
+**Expected behavior:**
+- Fixture: one call whose result is a single 1000-character line, `LONG`, 993 `x` and `END`
+- Folded: the line prints 304 columns after its `│ ` gutter, ending in `…`, and the hint reads `⋯ 1 line cut short · clg .session.tail …`
+- `full::1`: the line prints whole, and no hint prints
+- Exit code: 0
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md), [param/45_show_results.md](../../../../docs/cli/param/45_show_results.md)
+
+---
+
+### INT-44: A fold hint repeats `path::`, quoted and escaped as a shell needs it
+
+**Command:**
+```
+cd /tmp/elsewhere && CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail path::/tmp/project-dir
+```
+
+**Expected behavior:**
+- Fixture: a 20-line turn in the project of a directory whose name holds a space, a `$` and a backtick; the call runs from an unrelated directory
+- The hint carries `path::"…"`, the `$` and the backtick escaped
+- Running the hint's call through `sh` from the same unrelated directory prints the turn's 20th line
+- Exit code: 0
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md)
+
+---
+
+### INT-45: A fold hint names its session, so it never drifts to a newer one
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail topic::work
+```
+
+**Expected behavior:**
+- Fixture: a session with a 20-line turn; once its hint has printed, a newer session appears, and then a `-work` session with a 20-line turn
+- The recency call's hint, run after the newer session appeared, prints the first session's 20th line and nothing of the newer one
+- The `topic::work` call's hint lands on the `-work` session
+- Exit code: 0
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md)
+
+---
+
+### INT-46: `session_id::` selects a session by ID or unique prefix; with `topic::` it is rejected
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail session_id::aaaaaaaa
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail session_id::ffffffff
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail session_id::aaaaaaaa topic::work
+```
+
+**Expected behavior:**
+- Fixture: an older session `aaaaaaaa-…` and a newer session `bbbbbbbb-…`; with neither parameter, the newer one prints
+- `session_id::aaaaaaaa`: exit 0, the older session's text and none of the newer one's
+- `session_id::ffffffff`: exit 1, and stderr holds `Session not found: ffffffff`
+- `session_id::` with `topic::`: exit 1, and stderr holds `session_id:: and topic:: both name a session`
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md), [param/14_session_id.md](../../../../docs/cli/param/14_session_id.md)
+
+---
+
+### INT-47: A fold hint spells its session's ID out when another session shares its prefix
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail
+```
+
+**Expected behavior:**
+- Fixture: two sessions starting `aaaaaaaa`; the newer one holds a 20-line turn
+- The hint carries the shown session's whole ID, not its first 8 characters
+- Running the hint's call prints the shown session's 20th line and nothing of the other session
+- Exit code: 0
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md)
+
+---
+
+### INT-48: A fold hint's `index::` is the turn's ordinal in the whole session
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail last::2
+```
+
+**Expected behavior:**
+- Fixture: three turns: a user turn `FIRSTTURN`, a 20-line assistant turn, and a user turn `LASTTURN`
+- `last::2` leaves the first turn out, and the folded middle turn's hint names `last::0 index::2`
+- Running the hint's call prints the middle turn's 20th line and not the first turn
+- Exit code: 0
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md)
+
+---
+
+### INT-49: Exit code 2 when `path::` has no project
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail path::/tmp/elsewhere
+```
+
+**Expected behavior:**
+- Fixture: an empty storage; `path::` names an existing directory that has no project in it
+- stderr is exactly `No project found for path: /tmp/elsewhere`, naming the path, not the cwd
+- stdout is empty
+- Exit code: 2
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md)
+
+---
+
+### INT-50: No args falls back past a newer zero-entry session to an older, genuinely resumable one
+
+**Command:**
+```
+CLAUDE_STORAGE_ROOT=/tmp/test-fixture clg .session.tail
+```
+
+**Expected behavior:**
+- Fixture: an older session whose one entry reads `real session marker`, and a newer session file holding only a `system` record
+- The output shows `real session marker`: the fallback passes over a session with no conversation entries
+- Exit code: 0
+- **Source:** [command/12_session_tail.md](../../../../docs/cli/command/12_session_tail.md)

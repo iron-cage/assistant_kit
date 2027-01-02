@@ -1,5 +1,8 @@
 # User Story :: 3. Export Session for Review
 
+<!-- BUG-660 — export exits 1 for a session not found and 2 for a failed write -->
+<!-- BUG-663 — the examples' binary, and the metadata-only export -->
+
 **Persona:** developer
 **Goal:** Export a Claude Code session transcript to a file in a chosen format for offline review or sharing.
 **Benefit:** Preserve conversation history in a portable format (markdown, JSON, or plain text) without depending on Claude Code storage access.
@@ -34,7 +37,7 @@
 | # | Parameter | Role |
 |---|-----------|------|
 | 5 | [`format::`](../param/05_format.md) | Select export rendering mode (markdown, json, text) |
-| 6 | [`show_metadata::`](../param/06_metadata.md) | Export session metadata only, without entry content |
+| 6 | [`show_metadata::`](../param/06_metadata.md) | Show session metadata only, without entry content (a `.session.show` parameter) |
 | 8 | [`output::`](../param/08_output.md) | Output file path for the exported file |
 | 9 | [`path::`](../param/09_path.md) | Override default storage root |
 | 14 | [`session_id::`](../param/14_session_id.md) | Identify the exact session to export |
@@ -48,7 +51,7 @@
 
 **Step 1: Identify the session to export**
 ```bash
-cls .session.search query::authentication
+clg .session.search query::authentication
 # 3 matches
 #
 # [2024-01-15T14-30-22-abc1] user
@@ -57,13 +60,13 @@ cls .session.search query::authentication
 
 **Step 2: Export as markdown (default)**
 ```bash
-cls .session.export session_id::abc123 output::session.md
+clg .session.export session_id::abc123 output::session.md
 # (exit 0, no output — session.md written to current directory)
 ```
 
 **Step 3: Export as JSON for processing**
 ```bash
-cls .session.export session_id::abc123 format::json output::session.json
+clg .session.export session_id::abc123 format::json output::session.json
 # (exit 0, no output — session.json written to current directory)
 ```
 
@@ -71,25 +74,25 @@ cls .session.export session_id::abc123 format::json output::session.json
 
 **Session ID not found:**
 ```bash
-# Exit code 2 — verify session_id with .session.show first
-cls .session.show session_id::abc123
+# Exit code 1 — verify session_id with .session.show first
+clg .session.show session_id::abc123
 ```
 
 **Output path not writable:**
 ```bash
-# Exit code 1 — check directory permissions or use absolute path
-cls .session.export session_id::abc123 output::/tmp/session.md
+# Exit code 2 — check directory permissions or use absolute path
+clg .session.export session_id::abc123 output::/tmp/session.md
 ```
 
 ### Workflow Variations
 
-**Export metadata only (no entry content):**
+**Export metadata only (no entry content), through `.session.show`:**
 ```bash
-cls .session.export session_id::abc123 show_metadata::1 output::meta.md
+clg .session.show session_id::abc123 show_metadata::1 > meta.md
 ```
 
 **Export plain text for piping:**
 ```bash
-cls .session.export session_id::abc123 format::text output::session.txt
+clg .session.export session_id::abc123 format::text output::session.txt
 cat session.txt | grep -i "error"
 ```

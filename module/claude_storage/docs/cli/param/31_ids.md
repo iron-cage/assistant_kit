@@ -1,5 +1,7 @@
 # Parameter :: 31. `ids::`
 
+<!-- BUG-668 — a Boolean takes `1`/`true`/`yes` and `0`/`false`/`no`, in any case -->
+
 ### Scope
 
 - **Purpose**: Specify the `ids::` CLI parameter.
@@ -14,6 +16,7 @@ Raw conversation-ID scripting output mode for `.project.list`, paired with `proj
 **Fundamental Type:** Boolean flag
 
 **Constraints:**
+- Valid values: `1`, `true` or `yes` turn it on; `0`, `false` or `no` turn it off, in any case; anything else is an argument error (exit 1)
 - Requires `project::`
 - When `1`: outputs one conversation ID per line for the given project (or, with `count::1`, a single bare integer); no path headers, no session detail
 - When `0` (default): normal `.project.list` listing behavior — `project::` plays no special early-dispatch role
@@ -39,7 +42,7 @@ Raw conversation-ID scripting output mode for `.project.list`, paired with `proj
 ### Referenced Type
 | Type | Kind | Fundamental | Key Constraint |
 |------|------|-------------|----------------|
-| Boolean | Base type | Boolean flag | `0` (default) or `1` |
+| Boolean | Base type | Boolean flag | `1`, `true`, `yes` on; `0`, `false`, `no` off |
 
 ### Referenced Commands
 | # | Command | Default | Notes |

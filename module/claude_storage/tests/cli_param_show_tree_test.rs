@@ -12,6 +12,7 @@
 //! - EC-4: Omitted uses default of 0
 //! - EC-5: Tree format shows agent connectors
 //! - EC-6: Single root without agents in tree mode
+// BUG-668 — EC-3: a non-boolean fails with unilang's message, exit 1
 
 mod common;
 
@@ -110,28 +111,31 @@ fn ec_2_show_tree_1_tree_format()
 /// Validates that `show_tree::abc` is rejected (not a valid boolean).
 ///
 /// ## Coverage
-/// Exit non-zero; error message about boolean expected.
+/// Exit 1; stderr is unilang's Boolean coercion error, naming `show_tree`.
 ///
 /// ## Validation Strategy
-/// Run `.project.list show_tree::abc`. Assert exit non-zero and error in stderr.
+/// Run `.project.list detail::sessions show_tree::abc` on an empty storage root, so a value let
+/// through reads no real storage. Assert exit 1 and the whole message.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/param/24_show_tree.md` — EC-3
 #[ test ]
 fn ec_3_show_tree_non_boolean_rejected()
 {
+  let root = TempDir::new().unwrap();
   let out = common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
     .arg( ".project.list" )
     .arg( "detail::sessions" )
     .arg( "show_tree::abc" )
     .output()
     .unwrap();
 
-  assert_ne!(
-    out.status.code().unwrap_or( -1 ),
-    0,
-    "EC-3: show_tree::abc should be rejected; stderr: {}",
-    common::stderr( &out )
+  common::assert_exit( &out, 1 );
+  assert_eq!(
+    common::stderr( &out ).trim_end(),
+    "Argument Error: Cannot coerce value for argument 'show_tree' to Boolean. Invalid boolean value",
+    "EC-3: the rejection must be unilang's Boolean coercion error"
   );
 }
 

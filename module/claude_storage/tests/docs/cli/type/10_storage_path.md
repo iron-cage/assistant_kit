@@ -1,5 +1,7 @@
 # Type :: 10. `StoragePath`
 
+<!-- BUG-658 — TC-4 and TC-5: an empty or spaces-only path is rejected by every command that reads one -->
+
 Type constraint tests for `StoragePath` — filesystem path for storage operations.
 
 **Source:** [type/10_storage_path.md](../../../../docs/cli/type/10_storage_path.md)
@@ -12,13 +14,14 @@ Type constraint tests for `StoragePath` — filesystem path for storage operatio
 | TC-2 | Tilde-prefixed path accepted | Valid Input |
 | TC-3 | Relative path accepted | Valid Input |
 | TC-4 | Empty string rejected | Invalid Input |
+| TC-5 | Spaces-only string rejected | Invalid Input |
 
 ## Test Coverage Summary
 
 - Valid Input: 3 tests (TC-1, TC-2, TC-3)
-- Invalid Input: 1 test (TC-4)
+- Invalid Input: 2 tests (TC-4, TC-5)
 
-**Total:** 4 cases
+**Total:** 5 cases
 
 ## Test Cases
 
@@ -50,6 +53,14 @@ Type constraint tests for `StoragePath` — filesystem path for storage operatio
 
 ### TC-4: Empty string rejected
 
-- **Given:** Input string `""`
+- **Given:** Input string `""`, from every command that reads a `StoragePath`
 - **When:** `StoragePath` is parsed
-- **Then:** Rejected; error message is `path must be non-empty`
+- **Then:** Rejected; error message is `path must be non-empty`, never a path relative to the cwd
+
+---
+
+### TC-5: Spaces-only string rejected
+
+- **Given:** Input string `"   "`, from every command that reads a `StoragePath`
+- **When:** `StoragePath` is parsed
+- **Then:** Rejected; error message is `path must be non-empty`, never a directory named by the spaces

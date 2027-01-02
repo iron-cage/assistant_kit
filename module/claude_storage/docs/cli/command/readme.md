@@ -1,5 +1,8 @@
 # Commands
 
+<!-- BUG-649 — `.session.tail`'s parameter count gains `session_id::` -->
+<!-- BUG-668 — `.session.tail`'s parameter count gains `show_results::` -->
+
 ### Scope
 
 - **Purpose**: Document all CLI commands for the `claude_storage` binary.
@@ -49,7 +52,7 @@ See [param/readme.md](../param/readme.md) for full parameter specs and [type/rea
 | 9 | [`.project.exists`](09_project_exists.md) | — | Check conversation history exists (exits 1 when absent) | 2 | `claude_storage .project.exists` |
 | 10 | [`.session_dir.locate`](10_session_dir_locate.md) | — | Compute session working directory path | 2 | `claude_storage .session_dir.locate` |
 | 11 | [`.session_dir.ensure`](11_session_dir_ensure.md) | — | Ensure session directory exists, report resume strategy | 3 | `claude_storage .session_dir.ensure` |
-| 12 | [`.session.tail`](12_session_tail.md) | `.tail` | Print last N conversation turns for current directory | 7 | `claude_storage .session.tail` |
+| 12 | [`.session.tail`](12_session_tail.md) | `.tail` | Print last N conversation turns for current directory | 9 | `claude_storage .session.tail` |
 | 13 | [`.usage.list`](13_usage_list.md) | — | Per-session usage table — turns, tokens, cache, duration, dir | 4 | `claude_storage .usage.list` |
 | 14 | [`.usage.aggregate`](14_usage_aggregate.md) | `.rollup` | Grouped/filtered/sorted/projected token-usage table | 9 | `claude_storage .usage.aggregate` |
 | 15 | [`.usage.price`](15_usage_price.md) | `.cost` | Per-conversation cost table with agent sessions folded in | 3 | `claude_storage .usage.price` |

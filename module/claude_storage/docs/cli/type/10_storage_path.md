@@ -1,5 +1,7 @@
 # Type :: 10. `StoragePath`
 
+<!-- BUG-658 — every command that reads a `StoragePath` rejects an empty or spaces-only path as documented -->
+
 ### Scope
 
 - **Purpose**: Specify the `StoragePath` semantic type.
@@ -16,10 +18,10 @@
 - DEFAULT_CWD = current working directory (for `.project.exists`, `.project.list`)
 
 **Constraints:**
-- Non-empty string
+- Non-empty string; spaces only counts as empty, while a path's own spaces are kept
 - `~` prefix is shell-expanded to the home directory
 - Parent directory must exist for write operations (`output::`)
-- Error on empty: `"path must be non-empty"`
+- Error on empty or spaces only: `"path must be non-empty"`
 
 **Parsing:**
 ```
@@ -28,6 +30,7 @@ Validate and normalize path:
   Input: "~/relative/path"  → StoragePath(expand("~/relative/path"))
   Input: "relative/path"    → StoragePath(relative/path)
   Input: ""                 → Error("path must be non-empty")
+  Input: "   "              → Error("path must be non-empty")
 ```
 
 **Methods:**

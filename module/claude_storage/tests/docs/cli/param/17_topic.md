@@ -1,5 +1,7 @@
 # Parameter :: `topic::`
 
+<!-- BUG-659 — EC-2 gives `topic::""`, which reaches the check -->
+
 Edge case tests for the `topic::` parameter. Tests validate non-empty constraint, no-slash constraint, leading-hyphen handling, and default values.
 
 **Source:** [param/17_topic.md](../../../../docs/cli/param/17_topic.md) | [type/12_topic_name.md](../../../../docs/cli/type/12_topic_name.md)
@@ -49,8 +51,8 @@ Edge case tests for the `topic::` parameter. Tests validate non-empty constraint
 
 - **Commands:** `.session_dir.locate`
 - **Given:** clean environment
-- **When:** `clg .session_dir.locate path::/tmp/base topic::`
-- **Then:** Error about empty topic; exit code 1.; + error about empty topic
+- **When:** `clg .session_dir.locate path::/tmp/base 'topic::""'`
+- **Then:** error message `topic must be non-empty`; a bare `topic::` is a parse error instead
 - **Exit:** 1
 - **Source:** [param/17_topic.md](../../../../docs/cli/param/17_topic.md)
 

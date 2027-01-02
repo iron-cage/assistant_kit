@@ -11,6 +11,7 @@
 
 use core::fmt::Write as FmtWrite;
 use super::color;
+use super::format::{ push_escaped_control, visible_controls };
 
 /// Canonical field vocabulary, in canonical order (18 names).
 pub const CANONICAL_FIELDS : [ &str; 18 ] =
@@ -104,14 +105,16 @@ pub fn format_entry_fields( pos : usize, entry : &claude_storage_core::Entry, se
     }
     else
     {
-      write!( out, "\n{} · {}", color::field_name( field ), field_value( entry, field ) ).unwrap();
+      let value = visible_controls( &field_value( entry, field ) );
+      write!( out, "\n{} · {value}", color::field_name( field ) ).unwrap();
     }
   }
   out
 }
 
 /// Helper: Resolve one canonical field name (other than `content`, handled
-/// separately by `push_content_field`) to its display value for `entry`.
+/// separately by `push_content_field`) to its value for `entry`, as stored —
+/// the caller spells control characters out (`visible_controls`).
 /// Cross-role gaps (an assistant-only field on a `user` entry, or vice
 /// versa) render as `—` rather than erroring — see EC-11/EC-13.
 fn field_value( entry : &claude_storage_core::Entry, field : &str ) -> String
@@ -172,44 +175,52 @@ fn assistant_only_field_value( entry : &claude_storage_core::Entry, field : &str
 /// A `user` entry also carries content blocks since tool-result turns are
 /// array-form, but its documented rendering stays one flattened line — the
 /// per-block sub-field expansion is an `assistant`-entry contract.
+///
+/// Every value prints through `visible_controls`: a control character is
+/// spelled out as a visible escape, never dropped and never printed raw.
 fn push_content_field( out : &mut String, entry : &claude_storage_core::Entry )
 {
   use claude_storage_core::{ MessageContent, ContentBlock };
 
+  // Fix(BUG-650): each content value is written through `visible_controls`.
+  // Root cause: text, thinking, tool names and result bodies were `write!`-ed
+  //   as stored, so their escape sequences and carriage returns reached the
+  //   terminal; only the tool input, re-serialised as JSON, was escaped.
+  // Pitfall: this view shows what an attribute holds, so the chat views' fix of
+  //   settling and dropping controls would misreport the value here.
+  let mut field = | name : &str, value : &str |
+  {
+    write!( out, "\n{} · {}", color::field_name( name ), visible_controls( value ) ).unwrap();
+  };
+
   match &entry.message
   {
-    MessageContent::User( msg ) =>
-    {
-      write!( out, "\n{} · {}", color::field_name( "content" ), msg.text() ).unwrap();
-    }
+    MessageContent::User( msg ) => field( "content", &msg.text() ),
     MessageContent::Assistant( msg ) =>
     {
       for block in &msg.content
       {
         match block
         {
-          ContentBlock::Text { text } => write!( out, "\n{} · {text}", color::field_name( "content.text" ) ).unwrap(),
+          ContentBlock::Text { text } => field( "content.text", text ),
           ContentBlock::Thinking { thinking, signature } =>
           {
-            write!( out, "\n{} · {thinking}", color::field_name( "content.thinking" ) ).unwrap();
-            write!( out, "\n{} · {signature}", color::field_name( "content.thinking.signature" ) ).unwrap();
+            field( "content.thinking", thinking );
+            field( "content.thinking.signature", signature );
           }
           ContentBlock::ToolUse { id, name, input } =>
           {
-            write!( out, "\n{} · {id}", color::field_name( "content.tool_use.id" ) ).unwrap();
-            write!( out, "\n{} · {name}", color::field_name( "content.tool_use.name" ) ).unwrap();
-            write!( out, "\n{} · {}", color::field_name( "content.tool_use.input" ), format_json_value( input ) ).unwrap();
+            field( "content.tool_use.id", id );
+            field( "content.tool_use.name", name );
+            field( "content.tool_use.input", &format_json_value( input ) );
           }
           ContentBlock::ToolResult { tool_use_id, content, is_error } =>
           {
-            write!( out, "\n{} · {tool_use_id}", color::field_name( "content.tool_result.tool_use_id" ) ).unwrap();
-            write!( out, "\n{} · {content}", color::field_name( "content.tool_result.content" ) ).unwrap();
-            write!( out, "\n{} · {is_error}", color::field_name( "content.tool_result.is_error" ) ).unwrap();
+            field( "content.tool_result.tool_use_id", tool_use_id );
+            field( "content.tool_result.content", content );
+            field( "content.tool_result.is_error", &is_error.to_string() );
           }
-          ContentBlock::Other { kind } =>
-          {
-            write!( out, "\n{} · {kind}", color::field_name( "content.other.type" ) ).unwrap();
-          }
+          ContentBlock::Other { kind } => field( "content.other.type", kind ),
         }
       }
     }
@@ -251,6 +262,10 @@ fn format_json_value( value : &claude_storage_core::JsonValue ) -> String
 }
 
 /// Helper: JSON-escape and quote a string literal for `format_json_value`.
+///
+/// Control characters take the escapes `visible_controls` uses
+/// (`push_escaped_control`), `DEL` and C1 included — valid JSON either way, and
+/// none of them reaches the terminal raw.
 fn format_json_string( s : &str ) -> String
 {
   let mut out = String::with_capacity( s.len() + 2 );
@@ -261,11 +276,7 @@ fn format_json_string( s : &str ) -> String
     {
       '"' => out.push_str( "\\\"" ),
       '\\' => out.push_str( "\\\\" ),
-      '\n' => out.push_str( "\\n" ),
-      '\r' => out.push_str( "\\r" ),
-      '\t' => out.push_str( "\\t" ),
-      c if ( c as u32 ) < 0x20 => write!( out, "\\u{:04x}", c as u32 ).unwrap(),
-      c => out.push( c ),
+      c => push_escaped_control( &mut out, c ),
     }
   }
   out.push( '"' );

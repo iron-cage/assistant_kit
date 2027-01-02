@@ -1,5 +1,7 @@
 # Command :: 6. `.session.export`
 
+<!-- BUG-660 — the exit code of a failed write -->
+
 ### Scope
 
 - **Purpose**: Specify the `.session.export` CLI command.
@@ -13,7 +15,7 @@ Export a session to a file in the specified format. Use this to save a conversat
 
 `scope::` (default `local`) and `path::` (default cwd) narrow the source-session lookup used when `project::` is absent (see [Scope Configuration](../param_group/05_scope_configuration.md)) — `local` reproduces the original cwd-project-only lookup. An explicit `project::` makes both parameters a no-op (already fully scoped).
 
-**Exit:** `0` success | `1` argument error (missing required params) | `2` storage read error or write error
+**Exit:** `0` success | `1` argument error (missing required params), or no matching project or session | `2` storage read error or write error
 
 **Syntax:**
 ```bash

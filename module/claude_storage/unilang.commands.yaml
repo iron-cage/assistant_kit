@@ -907,6 +907,15 @@
       aliases: []
       tags: []
 
+    - name: "show_results"
+      kind: "Boolean"
+      description: "Print each tool result beneath the call it answers, behind a │ gutter (default: off — only the ↳ size label)"
+      hint: "Print tool results"
+      optional: true
+      validation_rules: []
+      aliases: []
+      tags: []
+
     - name: "compact"
       kind: "Boolean"
       description: "One line per turn: ordinal, age, speaker, and an elided first line"
@@ -927,8 +936,17 @@
 
     - name: "topic"
       kind: "String"
-      description: "Session topic name (default: unset, falls back to the most recently modified session)"
+      description: "Session topic name: selects the session -NAME exactly (default: unset, falls back to the most recently modified session)"
       hint: "Session topic"
+      optional: true
+      validation_rules: []
+      aliases: []
+      tags: []
+
+    - name: "session_id"
+      kind: "String"
+      description: "Session ID, full or a unique prefix (default: unset, falls back to the most recently modified session). Give this or topic::, not both"
+      hint: "Session ID"
       optional: true
       validation_rules: []
       aliases: []
@@ -936,7 +954,7 @@
 
     - name: "fields"
       kind: "String"
-      description: "Attribute-projection field list (18 canonical names, or 'all'); switches each in-view turn's entries to an explicit field block. Overrides compact::/full:: when given"
+      description: "Attribute-projection field list (18 canonical names, or 'all'); switches each in-view turn's entries to an explicit field block. Overrides compact::/full::/show_results:: when given"
       hint: "Field selector (optional)"
       optional: true
       validation_rules: []
@@ -963,6 +981,9 @@
     - ".session.tail fields::timestamp"
     - ".session.tail fields::all index::2"
     - ".session.tail last::5 index::1"
+    - ".session.tail show_results::1"
+    - ".session.tail last::0 full::1 show_results::1"
+    - ".session.tail session_id::feed0001 last::0 index::3 full::1"
   auto_help_enabled: true
 
 - name: ".usage.list"

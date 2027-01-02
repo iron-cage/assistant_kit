@@ -8,6 +8,11 @@
 //! applies pricing, and renders the table. Pricing lives HERE, not in the
 //! core engine: prices change over time and carry an as-of date, while
 //! token counts are facts of the transcript (see `PRICES_AS_OF`).
+// BUG-650 — model names are neutralised before they are printed
+// BUG-658 — a blank `path::` is rejected, not taken for a project selector
+// BUG-662 — how a miss gets its exit code 2
+// BUG-665 — a storage read error exits 2, given by `storage_error` from its cause
+// BUG-666 — a scan warns of a project or session it skips
 
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
 use claude_storage_core::
@@ -15,7 +20,13 @@ use claude_storage_core::
   ConversationUsage, Session, Storage, aggregate_reports, cost_report, find_family,
   most_recent_session_in_dir,
 };
-use super::storage::{ create_storage, resolve_path_parameter };
+use super::storage::
+{
+  create_storage, resolve_path_parameter, storage_error, storage_path_param, warn_skipped_project,
+  warn_skipped_session,
+};
+use super::format::terminal_safe;
+use super::exit_code::exit_2_error;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -90,7 +101,7 @@ struct SelectedConversation
 ///
 /// # Exit Codes
 ///
-/// Exits directly with code 2 when `session_ids::` is omitted and the
+/// Fails with exit code 2 (`exit_2_error`) when `session_ids::` is omitted and the
 /// current directory (or `path::`) has no project or the project has no
 /// session — matches the `.usage.list`/`.usage.aggregate` "not found = usage error"
 /// convention.
@@ -107,7 +118,7 @@ pub fn cost_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   }
   let include_agents = agents == 1;
   let session_ids_raw = cmd.get_string( "session_ids" );
-  let path_raw = cmd.get_string( "path" );
+  let path_raw = storage_path_param( &cmd, "path" )?;
 
   // `session_ids::` emptiness is argument validation too, so it precedes
   // storage access: an all-empty list (e.g. `session_ids::,`) is rejected
@@ -125,7 +136,7 @@ pub fn cost_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
   let selected = match requested
   {
     Some( ids ) => resolve_requested_ids( &storage, &ids )?,
-    None => vec![ resolve_default_conversation( &storage, path_raw ) ],
+    None => vec![ resolve_default_conversation( &storage, path_raw )? ],
   };
 
   let mut rows = Vec::with_capacity( selected.len() );
@@ -142,53 +153,69 @@ pub fn cost_routine( cmd : VerifiedCommand, _ctx : ExecutionContext )
 /// projects. Exact match wins over prefix match; a prefix must be unique;
 /// an ID duplicated across projects resolves to the richest copy (greatest
 /// entry count — the `Fix(BUG-528)` convention). Duplicate requests for the
-/// same conversation are collapsed to the first occurrence; output order
-/// follows request order.
+/// same conversation are collapsed to the first occurrence before its copies
+/// are weighed; output order follows request order.
 fn resolve_requested_ids( storage : &Storage, requested : &[ &str ] )
   -> core::result::Result< Vec< SelectedConversation >, ErrorData >
 {
-  // One walk over all projects' non-agent sessions; per-project read
-  // failures are skipped gracefully, mirroring `.usage.aggregate`'s collect_inputs.
-  let mut index : Vec< ( PathBuf, String ) > = Vec::new();
+  // One walk over all projects' non-agent sessions; a project whose sessions
+  // can't be listed is skipped with a warning, as `.usage.aggregate` skips one.
+  let mut index : Vec< ( PathBuf, Session ) > = Vec::new();
   let projects = storage.list_projects()
-    .map_err( | e | ErrorData::new( ErrorCode::InternalError, format!( "Failed to list projects: {e}" ) ) )?;
+    .map_err( | e | storage_error( format!( "Failed to list projects: {e}" ), &e ) )?;
   for project in &projects
   {
-    let Ok( sessions ) = project.sessions() else { continue };
+    let sessions = match project.sessions()
+    {
+      Ok( sessions ) => sessions,
+      Err( e ) =>
+      {
+        warn_skipped_project( project, &e );
+        continue;
+      }
+    };
     for session in sessions
     {
       if session.is_agent_session() { continue; }
-      index.push( ( project.storage_dir().to_path_buf(), session.id().to_string() ) );
+      index.push( ( project.storage_dir().to_path_buf(), session ) );
     }
   }
 
   let mut selected : Vec< SelectedConversation > = Vec::new();
   for &request in requested
   {
-    let exact : Vec< &( PathBuf, String ) > = index.iter().filter( | ( _, id ) | id == request ).collect();
-    let resolved = if exact.is_empty()
+    let exact : Vec< &( PathBuf, Session ) > =
+      index.iter().filter( | ( _, session ) | session.id() == request ).collect();
+    let copies = if exact.is_empty()
     {
-      let prefixed : Vec< &( PathBuf, String ) > =
-        index.iter().filter( | ( _, id ) | id.starts_with( request ) ).collect();
-      let mut distinct : Vec< &str > = prefixed.iter().map( | ( _, id ) | id.as_str() ).collect();
+      let prefixed : Vec< &( PathBuf, Session ) > =
+        index.iter().filter( | ( _, session ) | session.id().starts_with( request ) ).collect();
+      let mut distinct : Vec< &str > = prefixed.iter().map( | ( _, session ) | session.id() ).collect();
       distinct.sort_unstable();
       distinct.dedup();
       match distinct.len()
       {
         0 => return Err( ErrorData::new( ErrorCode::InternalError, format!( "Session not found: {request}" ) ) ),
-        1 => richest_copy( &prefixed ),
+        1 => prefixed,
         _ => return Err( ErrorData::new( ErrorCode::InternalError,
           format!( "ambiguous session ID prefix '{}': matches {}", request, distinct.join( ", " ) ) ) ),
       }
     }
     else
     {
-      richest_copy( &exact )
+      exact
     };
 
-    if !selected.iter().any( | s | s.root_id == resolved.root_id )
+    // Fix(BUG-666): a repeated request is dropped before its copies are
+    //   weighed, so a copy that can't be counted is warned of once.
+    // Root cause: `richest_copy` warns as it weighs, and ran before the
+    //   repeated request was dropped, so `dup,dup` warned twice.
+    // Pitfall: a prefix and the full ID name one session; compare the ID
+    //   the copies share, not the request.
+    let id = copies[ 0 ].1.id();
+    if !selected.iter().any( | s | s.root_id == id )
     {
-      selected.push( resolved );
+      selected.push( richest_copy( &copies ) );
     }
   }
 
@@ -199,64 +226,83 @@ fn resolve_requested_ids( storage : &Storage, requested : &[ &str ] )
 /// directories — git-worktree-style forked history), pick the copy with the
 /// greatest entry count, the same tie-break `.usage.aggregate`'s `collect_inputs`
 /// established (`Fix(BUG-528)`). Entry counts are only computed when more
-/// than one copy exists.
-fn richest_copy( copies : &[ &( PathBuf, String ) ] ) -> SelectedConversation
+/// than one copy exists; a copy whose entries can't be counted is warned of
+/// and left out.
+fn richest_copy( copies : &[ &( PathBuf, Session ) ] ) -> SelectedConversation
 {
-  let ( project_dir, root_id ) = if copies.len() == 1
+  let ( project_dir, session ) = if copies.len() == 1
   {
-    ( copies[ 0 ].0.clone(), copies[ 0 ].1.clone() )
+    copies[ 0 ]
   }
   else
   {
-    let best = copies.iter().max_by_key( | ( dir, id ) |
+    // Fix(BUG-666): a copy whose entries can't be counted is warned of and left
+    //   out, so the richest copy that can be read is priced.
+    // Root cause: a failed count scored 0 entries, so a poorer readable copy was
+    //   priced in silence while `.usage.aggregate` warned of the same copy.
+    // Pitfall: with no copy readable there's none to prefer and nothing to warn
+    //   of; the last stays selected, as before, and reading it fails, exit 2.
+    let mut counted = Vec::new();
+    let mut unreadable = Vec::new();
+    for &copy in copies
     {
-      let path = dir.join( format!( "{id}.jsonl" ) );
-      Session::load( &path ).ok().and_then( | s | s.count_entries().ok() ).unwrap_or( 0 )
-    } ).expect( "copies is non-empty at both call sites" );
-    ( best.0.clone(), best.1.clone() )
+      match copy.1.count_entries()
+      {
+        Ok( count ) => counted.push( ( count, copy ) ),
+        Err( e ) => unreadable.push( ( copy, e ) ),
+      }
+    }
+    match counted.into_iter().max_by_key( | ( count, _ ) | *count )
+    {
+      Some( ( _, best ) ) =>
+      {
+        for ( copy, e ) in &unreadable
+        {
+          warn_skipped_session( &copy.1, e );
+        }
+        best
+      }
+      None => *copies.last().expect( "copies is non-empty at both call sites" ),
+    }
   };
-  SelectedConversation { project_dir, root_id }
+  SelectedConversation { project_dir : project_dir.clone(), root_id : session.id().to_string() }
 }
 
 /// Default when `session_ids::` is omitted: the most recent non-agent
 /// session of the project owning `path::` (or the current directory).
-/// No project or no session exits 2 directly — the `.usage.list`/`.usage.aggregate`
+/// No project or no session is an exit-2 error — the `.usage.list`/`.usage.aggregate`
 /// "not found = usage error" convention, deliberately a local copy of
-/// `.usage.aggregate`'s own `exit_no_project` shape.
-fn resolve_default_conversation( storage : &Storage, path_raw : Option< &str > ) -> SelectedConversation
+/// `.usage.aggregate`'s own `no_project_error` shape.
+fn resolve_default_conversation( storage : &Storage, path_raw : Option< &str > )
+  -> core::result::Result< SelectedConversation, ErrorData >
 {
   let project = match path_raw
   {
     Some( raw ) => match resolve_path_parameter( raw )
     {
       Ok( resolved ) => storage.load_project_for_path( &resolved ),
-      Err( e ) =>
-      {
-        eprintln!( "No project found for path: {raw} ({e})" );
-        std::process::exit( 2 );
-      }
+      Err( e ) => return Err( exit_2_error( format!( "No project found for path: {raw} ({e})" ) ) ),
     },
     None => storage.load_project_for_cwd(),
   };
   let Ok( project ) = project else
   {
-    match path_raw
+    let message = match path_raw
     {
-      Some( raw ) => eprintln!( "No project found for path: {raw}" ),
-      None => eprintln!( "No project found for current directory" ),
-    }
-    std::process::exit( 2 );
+      Some( raw ) => format!( "No project found for path: {raw}" ),
+      None => "No project found for current directory".to_string(),
+    };
+    return Err( exit_2_error( message ) );
   };
   let Some( root_id ) = most_recent_session_in_dir( project.storage_dir() ) else
   {
-    eprintln!( "No session found in project" );
-    std::process::exit( 2 );
+    return Err( exit_2_error( "No session found in project".to_string() ) );
   };
-  SelectedConversation
+  Ok( SelectedConversation
   {
     project_dir : project.storage_dir().to_path_buf(),
     root_id : root_id.as_str().to_string(),
-  }
+  } )
 }
 
 /// Scan one selected conversation: the root session's report, plus — when
@@ -268,17 +314,22 @@ fn collect_conversation( conversation : &SelectedConversation, include_agents : 
   -> core::result::Result< ConversationUsage, ErrorData >
 {
   let family = find_family( &conversation.project_dir, &conversation.root_id )
-    .map_err( | e | ErrorData::new( ErrorCode::InternalError,
-      format!( "Failed to resolve session family for {}: {e}", conversation.root_id ) ) )?;
+    .map_err( | e | storage_error
+    (
+      format!( "Failed to resolve session family for {}: {e}", conversation.root_id ),
+      &e,
+    ))?;
 
   let root_session = Session::load( &family.root_path )
-    .map_err( | e | ErrorData::new( ErrorCode::InternalError,
-      format!( "Failed to load session {}: {e}", conversation.root_id ) ) )?;
+    .map_err( | e | storage_error( format!( "Failed to load session {}: {e}", conversation.root_id ), &e ) )?;
   let mut reports = vec!
   [
     cost_report( &root_session )
-      .map_err( | e | ErrorData::new( ErrorCode::InternalError,
-        format!( "Failed to read session {}: {e}", conversation.root_id ) ) )?,
+      .map_err( | e | storage_error
+      (
+        format!( "Failed to read session {}: {e}", conversation.root_id ),
+        &e,
+      ))?,
   ];
 
   if include_agents
@@ -395,8 +446,10 @@ fn render_table( rows : &[ ConversationUsage ] ) -> String
     lines.push( line );
   }
 
+  // A model name is session text like any other (BUG-650)
   for model in &unpriced
   {
+    let model = terminal_safe( model );
     lines.push( format!( "note: no pricing for model '{model}' — its tokens are excluded from Cost" ) );
   }
   lines.push( format!( "Cost: estimated at API list prices ({PRICES_AS_OF}); tokens are exact." ) );
@@ -446,7 +499,7 @@ fn group_thousands( n : u64 ) -> String
 
 /// First 8 characters of a UUID-shaped session ID; other labels pass
 /// through unchanged. Deliberately a local copy of `.usage.aggregate`'s own
-/// `short_id` (see that file's `exit_no_project` precedent comment).
+/// `short_id` (see that file's `no_project_error` precedent comment).
 fn short_id( id : &str ) -> &str
 {
   const UUID_LEN : usize = 36;

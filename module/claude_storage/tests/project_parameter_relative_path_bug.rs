@@ -5,7 +5,7 @@
 //! `parse_project_parameter()` at line 641 does not handle relative paths like ".",
 //! "..", "~", or "foo/bar". These inputs fall through to the default UUID case,
 //! causing them to be treated as literal UUID strings instead of being resolved
-//! to filesystem paths. For example, `.show ``project::``.` creates a project lookup
+//! to filesystem paths. For example, `.show project::.` creates a project lookup
 //! for `Uuid(".")` instead of resolving "." to the current working directory.
 //!
 //! ## Why Not Caught
@@ -36,12 +36,14 @@
 //! Assuming only absolute paths need path treatment. Users commonly use "." for
 //! "current directory" and "~" for "home directory". Any string that represents
 //! a filesystem location should be treated as a path, not a UUID.
+// BUG-661 — the not-found message names `.` as given, so its cause shows the resolved cwd
+// BUG-669 — code spans in its doc comments showed stray backticks
 
 mod common;
 
 use tempfile::TempDir;
 
-/// Test `.project.show ``project::``.` resolves "." to current working directory (Finding #013)
+/// Test `.project.show project::.` resolves "." to current working directory (Finding #013)
 ///
 /// ## Purpose
 /// Validates that `parse_project_parameter` handles "." as current directory marker.
@@ -91,12 +93,13 @@ fn test_show_project_dot_resolves_to_cwd()
     Got stdout: {stdout}\nstderr: {stderr}"
   );
 
-  // Should contain the actual project path when resolved correctly.
-  // Either in success output (Path("...")) or in error message (Project not found: ...)
-  // The path should be canonicalized (containing manifest_dir, no "." in path)
-  let is_resolved = combined.contains( "Path(" ) ||
-    combined.contains( manifest_dir ) ||
-    combined.contains( "claude_storage" );
+  // Should name the cwd, resolved: as its path on success, or, with no such
+  // project stored (as here), as the storage directory the not-found cause
+  // names. The message itself names the project as given, `.` (BUG-661).
+  let encoded = claude_storage_core::encode_path( std::path::Path::new( manifest_dir ) )
+    .expect( "encode the manifest dir" );
+  let is_resolved = combined.contains( manifest_dir ) ||
+    combined.contains( &format!( "/projects/{encoded}" ) );
 
   assert!(
     is_resolved,
@@ -105,7 +108,7 @@ fn test_show_project_dot_resolves_to_cwd()
   );
 }
 
-/// Test `.project.show ``project::``..` resolves ".." to parent directory (Finding #013)
+/// Test `.project.show project::..` resolves ".." to parent directory (Finding #013)
 ///
 /// ## Purpose
 /// Validates that `parse_project_parameter` handles ".." as parent directory marker.
@@ -144,7 +147,7 @@ fn test_show_project_dotdot_resolves_to_parent()
   );
 }
 
-/// Test `.project.show ``project::``~` resolves "~" to home directory (Finding #013)
+/// Test `.project.show project::~` resolves "~" to home directory (Finding #013)
 ///
 /// ## Purpose
 /// Validates that `parse_project_parameter` handles "~" as home directory marker.
