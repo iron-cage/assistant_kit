@@ -3,6 +3,8 @@
 //! Collected here because every command routine depends on at least one of
 //! these functions, so a single import site per module (`use super::storage::*`)
 //! is cleaner than scattering them across individual command files.
+// BUG-653 — `project_holding_session` separates "which project?" from "run the command"
+// BUG-654 — an exact session id wins; a prefix resolves only when it is unique
 
 use unilang::{ ErrorData, ErrorCode };
 use claude_storage_core::Storage;

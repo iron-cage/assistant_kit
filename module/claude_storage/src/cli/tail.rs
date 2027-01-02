@@ -1,5 +1,8 @@
 //! `.session.tail` command — display the last N conversation turns of a session.
 // BUG-002 — real implementation replacing the hardcoded-output stub
+// BUG-649 — the fold hint names the `.session.tail` call that prints its turn whole
+// BUG-651 — compact rows are measured and elided in display columns
+// BUG-654 — `topic::` names exactly one session
 
 use core::fmt::Write as FmtWrite;
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };

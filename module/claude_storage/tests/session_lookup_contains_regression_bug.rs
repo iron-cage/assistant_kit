@@ -45,6 +45,7 @@
 //! actual diff — a mechanical, unrelated one-line logic change can ride along
 //! inside a large, legitimately-docs-focused commit and go unnoticed because
 //! nothing in the message or review flags it as a behavior change.
+// BUG-654 — reproducer, plus the unique-prefix and ambiguous-prefix test
 
 mod common;
 

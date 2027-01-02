@@ -1,4 +1,6 @@
 //! `.project.show` and `.session.show` — a project overview, or one session's entries.
+// BUG-652 — the header counts messages while `index::` counts records (unit undecided)
+// BUG-653 — without `project::`, errors after the lookup are reported as themselves
 
 use core::fmt::Write as FmtWrite;
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };

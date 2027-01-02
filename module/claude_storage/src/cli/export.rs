@@ -1,4 +1,5 @@
 //! `.session.export` command — export a session to a file.
+// BUG-653 — without `project::`, a failed export is reported as itself
 
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
 use super::storage::{ create_storage, load_project_for_param, find_session_mut };

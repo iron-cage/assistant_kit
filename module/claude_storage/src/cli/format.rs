@@ -1,4 +1,6 @@
 //! Shared text formatting utilities for CLI output.
+// BUG-650 — transcript text is neutralised before it reaches the terminal
+// BUG-651 — layout is measured in display columns, not characters
 
 use super::color;
 use chrono::{ DateTime, Local, Utc };

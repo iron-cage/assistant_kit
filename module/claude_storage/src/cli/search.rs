@@ -1,4 +1,5 @@
 //! `.session.search` command — full-text search across session content.
+// BUG-650 — match excerpts are neutralised before they are printed
 
 use core::fmt::Write as FmtWrite;
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };

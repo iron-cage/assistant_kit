@@ -85,6 +85,9 @@
 // BUG-488 — INT-9..INT-11 added for the -default_topic fallback fix
 // TSK-619 — INT-25..INT-33 added for `.session.tail` `fields::`/`index::` parity with `.project.show`/`.session.show`
 // BUG-645 — INT-34 added for the zero-entry-session content-qualification fix
+// BUG-649 — reproducer, plus INT-17 and INT-44..INT-46, for the fold hint that names its own call
+// BUG-650 — reproducer, plus INT-42, for control sequences carried by session content
+// BUG-651 — reproducer for wide characters in the 76-column layout
 
 mod common;
 

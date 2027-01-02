@@ -40,6 +40,7 @@
 //! - EC-8 (index): `index::` composed with `show_entries::1` narrows the raw list to one line
 //! - BUG-653 reproducer: without `project::`, an error after the lookup (`index::` out of range,
 //!   a failed export write) is reported as itself, not as "session not found"
+// BUG-653 — reproducer for errors raised after the cwd lookup
 
 mod common;
 

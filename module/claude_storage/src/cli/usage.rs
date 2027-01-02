@@ -1,6 +1,7 @@
 //! `.usage.list` command — per-session usage table (turns, tokens, duration, dir).
 //!
 //! See `docs/cli/command/13_usage_list.md` for the full contract this implements.
+// BUG-650 — the Command column is neutralised before it is printed
 
 use unilang::{ VerifiedCommand, ExecutionContext, OutputData, ErrorData, ErrorCode };
 use claude_storage_core::{ EntryType, Project, Session, SessionStats };

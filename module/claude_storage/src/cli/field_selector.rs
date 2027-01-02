@@ -7,6 +7,7 @@
 //! Rendering lives here (rather than in `show.rs`, the first consumer) so
 //! `tail.rs` can share it without reaching into a sibling command module's
 //! internals — both depend on this shared module, never on each other.
+// BUG-650 — projected values print control characters as visible escapes
 
 use core::fmt::Write as FmtWrite;
 use super::color;
