@@ -4,7 +4,7 @@
 //!
 //! - Command spec: `tests/docs/cli/command/12_session_tail.md`
 //! - Param spec: `tests/docs/cli/param/25_last.md`, `tests/docs/cli/param/42_full.md`,
-//!   `tests/docs/cli/param/43_compact.md`
+//!   `tests/docs/cli/param/43_compact.md`, `tests/docs/cli/param/45_show_results.md`
 //!
 //! ## Coverage
 //!
@@ -59,6 +59,27 @@
 //! - INT-31: `fields::` takes precedence over `compact::`
 //! - INT-32: `index::` against a zero-turn window reports `(0 turns)`
 //! - INT-33: `fields::all` exposes the full 18-name canonical vocabulary on `.session.tail`
+//! - INT-34: Plain `index::N` selects one turn, and the header names its global ordinal
+//! - INT-35: `fields::all index::N` renders the same field-block as `.session.show`'s
+//!
+//! **Tool results and fold hints.** INT-36..INT-46 cover `show_results::`, which prints
+//! each tool result beneath the call that produced it, and the fold hint, which names
+//! the `.session.tail` call that prints a folded turn whole.
+//!
+//! - INT-36: `show_results::1` prints each result behind a `│` gutter; unset and `0` print none
+//! - INT-37: A failed call's output prints beneath its `↳ error` label
+//! - INT-38: An empty result prints no body
+//! - INT-39: Result lines count toward the fold, and the hint keeps `show_results::1`
+//! - INT-40: `full::1 show_results::1` prints a 65-line result whole
+//! - INT-41: `compact::1` and `fields::` win over `show_results::1`
+//! - INT-42: A result body prints what a terminal would have shown, with no control characters
+//! - INT-43: Folded, a result line past 304 columns is cut short, and the hint says so
+//! - INT-44: A fold hint repeats `path::`, quoted when the path holds a space
+//! - INT-45: A fold hint names its session, so it never drifts to a newer one
+//! - INT-46: `session_id::` selects a session by ID or unique prefix; with `topic::` it is rejected
+//! - BUG-649 reproducer: following a fold hint prints the lines it hid in a multi-record turn
+//! - BUG-650 reproducer: control sequences in session content never reach stdout raw
+//! - BUG-651 reproducer: wide characters stay inside the 76-column render width
 // BUG-002 — real assertions replacing the "didn't hang" cheating tests
 // BUG-488 — INT-9..INT-11 added for the -default_topic fallback fix
 // TSK-619 — INT-25..INT-33 added for `.session.tail` `fields::`/`index::` parity with `.project.show`/`.session.show`
@@ -659,25 +680,28 @@ impl Fixture
   /// Build a project whose sole session is exactly `lines`.
   fn new( lines : &[ String ] ) -> Self
   {
+    Self::at( tempfile::TempDir::new().unwrap(), RENDER_SESSION, lines )
+  }
+
+  /// Build a project rooted at `cwd` whose sole session, `session_id`, is exactly `lines`.
+  fn at( cwd : tempfile::TempDir, session_id : &str, lines : &[ String ] ) -> Self
+  {
     let root = tempfile::TempDir::new().unwrap();
-    let cwd  = tempfile::TempDir::new().unwrap();
-    common::write_raw_session( root.path(), cwd.path(), RENDER_SESSION, lines );
+    common::write_raw_session( root.path(), cwd.path(), session_id, lines );
     Self { root, cwd }
+  }
+
+  /// Add a session to this fixture's project; returns its `.jsonl` path.
+  fn add_session( &self, session_id : &str, lines : &[ String ] ) -> std::path::PathBuf
+  {
+    let encoded = common::write_raw_session( self.root.path(), self.cwd.path(), session_id, lines );
+    self.root.path().join( "projects" ).join( encoded ).join( format!( "{session_id}.jsonl" ) )
   }
 
   /// Run `.session.tail` against this fixture with the given extra args.
   fn tail( &self, args : &[ &str ] ) -> std::process::Output
   {
-    let mut cmd = common::clg_cmd();
-    cmd
-      .env( "CLAUDE_STORAGE_ROOT", self.root.path() )
-      .current_dir( self.cwd.path() )
-      .arg( ".session.tail" );
-    for arg in args
-    {
-      cmd.arg( arg );
-    }
-    cmd.output().unwrap()
+    self.run( ".session.tail", args )
   }
 
   /// Run `.session.show` against this fixture with the given extra args — for
@@ -685,17 +709,118 @@ impl Fixture
   /// session `.session.tail()` reads.
   fn show( &self, args : &[ &str ] ) -> std::process::Output
   {
+    self.run( ".session.show", args )
+  }
+
+  /// Run any `clg` command against this fixture — what following a printed
+  /// fold hint amounts to, whichever command the hint names.
+  fn run( &self, command : &str, args : &[ &str ] ) -> std::process::Output
+  {
+    self.run_in( self.cwd.path(), command, args )
+  }
+
+  /// [`Fixture::run`] from another working directory.
+  fn run_in( &self, cwd : &std::path::Path, command : &str, args : &[ &str ] ) -> std::process::Output
+  {
     let mut cmd = common::clg_cmd();
     cmd
       .env( "CLAUDE_STORAGE_ROOT", self.root.path() )
-      .current_dir( self.cwd.path() )
-      .arg( ".session.show" );
+      .current_dir( cwd )
+      .arg( command );
     for arg in args
     {
       cmd.arg( arg );
     }
     cmd.output().unwrap()
   }
+
+  /// Run the `clg …` invocation a fold hint line names, as a reader pasting
+  /// it into a shell would: everything after `· clg `, split into words.
+  fn follow_hint( &self, hint : &str ) -> std::process::Output
+  {
+    self.follow_hint_in( self.cwd.path(), hint )
+  }
+
+  /// [`Fixture::follow_hint`] from another working directory.
+  fn follow_hint_in( &self, cwd : &std::path::Path, hint : &str ) -> std::process::Output
+  {
+    let invocation = hint.split( " · clg " ).nth( 1 ).unwrap_or_else( || panic!( "hint names no clg command: {hint}" ) );
+    let words = shell_words( invocation );
+    let ( command, args ) = words.split_first().unwrap_or_else( || panic!( "hint names no command: {hint}" ) );
+    let args : Vec< &str > = args.iter().map( String::as_str ).collect();
+    self.run_in( cwd, command, &args )
+  }
+}
+
+/// The `⋯` fold-hint line of `.session.tail` output, if any.
+fn fold_hint( text : &str ) -> Option< &str >
+{
+  text.lines().find( | line | line.starts_with( "⋯ " ) )
+}
+
+/// Split a pasted command line into argv words the way a POSIX shell does for
+/// what a hint can hold: whitespace separates words, and double quotes group
+/// a word that contains spaces, the quotes themselves being removed.
+fn shell_words( line : &str ) -> Vec< String >
+{
+  let mut words = Vec::new();
+  let mut current = String::new();
+  let mut in_word = false;
+  let mut quoted = false;
+
+  for ch in line.chars()
+  {
+    match ch
+    {
+      '"' =>
+      {
+        quoted = !quoted;
+        in_word = true;
+      }
+      c if c.is_whitespace() && !quoted =>
+      {
+        if in_word
+        {
+          words.push( core::mem::take( &mut current ) );
+          in_word = false;
+        }
+      }
+      c =>
+      {
+        current.push( c );
+        in_word = true;
+      }
+    }
+  }
+  if in_word
+  {
+    words.push( current );
+  }
+  words
+}
+
+/// `count` numbered lines `{prefix}01`, `{prefix}02`, … joined by a JSON-escaped newline.
+fn numbered_json_lines( prefix : &str, count : usize ) -> String
+{
+  ( 1..=count ).map( | n | format!( "{prefix}{n:02}" ) ).collect::< Vec< _ > >().join( "\\n" )
+}
+
+/// A one-call session: an assistant turn running `command`, answered by `result_json`
+/// (a JSON string literal, quotes included) with the given error flag.
+fn one_call_session( command : &str, result_json : &str, is_error : bool ) -> Vec< String >
+{
+  vec!
+  [
+    assistant_entry( 1, "msg_tool", &format!( r#"[{{"type":"tool_use","id":"toolu_01","name":"Bash","input":{{"command":"{command}"}}}}]"# ) ),
+    user_entry( 2, &format!( r#"[{{"type":"tool_result","tool_use_id":"toolu_01","content":{result_json},"is_error":{is_error}}}]"# ) ),
+  ]
+}
+
+/// Move `path`'s modification time `seconds` into the past, so recency can't tie.
+fn backdate( path : &std::path::Path, seconds : u64 )
+{
+  std::fs::File::options().write( true ).open( path ).unwrap()
+    .set_modified( std::time::SystemTime::now() - std::time::Duration::from_secs( seconds ) ).unwrap();
 }
 
 /// Run `.session.tail` once with the given extra args against a session built from `lines`.
@@ -934,8 +1059,8 @@ fn t01_no_color_env_var_produces_zero_ansi_bytes()
 ///
 /// ## Coverage
 /// Exit 0 both ways; default output shows the first 8 body lines plus a
-/// `⋯ 12 more lines` hint naming a `.session.show` invocation; `full::1` shows all 20
-/// lines and no hint.
+/// `⋯ 12 more lines` hint naming the `.session.tail` call that prints this turn
+/// unfolded; `full::1` shows all 20 lines and no hint.
 ///
 /// ## Related Requirements
 /// `tests/docs/cli/command/12_session_tail.md` — INT-17
@@ -953,7 +1078,10 @@ fn int_17_long_turn_folds_by_default_and_unfolds_with_full()
   assert!( folded_text.contains( "BODYLINE08" ), "INT-17: eighth line must survive folding:\n{folded_text}" );
   assert!( !folded_text.contains( "BODYLINE09" ), "INT-17: ninth line must be folded away:\n{folded_text}" );
   assert!( folded_text.contains( "⋯ 12 more lines" ), "INT-17: fold hint missing:\n{folded_text}" );
-  assert!( folded_text.contains( ".session.show session_id::aaaaaaaa index::1" ), "INT-17: fold hint must name a working .session.show call:\n{folded_text}" );
+  assert!(
+    folded_text.contains( "⋯ 12 more lines · clg .session.tail session_id::aaaaaaaa last::0 index::1 full::1" ),
+    "INT-17: fold hint must name the call that unfolds this turn:\n{folded_text}"
+  );
 
   let unfolded = tail_over( &lines, &[ "full::1" ] );
   let unfolded_text = common::stdout( &unfolded );
@@ -1667,4 +1795,566 @@ fn extract_field_block( text : &str ) -> &str
 {
   let start = text.find( "1. " ).unwrap_or_else( || panic!( "INT-35: no field block found in:\n{text}" ) );
   text[ start.. ].split( "\n\n" ).next().unwrap_or( &text[ start.. ] ).trim_end()
+}
+
+// ── `show_results::` ────────────────────────────────────────────────────────
+
+/// INT-36: `show_results::1` prints each result's body beneath its `⚙` line.
+///
+/// ## Purpose
+/// Validates the parameter's one effect: the body of every tool result, behind
+/// a `│` gutter glyph, directly under the call that produced it. The headline
+/// and its `↳ N lines` label stay exactly as they are without the parameter.
+///
+/// ## Coverage
+/// Exit 0; `last::1` still reaches the result, which sits in a later record
+/// than the call; a tab survives; a blank result line prints a bare `│` with no
+/// trailing space; unset and `show_results::0` both print no body.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_session_tail.md` — INT-36
+/// `tests/docs/cli/param/45_show_results.md` — EC-1, EC-2
+#[ test ]
+fn int_36_show_results_prints_each_result_beneath_its_call()
+{
+  let lines = one_call_session( "git status --short", r#""RESULTLINEA\n\tRESULTLINEB\n\nRESULTLINED""#, false );
+  let fixture = Fixture::new( &lines );
+
+  let shown = fixture.tail( &[ "last::1", "show_results::1" ] );
+  let shown_text = common::stdout( &shown );
+  common::assert_exit( &shown, 0 );
+  assert!( shown_text.contains( "⚙ Bash · git status --short" ), "INT-36: headline must be unchanged:\n{shown_text}" );
+  assert!(
+    shown_text.contains( "↳ 4 lines\n│ RESULTLINEA\n│ \tRESULTLINEB\n│\n│ RESULTLINED" ),
+    "INT-36: result body must follow its call behind a `│` gutter:\n{shown_text}"
+  );
+
+  for args in [ &[ "last::1" ][ .. ], &[ "last::1", "show_results::0" ] ]
+  {
+    let text = common::stdout( &fixture.tail( args ) );
+    assert!( !text.contains( "RESULTLINEA" ), "INT-36: {args:?} must not print result bodies:\n{text}" );
+  }
+}
+
+/// INT-37: A failed call's output prints beneath its `↳ error` label.
+///
+/// ## Purpose
+/// An error result is exactly what a reader most wants to see; it gets the
+/// same gutter as a success, and the label keeps saying `error`.
+///
+/// ## Coverage
+/// Exit 0; both lines of the error output follow the `↳ error` line.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/param/45_show_results.md` — EC-3
+#[ test ]
+fn int_37_show_results_prints_error_output()
+{
+  let lines = one_call_session( "cat missing", r#""cat: missing: No such file\nsecond error line""#, true );
+
+  let out = tail_over( &lines, &[ "show_results::1" ] );
+  let text = common::stdout( &out );
+  common::assert_exit( &out, 0 );
+  assert!(
+    text.contains( "↳ error\n│ cat: missing: No such file\n│ second error line" ),
+    "INT-37: error output must follow its `↳ error` line:\n{text}"
+  );
+}
+
+/// INT-38: An empty result prints no body, and calls stay legible around it.
+///
+/// ## Purpose
+/// `↳ empty` already says everything; a bare gutter under it would be noise.
+/// A call that does have output gets a blank line before it, like any other
+/// multi-line piece of a turn.
+///
+/// ## Coverage
+/// Exit 0; no `│` line follows `↳ empty`; the second call's one-line output
+/// follows its `↳ 1 line` label.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/param/45_show_results.md` — EC-4
+#[ test ]
+fn int_38_show_results_skips_empty_results()
+{
+  let lines = vec!
+  [
+    assistant_entry( 1, "msg_two_calls", r#"[{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"true"}},{"type":"tool_use","id":"toolu_02","name":"Bash","input":{"command":"echo ONLY"}}]"# ),
+    user_entry( 2, r#"[{"type":"tool_result","tool_use_id":"toolu_01","content":"","is_error":false},{"type":"tool_result","tool_use_id":"toolu_02","content":"ONLY","is_error":false}]"# ),
+  ];
+
+  let out = tail_over( &lines, &[ "show_results::1" ] );
+  let text = common::stdout( &out );
+  common::assert_exit( &out, 0 );
+  assert!( text.contains( "↳ empty\n\n⚙ Bash · echo ONLY" ), "INT-38: an empty result must print no body:\n{text}" );
+  assert!( text.contains( "↳ 1 line\n│ ONLY" ), "INT-38: the second call's output missing:\n{text}" );
+}
+
+/// INT-39: Result lines count toward the 8-line fold, and the hint keeps them.
+///
+/// ## Purpose
+/// One long result must not flood the window any more than one long answer
+/// may, so result lines share the turn's 8-line budget. The hint then has to
+/// repeat `show_results::1`, or following it would reprint the turn without
+/// the very lines it promised.
+///
+/// ## Coverage
+/// Exit 0; a 20-line result shows its headline and first 7 lines; the hint
+/// counts 13 hidden lines and carries `show_results::1`; following it prints
+/// the 20th line.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/param/45_show_results.md` — EC-5
+#[ test ]
+fn int_39_show_results_folds_and_hint_keeps_results()
+{
+  let result = format!( r#""{}""#, numbered_json_lines( "RESULT", 20 ) );
+  let fixture = Fixture::new( &one_call_session( "seq 20", &result, false ) );
+
+  let out = fixture.tail( &[ "show_results::1" ] );
+  let text = common::stdout( &out );
+  common::assert_exit( &out, 0 );
+  assert!( text.contains( "│ RESULT07" ), "INT-39: the first 7 result lines fit the fold:\n{text}" );
+  assert!( !text.contains( "RESULT08" ), "INT-39: the 8th result line is past the fold:\n{text}" );
+
+  let hint = fold_hint( &text ).unwrap_or_else( || panic!( "INT-39: no fold hint:\n{text}" ) );
+  assert!( hint.starts_with( "⋯ 13 more lines · clg .session.tail " ), "INT-39: hint must count the hidden result lines: {hint}" );
+  assert!( hint.contains( "show_results::1" ), "INT-39: hint must keep show_results::1: {hint}" );
+
+  let followed = common::stdout( &fixture.follow_hint( hint ) );
+  assert!( followed.contains( "│ RESULT20" ), "INT-39: following the hint must print the last result line:\n{followed}" );
+}
+
+/// INT-40: `full::1 show_results::1` prints a whole long result, unfolded.
+///
+/// ## Purpose
+/// The request that motivated the parameter: a call annotated `↳ 65 lines`,
+/// and a reader who wants those 65 lines.
+///
+/// ## Coverage
+/// Exit 0; every one of 65 result lines is printed; no fold hint.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/param/45_show_results.md` — EC-6
+#[ test ]
+fn int_40_full_and_show_results_print_every_result_line()
+{
+  let result = format!( r#""{}""#, numbered_json_lines( "RESULT", 65 ) );
+
+  let out = tail_over( &one_call_session( "seq 65", &result, false ), &[ "last::0", "full::1", "show_results::1" ] );
+  let text = common::stdout( &out );
+  common::assert_exit( &out, 0 );
+  assert!( text.contains( "↳ 65 lines\n│ RESULT01\n" ), "INT-40: result must start under its call:\n{text}" );
+  assert!( text.contains( "│ RESULT65" ), "INT-40: the 65th line must print:\n{text}" );
+  assert!( !text.contains( '⋯' ), "INT-40: full::1 must not fold:\n{text}" );
+}
+
+/// INT-41: `compact::1` and `fields::` both win over `show_results::1`.
+///
+/// ## Purpose
+/// Compact mode is one row per turn and `fields::` is an exact attribute
+/// view; neither has room for result bodies, so `show_results::1` changes
+/// nothing in either — the same precedence `full::1` already follows.
+///
+/// ## Coverage
+/// Exit 0; each mode's output is byte-identical with and without `show_results::1`.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/param/45_show_results.md` — EC-7
+#[ test ]
+fn int_41_compact_and_fields_win_over_show_results()
+{
+  let fixture = Fixture::new( &one_call_session( "ls", r#""RESULTLINEA\nRESULTLINEB""#, false ) );
+
+  for mode in [ "compact::1", "fields::content" ]
+  {
+    let without = fixture.tail( &[ mode ] );
+    let with = fixture.tail( &[ mode, "show_results::1" ] );
+    common::assert_exit( &with, 0 );
+    assert_eq!(
+      common::stdout( &with ), common::stdout( &without ),
+      "INT-41: `{mode}` must render identically with show_results::1"
+    );
+  }
+}
+
+/// INT-42: A result body prints what a terminal would have shown.
+///
+/// ## Purpose
+/// Tool output is captured raw: progress lines redrawn with `\r`, colour
+/// escapes, bells. Printed verbatim they would redraw the reader's terminal;
+/// the body keeps only what the terminal settled on.
+///
+/// ## Coverage
+/// Exit 0; a progress line `50%\r\e[K100%` prints as `100%`; the bell is
+/// gone; the line count still matches the `↳ 2 lines` label.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/param/45_show_results.md` — EC-8
+#[ test ]
+fn int_42_show_results_settles_progress_and_escapes()
+{
+  let lines = one_call_session( "cargo build", r#""50%\r\u001b[K100%\u0007\n\u001b[32mDONE\u001b[0m""#, false );
+
+  let out = tail_over( &lines, &[ "show_results::1" ] );
+  let text = common::stdout( &out );
+  common::assert_exit( &out, 0 );
+  assert!( text.contains( "↳ 2 lines\n│ 100%\n│ DONE" ), "INT-42: body must show the settled lines:\n{text:?}" );
+  assert!( !text.contains( [ '\u{1b}', '\r', '\u{7}' ] ), "INT-42: no control character may reach stdout:\n{text:?}" );
+}
+
+/// INT-43: Under the fold, a result line wider than four rows is cut short.
+///
+/// ## Purpose
+/// Machine output often arrives as one enormous line — minified JSON, base64,
+/// a log record — that would flood the screen on its own. Folded, such a line
+/// is cut at 304 columns (four rows of the 76-column layout) and the hint says
+/// so; `full::1` prints it whole.
+///
+/// ## Coverage
+/// Exit 0; the 1000-character line prints as 304 columns ending in `…`; the
+/// hint reads `⋯ 1 line cut short`; `full::1` prints the line's end marker.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/param/45_show_results.md` — EC-9
+#[ test ]
+fn int_43_folded_long_result_line_is_cut_short()
+{
+  let long_line = format!( "LONG{}END", "x".repeat( 993 ) );
+  let fixture = Fixture::new( &one_call_session( "cat blob.json", &format!( r#""{long_line}""# ), false ) );
+
+  let folded = common::stdout( &fixture.tail( &[ "show_results::1" ] ) );
+  let cut = folded.lines().find( | l | l.starts_with( "│ LONG" ) ).unwrap_or_else( || panic!( "INT-43: no result line:\n{folded}" ) );
+  assert!( cut.ends_with( '…' ), "INT-43: the cut line must end in `…`: {cut}" );
+  assert_eq!( cut.chars().count(), 2 + 304, "INT-43: the cut line must hold 304 columns after its gutter" );
+  let hint = fold_hint( &folded ).unwrap_or_else( || panic!( "INT-43: a cut line must raise the hint:\n{folded}" ) );
+  assert!( hint.starts_with( "⋯ 1 line cut short · clg .session.tail " ), "INT-43: hint must name the cut: {hint}" );
+
+  let full = common::stdout( &fixture.tail( &[ "show_results::1", "full::1" ] ) );
+  assert!( full.contains( &format!( "│ {long_line}" ) ), "INT-43: full::1 must print the whole line" );
+  assert!( !full.contains( '⋯' ), "INT-43: full::1 must not raise a hint" );
+}
+
+/// INT-44: A fold hint repeats `path::`, quoted when the path holds a space.
+///
+/// ## Purpose
+/// The hint re-resolves the session the way the original call did. A call
+/// that named its project with `path::` — here from an unrelated working
+/// directory, through a path containing a space — must get a hint that lands
+/// on the same session when pasted into a shell from that same directory.
+///
+/// ## Coverage
+/// Exit 0; the hint carries `path::"…"`; following it from the unrelated
+/// directory prints the folded turn's last line.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_session_tail.md` — INT-44
+#[ test ]
+fn int_44_hint_repeats_a_quoted_path()
+{
+  let body = numbered_json_lines( "BODYLINE", 20 );
+  let cwd = tempfile::Builder::new().prefix( "tail dir " ).tempdir().unwrap();
+  let fixture = Fixture::at( cwd, RENDER_SESSION, &[ assistant_entry( 1, "msg_long", &format!( r#"[{{"type":"text","text":"{body}"}}]"# ) ) ] );
+  let elsewhere = tempfile::TempDir::new().unwrap();
+  let path_arg = format!( "path::{}", fixture.cwd.path().display() );
+
+  let out = fixture.run_in( elsewhere.path(), ".session.tail", &[ &path_arg ] );
+  let text = common::stdout( &out );
+  common::assert_exit( &out, 0 );
+  let hint = fold_hint( &text ).unwrap_or_else( || panic!( "INT-44: no fold hint:\n{text}" ) );
+  assert!( hint.contains( &format!( "path::\"{}\"", fixture.cwd.path().display() ) ), "INT-44: hint must repeat the quoted path: {hint}" );
+
+  let followed = fixture.follow_hint_in( elsewhere.path(), hint );
+  let followed_text = common::stdout( &followed );
+  common::assert_exit( &followed, 0 );
+  assert!( followed_text.contains( "BODYLINE20" ), "INT-44: the hint must land on the same session:\n{followed_text}" );
+}
+
+/// INT-45: A fold hint names its session, so it never drifts to a newer one.
+///
+/// ## Purpose
+/// Without `topic::` or `session_id::`, `.session.tail` shows the most recently
+/// modified session. A hint that named no session would land on whichever is
+/// newest when it is followed — in a project with parallel sessions, often a
+/// different one. The hint names its session with `session_id::` instead.
+///
+/// ## Coverage
+/// Exit 0; a hint printed by a recency call and followed after a newer session
+/// appeared prints the original session's folded line; a hint printed by a
+/// `topic::` call lands on that topic's session, not on the newer one.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_session_tail.md` — INT-45
+#[ test ]
+fn int_45_hint_names_its_session()
+{
+  let first_body = numbered_json_lines( "FIRSTLINE", 20 );
+  let fixture = Fixture::new( &[ assistant_entry( 1, "msg_first", &format!( r#"[{{"type":"text","text":"{first_body}"}}]"# ) ) ] );
+  let recency_text = common::stdout( &fixture.tail( &[] ) );
+  let recency_hint = fold_hint( &recency_text ).unwrap_or_else( || panic!( "INT-45: no fold hint:\n{recency_text}" ) ).to_string();
+
+  let newer = fixture.add_session( "bbbbbbbb-cccc-dddd-eeee-ffffffffffff", &[ assistant_entry( 1, "msg_newer", r#"[{"type":"text","text":"NEWERSESSION"}]"# ) ] );
+  backdate( &newer.with_file_name( format!( "{RENDER_SESSION}.jsonl" ) ), 3600 );
+  let followed = common::stdout( &fixture.follow_hint( &recency_hint ) );
+  assert!( followed.contains( "FIRSTLINE20" ), "INT-45: the hint `{recency_hint}` must land on its own session:\n{followed}" );
+  assert!( !followed.contains( "NEWERSESSION" ), "INT-45: the hint must not drift to the newer session:\n{followed}" );
+
+  let topic_body = numbered_json_lines( "TOPICLINE", 20 );
+  let topic_file = fixture.add_session( "-work", &[ assistant_entry( 1, "msg_topic", &format!( r#"[{{"type":"text","text":"{topic_body}"}}]"# ) ) ] );
+  backdate( &topic_file, 7200 );
+  let topic_text = common::stdout( &fixture.tail( &[ "topic::work" ] ) );
+  let topic_hint = fold_hint( &topic_text ).unwrap_or_else( || panic!( "INT-45: no fold hint under topic::\n{topic_text}" ) );
+  let followed = common::stdout( &fixture.follow_hint( topic_hint ) );
+  assert!( followed.contains( "TOPICLINE20" ), "INT-45: the hint `{topic_hint}` must land on the -work session:\n{followed}" );
+}
+
+/// INT-46: `session_id::` selects a session by ID or unique prefix.
+///
+/// ## Purpose
+/// The parameter a fold hint pins its session with, usable directly: the same
+/// ID-or-prefix lookup `.session.show` uses, in place of the recency fallback.
+/// It and `topic::` both name a session, so giving both is rejected.
+///
+/// ## Coverage
+/// Exit 0 and the older session's text for its 8-character prefix, though a
+/// newer session exists; exit 1 with `Session not found: …` for an unknown ID;
+/// exit 1 naming both parameters when `topic::` is given too.
+///
+/// ## Related Requirements
+/// `tests/docs/cli/command/12_session_tail.md` — INT-46
+#[ test ]
+fn int_46_session_id_selects_the_session()
+{
+  let fixture = Fixture::new( &[ assistant_entry( 1, "msg_old", r#"[{"type":"text","text":"OLDERSESSION"}]"# ) ] );
+  let newer = fixture.add_session( "bbbbbbbb-cccc-dddd-eeee-ffffffffffff", &[ assistant_entry( 1, "msg_new", r#"[{"type":"text","text":"NEWERSESSION"}]"# ) ] );
+  backdate( &newer.with_file_name( format!( "{RENDER_SESSION}.jsonl" ) ), 3600 );
+  let newest = common::stdout( &fixture.tail( &[] ) );
+  assert!( newest.contains( "NEWERSESSION" ), "INT-46 premise: recency picks the newer session:\n{newest}" );
+
+  let pinned = fixture.tail( &[ "session_id::aaaaaaaa" ] );
+  let pinned_text = common::stdout( &pinned );
+  common::assert_exit( &pinned, 0 );
+  assert!(
+    pinned_text.contains( "OLDERSESSION" ) && !pinned_text.contains( "NEWERSESSION" ),
+    "INT-46: session_id:: must select its session:\n{pinned_text}"
+  );
+
+  let unknown = fixture.tail( &[ "session_id::ffffffff" ] );
+  common::assert_exit( &unknown, 1 );
+  assert!( common::stderr( &unknown ).contains( "Session not found: ffffffff" ), "INT-46: unknown ID:\n{}", common::stderr( &unknown ) );
+
+  let both = fixture.tail( &[ "session_id::aaaaaaaa", "topic::work" ] );
+  common::assert_exit( &both, 1 );
+  assert!(
+    common::stderr( &both ).contains( "session_id:: and topic:: both name a session" ),
+    "INT-46: giving both must be rejected:\n{}", common::stderr( &both )
+  );
+}
+
+// ── Bug reproducers ─────────────────────────────────────────────────────────
+
+/// BUG-649 reproducer: following a fold hint shows the lines it hid, even when
+/// the folded turn spans several records.
+///
+/// # Root Cause
+///
+/// The hint named `.session.show session_id::… index::<turn.last_position()>`.
+/// `.session.show`'s `index::` narrows to exactly one raw record, but one API
+/// response is written as several records sharing a `message.id` — here a
+/// thinking record, a 20-line text record and a tool-call record. The hint
+/// pointed at the tool-call record, so following it printed one `⚙` line
+/// instead of the 17 folded lines, which all live in earlier records.
+///
+/// # Why Not Caught
+///
+/// INT-17 folds a single-record turn, where the last record is the only
+/// record, and it checked only that the hint's text looked like a working
+/// `.session.show` call. No test ever ran the hinted command, and none folded
+/// a turn spanning several records — the shape most real long turns have.
+///
+/// # Fix Applied
+///
+/// The hint now names `.session.tail` itself — `session_id::<its session>
+/// last::0 index::<turn ordinal> full::1`, plus the `path::` and
+/// `show_results::` the original call carried — which reprints exactly the
+/// folded turn, unfolded, with the same grouping and the same result display.
+///
+/// # Prevention
+///
+/// A test of any "run this to see more" hint runs the hint and checks that
+/// the promised content appears; a string match on the hint proves nothing.
+///
+/// # Pitfall
+///
+/// A turn is not an entry: `.session.tail` counts turns built from several
+/// records, while `.session.show`'s `index::` addresses one record — an index
+/// copied across the two lands on a fragment of the turn.
+// test_kind: bug_reproducer(BUG-649)
+#[ test ]
+fn bug_649_fold_hint_reaches_lines_hidden_in_a_multi_record_turn()
+{
+  let body = ( 1..=20 ).map( | n | format!( "BODYLINE{n:02}" ) ).collect::< Vec< _ > >().join( "\\n" );
+  let lines = vec!
+  [
+    assistant_entry( 1, "msg_multi", r#"[{"type":"thinking","thinking":"PLANNING","signature":"sig"}]"# ),
+    assistant_entry( 2, "msg_multi", &format!( r#"[{{"type":"text","text":"{body}"}}]"# ) ),
+    assistant_entry( 3, "msg_multi", r#"[{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"ls"}}]"# ),
+    user_entry( 4, r#"[{"type":"tool_result","tool_use_id":"toolu_01","content":"ok","is_error":false}]"# ),
+  ];
+  let fixture = Fixture::new( &lines );
+
+  let folded = fixture.tail( &[] );
+  let folded_text = common::stdout( &folded );
+  common::assert_exit( &folded, 0 );
+  assert!( !folded_text.contains( "BODYLINE20" ), "BUG-649 premise: the turn must fold BODYLINE20 away:\n{folded_text}" );
+  let hint = fold_hint( &folded_text ).unwrap_or_else( || panic!( "BUG-649 premise: no fold hint:\n{folded_text}" ) );
+
+  let followed = fixture.follow_hint( hint );
+  let followed_text = common::stdout( &followed );
+  common::assert_exit( &followed, 0 );
+  assert!(
+    followed_text.contains( "BODYLINE20" ),
+    "BUG-649: following the hint `{hint}` must print the lines it hid:\n{followed_text}"
+  );
+}
+
+/// BUG-650 reproducer: control sequences carried by session content never
+/// reach stdout raw — not from the chat-log, the field projection,
+/// `.session.show`, `.session.search`'s excerpts or `.usage.list`'s commands.
+///
+/// # Root Cause
+///
+/// Every command that prints transcript text copied it to stdout verbatim:
+/// the shared content renderer (`render_blocks_impl`), the `fields::`
+/// projection (`push_content_field`), `.session.search`'s excerpt and
+/// `.usage.list`'s Command column (which replaced `\r`/`\n` but nothing
+/// else). Transcript text is untrusted — a tool result, a web page or a
+/// pasted prompt can carry escape sequences, bare `\r` and `BEL` — and
+/// printed raw they recolour, retitle, clear or overwrite the terminal.
+/// `NO_COLOR` and the non-TTY check govern only this crate's own decoration.
+///
+/// # Why Not Caught
+///
+/// Every fixture used printable ASCII, and T01 checked `NO_COLOR` against a
+/// session with no escape bytes of its own, so "zero ANSI bytes" held
+/// vacuously. Real sessions are different: in one real session, 45 of its
+/// 3,866 tool results carried escape sequences.
+///
+/// # Fix Applied
+///
+/// `format::terminal_safe` neutralises content before rendering: escape
+/// sequences are dropped whole, a line redrawn with bare `\r` keeps what the
+/// terminal would have left, and other control characters are dropped. The
+/// chat views, search excerpts and usage commands print through it. The
+/// `fields::` view, which promises exact values, prints each control
+/// character as a visible `\u001b`-style escape instead.
+///
+/// # Prevention
+///
+/// Treat every transcript string as untrusted at the point it is printed:
+/// the render path neutralises it, and tests feed escape sequences through
+/// every output mode.
+///
+/// # Pitfall
+///
+/// `NO_COLOR` controls what this program adds, not what the data carries —
+/// a colour-free renderer still emits whatever escapes its input holds.
+// test_kind: bug_reproducer(BUG-650)
+#[ test ]
+fn bug_650_content_control_sequences_never_reach_stdout_raw()
+{
+  let lines = vec!
+  [
+    user_entry( 1, r#""PROMPT\u001b]0;retitled\u0007TEXT""# ),
+    assistant_entry( 2, "msg_esc", r#"[{"type":"text","text":"RED\u001b[31mTEXT\u001b[0m"},{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"echo \u001b[2Jcleared"}}]"# ),
+    user_entry( 3, r#"[{"type":"tool_result","tool_use_id":"toolu_01","content":"50%\r\u001b[K100%\u0007","is_error":true}]"# ),
+  ];
+  let fixture = Fixture::new( &lines );
+  let show_id = format!( "session_id::{RENDER_SESSION}" );
+
+  let runs =
+  [
+    ( ".session.tail last::0", fixture.tail( &[ "last::0" ] ) ),
+    ( ".session.tail last::0 fields::content", fixture.tail( &[ "last::0", "fields::content" ] ) ),
+    ( ".session.show", fixture.show( &[ &show_id ] ) ),
+    ( ".session.search query::PROMPT", fixture.run( ".session.search", &[ "query::PROMPT" ] ) ),
+    ( ".usage.list", fixture.run( ".usage.list", &[] ) ),
+  ];
+
+  for ( label, out ) in &runs
+  {
+    common::assert_exit( out, 0 );
+    let text = common::stdout( out );
+    assert!( text.contains( "PROMPT" ), "BUG-650 premise: `{label}` must print the prompt:\n{text:?}" );
+    assert!(
+      !text.contains( [ '\u{1b}', '\r', '\u{7}' ] ),
+      "BUG-650: `{label}` printed raw control characters:\n{text:?}"
+    );
+  }
+
+  let fields_text = common::stdout( &runs[ 1 ].1 );
+  assert!(
+    fields_text.contains( r"PROMPT\u001b]0;retitled\u0007TEXT" ),
+    "BUG-650: `fields::` must spell control characters out, not drop them:\n{fields_text}"
+  );
+}
+
+/// BUG-651 reproducer: wide characters never push `.session.tail`'s
+/// right-aligned chrome past its 76-column render width.
+///
+/// # Root Cause
+///
+/// Every width computation in the tail layout — the gap before the `↳`
+/// label, the summary budget, compact mode's elision room — counted `char`s.
+/// A CJK character or most emoji occupies two terminal columns, so each one
+/// pushed the `↳` label a column past the edge and let compact rows overrun
+/// it by as many columns as they held wide characters.
+///
+/// # Why Not Caught
+///
+/// The fixtures were ASCII, where chars and columns coincide. The docs
+/// promise a fixed 76-column layout, but nothing measured display columns.
+///
+/// # Fix Applied
+///
+/// `format::display_width` measures terminal columns (2 for East Asian wide
+/// and fullwidth characters, 0 for combining marks and joiners), and the
+/// gap, the budgets and both elision helpers now measure with it.
+///
+/// # Prevention
+///
+/// Width-aware layout code measures with a display-width function, never
+/// with `chars().count()`, and its tests include wide characters.
+///
+/// # Pitfall
+///
+/// `chars().count()` is neither bytes nor columns: it is right for ASCII and
+/// Cyrillic, one column short per CJK character, and off for emoji.
+// test_kind: bug_reproducer(BUG-651)
+#[ test ]
+fn bug_651_wide_characters_stay_inside_the_render_width()
+{
+  // Wide characters this fixture uses: each occupies two terminal columns
+  const WIDE : [ char; 4 ] = [ '✅', '完', '了', '表' ];
+  let columns = | line : &str | line.chars().count() + line.chars().filter( | c | WIDE.contains( c ) ).count();
+
+  let long_wide_text = "表".repeat( 60 );
+  let lines = vec!
+  [
+    assistant_entry( 1, "msg_tool", r#"[{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"grep -n '✅ 完了' notes.md"}}]"# ),
+    user_entry( 2, r#"[{"type":"tool_result","tool_use_id":"toolu_01","content":"a\nb","is_error":false}]"# ),
+    assistant_entry( 3, "msg_text", &format!( r#"[{{"type":"text","text":"{long_wide_text}"}}]"# ) ),
+  ];
+  let fixture = Fixture::new( &lines );
+
+  let default_text = common::stdout( &fixture.tail( &[] ) );
+  let tool_line = default_text.lines().find( | l | l.starts_with( "⚙ " ) )
+    .unwrap_or_else( || panic!( "BUG-651 premise: no tool line:\n{default_text}" ) );
+  assert!( tool_line.ends_with( "↳ 2 lines" ), "BUG-651 premise: label missing: {tool_line}" );
+  assert_eq!( columns( tool_line ), 76, "BUG-651: the `↳` label must end at column 76: {tool_line}" );
+
+  let compact_text = common::stdout( &fixture.tail( &[ "compact::1" ] ) );
+  let wide_row = compact_text.lines().find( | l | l.contains( '表' ) )
+    .unwrap_or_else( || panic!( "BUG-651 premise: no compact row for the wide turn:\n{compact_text}" ) );
+  assert!( columns( wide_row ) <= 76, "BUG-651: a compact row must fit 76 columns, got {}: {wide_row}", columns( wide_row ) );
 }

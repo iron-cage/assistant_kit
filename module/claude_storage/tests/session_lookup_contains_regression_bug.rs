@@ -1,5 +1,8 @@
-//! Bug reproducer: session lookup matches a non-prefix substring anywhere in
-//! the ID instead of only as a Git-style prefix (BUG-490)
+//! Bug reproducers for session-ID lookup: a non-prefix substring anywhere in
+//! the ID must not match (BUG-490), and an exact ID must win over the longer
+//! IDs it prefixes (BUG-654, documented on its own test below).
+//!
+//! The module-level sections below document BUG-490.
 //!
 //! ## Root Cause
 //!
@@ -210,5 +213,146 @@ fn test_count_entries_mid_string_substring_must_not_match()
   assert!(
     stdout.contains( "Session not found" ) || stderr.contains( "Session not found" ),
     "Expected 'Session not found' for a non-prefix substring. stdout: {stdout}, stderr: {stderr}"
+  );
+}
+
+/// One assistant record whose only text is `TEXT OF [<session_id>]`, so the
+/// session a command resolved to can be read back from its output.
+fn marked_session_line( session_id : &str ) -> String
+{
+  format!
+  (
+    concat!
+    (
+      r#"{{"type":"assistant","uuid":"a-{id}","parentUuid":null,"timestamp":"2025-01-01T00:01:00Z","#,
+      r#""cwd":"/tmp","sessionId":"{id}","version":"2.0.0","userType":"external","isSidechain":false,"#,
+      r#""requestId":"r-{id}","message":{{"role":"assistant","model":"m","id":"msg-{id}","#,
+      r#""content":[{{"type":"text","text":"TEXT OF [{id}]"}}],"stop_reason":"end_turn","stop_sequence":null,"#,
+      r#""usage":{{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}}}}"#,
+    ),
+    id = session_id,
+  )
+}
+
+/// Five sessions for one project: `-work`, written first, then four IDs it prefixes.
+///
+/// Returns `( storage root, project directory )`; run `clg` from the project directory.
+fn prefix_family() -> ( TempDir, TempDir )
+{
+  let root = TempDir::new().unwrap();
+  let cwd = TempDir::new().unwrap();
+  for id in [ "-work", "-work2", "-workshop", "-work_notes", "-workday" ]
+  {
+    common::write_raw_session( root.path(), cwd.path(), id, &[ marked_session_line( id ) ] );
+  }
+  ( root, cwd )
+}
+
+/// Run `clg <args>` from `cwd` against the storage at `root`.
+fn clg_from( root : &TempDir, cwd : &TempDir, args : &[ &str ] ) -> std::process::Output
+{
+  common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
+    .current_dir( cwd.path() )
+    .args( args )
+    .output()
+    .expect( "clg must run" )
+}
+
+/// BUG-654 reproducer: an exact session ID or topic resolves to that session,
+/// never to a longer ID it happens to prefix.
+///
+/// ## Root Cause
+///
+/// `find_session_mut` returned the first session whose ID equals *or starts
+/// with* the query, in the order `Project::all_sessions()` lists them — raw
+/// `read_dir` order, which no code sorts. Asked for `-work`, it returned
+/// whichever of `-work`, `-workday`, `-workshop`, … the directory listed
+/// first; `.session.tail topic::work` went through the same lookup.
+///
+/// ## Why Not Caught
+///
+/// Every lookup test had one session per prefix, so "first match" and "the
+/// match" coincided. Directory order is not something a fixture controls, and
+/// on the filesystem a test happens to run on, `-work` may well come first.
+///
+/// ## Fix Applied
+///
+/// `find_session_mut` now takes an exact ID over any prefix match, resolves a
+/// prefix only when exactly one session starts with it, and reports an
+/// ambiguous prefix with its candidates. `topic::` names `-{topic}` exactly.
+///
+/// ## Prevention
+///
+/// A lookup that accepts a prefix ranks an exact match first and treats more
+/// than one prefix match as an error, never as "the first one the listing
+/// returned".
+///
+/// ## Pitfall
+///
+/// Directory listings are unordered; a "first match" over one is a choice the
+/// filesystem makes. `-work` is written first here, so a filesystem that lists
+/// newest entries first puts every longer ID ahead of it.
+// test_kind: bug_reproducer(BUG-654)
+#[ test ]
+fn bug_654_exact_session_id_wins_over_ids_it_prefixes()
+{
+  let ( root, cwd ) = prefix_family();
+
+  for args in [ [ ".session.tail", "topic::work" ], [ ".session.show", "session_id::-work" ] ]
+  {
+    let out = clg_from( &root, &cwd, &args );
+    let stdout = common::stdout( &out );
+    common::assert_exit( &out, 0 );
+    assert!(
+      stdout.contains( "TEXT OF [-work]" ),
+      "BUG-654: `{}` must show session -work itself:\n{stdout}", args.join( " " )
+    );
+  }
+}
+
+/// A unique prefix still resolves; an ambiguous one is rejected with its candidates.
+///
+/// ## Purpose
+///
+/// The other half of BUG-654's lookup rules: prefix matching stays for IDs
+/// nothing else shares a prefix with, and a prefix several sessions share is
+/// an error rather than a guess. `topic::` is an exact name, never a prefix.
+///
+/// ## Coverage
+///
+/// `session_id::-works` shows `-workshop`; `session_id::-wor` exits 1 naming
+/// all five candidates; `topic::wor` exits 1 as "not found", though five
+/// sessions start with `-wor`.
+///
+/// ## Validation Strategy
+///
+/// The same five-session family as the reproducer.
+///
+/// ## Related Requirements
+///
+/// `docs/cli/param/14_session_id.md` — prefix matching; `docs/cli/param/17_topic.md` — exact naming
+#[ test ]
+fn test_unique_prefix_resolves_and_ambiguous_prefix_is_rejected()
+{
+  let ( root, cwd ) = prefix_family();
+
+  let unique = clg_from( &root, &cwd, &[ ".session.show", "session_id::-works" ] );
+  common::assert_exit( &unique, 0 );
+  assert!( common::stdout( &unique ).contains( "TEXT OF [-workshop]" ), "a unique prefix must resolve" );
+
+  let ambiguous = clg_from( &root, &cwd, &[ ".session.show", "session_id::-wor" ] );
+  let stderr = common::stderr( &ambiguous );
+  common::assert_exit( &ambiguous, 1 );
+  assert!(
+    stderr.contains( "session_id '-wor' matches 5 sessions: -work, -work2, -work_notes, -workday, -workshop" ),
+    "an ambiguous prefix must be rejected with its candidates, got:\n{stderr}"
+  );
+
+  let topic = clg_from( &root, &cwd, &[ ".session.tail", "topic::wor" ] );
+  common::assert_exit( &topic, 1 );
+  assert!(
+    common::stderr( &topic ).contains( "Session not found for topic: wor" ),
+    "topic:: must name a session exactly, got:\n{}", common::stderr( &topic )
   );
 }

@@ -38,6 +38,8 @@
 //! - EC-2/EC-3 (index): `index::1`/`index::4` boundary positions
 //! - EC-4/EC-5 (index): `index::0`/negative `index::` rejected
 //! - EC-8 (index): `index::` composed with `show_entries::1` narrows the raw list to one line
+//! - BUG-653 reproducer: without `project::`, an error after the lookup (`index::` out of range,
+//!   a failed export write) is reported as itself, not as "session not found"
 
 mod common;
 
@@ -1333,5 +1335,70 @@ fn int_21_fields_composed_with_show_entries_projects_each_entry()
   assert!(
     !s.contains( "1. User · fa-uuid-1" ) && !s.contains( "2. Assistant · fa-uuid-2" ),
     "F2: old raw uuid/type/timestamp list must not appear once fields:: is given; got:\n{s}"
+  );
+}
+
+// ── Bug reproducers ─────────────────────────────────────────────────────────
+
+/// BUG-653 reproducer: without `project::`, a session that was found but
+/// failed to show or export reports its real error, not "not found".
+///
+/// # Root Cause
+///
+/// With no `project::`, `.session.show` and `.session.export` try each
+/// scope-resolved project in turn with `if let Ok( output ) = …`. Every `Err`
+/// counted as "not in this project", so the loop moved on and finally
+/// reported "Session '…' not found" — even when the session was found and
+/// the failure came after, from an out-of-range `index::` or a failed write.
+///
+/// # Why Not Caught
+///
+/// INT-18 checks the out-of-range error with `project::` given, the one path
+/// that propagates errors. Nothing checked an error past the lookup on the
+/// cwd path, the path a user takes by default.
+///
+/// # Fix Applied
+///
+/// `storage::project_holding_session` now finds the project that holds the
+/// session as a pure lookup; the show or export then runs against that one
+/// project and its error propagates unchanged.
+///
+/// # Prevention
+///
+/// A search across candidates separates "not here" from "here, but failed":
+/// only the first moves on to the next candidate.
+///
+/// # Pitfall
+///
+/// `if let Ok( … )` in a search loop turns every failure into a miss — an
+/// error message then names a cause the user can disprove by listing their
+/// sessions.
+// test_kind: bug_reproducer(BUG-653)
+#[ test ]
+fn bug_653_cwd_lookup_reports_the_real_error_not_session_not_found()
+{
+  let root = TempDir::new().unwrap();
+  let cwd = TempDir::new().unwrap();
+  common::write_path_project_session( root.path(), cwd.path(), "feed0653-0000-4000-8000-000000000653", 4 );
+  let run = | args : &[ &str ] | common::clg_cmd()
+    .env( "CLAUDE_STORAGE_ROOT", root.path() )
+    .current_dir( cwd.path() )
+    .args( args )
+    .output()
+    .unwrap();
+
+  let shown = run( &[ ".session.show", "session_id::feed0653", "index::99" ] );
+  common::assert_exit( &shown, 1 );
+  assert!(
+    common::stderr( &shown ).contains( "index out of range: 99 · 4 entries" ),
+    "BUG-653: `.session.show` must report the range error, not a failed lookup; got:\n{}", common::stderr( &shown )
+  );
+
+  let unwritable = cwd.path().join( "no_such_dir" ).join( "out.md" );
+  let exported = run( &[ ".session.export", "session_id::feed0653", &format!( "output::{}", unwritable.display() ) ] );
+  common::assert_exit( &exported, 1 );
+  assert!(
+    common::stderr( &exported ).contains( "Export failed" ),
+    "BUG-653: `.session.export` must report the failed write, not a failed lookup; got:\n{}", common::stderr( &exported )
   );
 }
